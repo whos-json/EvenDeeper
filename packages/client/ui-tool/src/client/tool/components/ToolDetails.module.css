@@ -64,6 +64,10 @@
   line-height: 18px;
 }
 
+.status[data-status='in_progress'] {
+  color: var(--ed-accent);
+}
+
 .pending {
   box-sizing: border-box;
   width: 10px;

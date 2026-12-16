@@ -917,11 +917,20 @@
   }
 }
 .root:not(.collapsed) .newSession {
-  background: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-label-primary-inverted);
+  background: var(--ed-accent);
+  color: var(--ed-on-accent);
   font-weight: 600;
   border-color: transparent;
-  box-shadow: 0 3px 8px color-mix(in srgb, var(--dsw-alias-state-business-primary) 13%, transparent);
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--ed-accent) 13%, transparent);
+}
+@media (hover: hover) {
+  .root:not(.collapsed) .newSession:hover {
+    background: var(--ed-accent-hover);
+  }
+}
+/* The shortcut keys sit on the accent fill, where their tertiary ink would be illegible. */
+.root:not(.collapsed) .newSessionShortcut > * {
+  color: var(--ed-on-accent);
 }
 @media (hover: hover) {
   .root:not(.collapsed) .newSession:hover { filter: brightness(0.92); }

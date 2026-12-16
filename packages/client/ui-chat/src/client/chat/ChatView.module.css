@@ -331,31 +331,55 @@
   overflow: hidden;
 }
 
-.runningWhaleAnimated {
+.runningGlyphAnimated {
   display: none;
   position: absolute;
   inset: 0;
+  place-items: center;
+  font-size: calc(15px + var(--dsh-content-font-delta, 0px));
+  line-height: 1;
 }
 
-.runningWhaleStill {
+.runningGlyphStill {
   display: initial;
 }
 
-@supports (mask-mode: alpha) and (mask-image: url('')) {
-  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    .runningWhaleAnimated {
-      display: block;
-      background: currentColor;
-      mask: url('../assets/running-whale@2x.png') center / 100% 100% no-repeat;
-      mask-mode: alpha;
-      /* Keep animated-mask repaints on an icon-sized composited layer. */
-      will-change: transform;
-    }
-
-    .runningWhaleStill {
-      display: none;
-    }
+/* Claude Code's spinner: a glyph that grows from a dot to a full asterisk and back, one step every 120ms.
+   U+FE0E keeps U+2733 in text presentation instead of emoji. */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .runningGlyphAnimated {
+    display: grid;
   }
+
+  .runningGlyphAnimated::before {
+    content: '\273B';
+    animation: running-glyph 1200ms step-end infinite;
+  }
+
+  .runningGlyphStill {
+    display: none;
+  }
+
+  :global(html[data-even-reduce-motion]) .runningGlyphAnimated {
+    display: none;
+  }
+
+  :global(html[data-even-reduce-motion]) .runningGlyphStill {
+    display: initial;
+  }
+}
+
+@keyframes running-glyph {
+  0% { content: '\00B7'; }
+  10% { content: '\2722'; }
+  20% { content: '\2733\FE0E'; }
+  30% { content: '\2736'; }
+  40% { content: '\273B'; }
+  50% { content: '\273D'; }
+  60% { content: '\273B'; }
+  70% { content: '\2736'; }
+  80% { content: '\2733\FE0E'; }
+  90% { content: '\2722'; }
 }
 
 .openError {

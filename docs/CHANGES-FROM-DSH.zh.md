@@ -205,7 +205,7 @@
 
 ### 设置与客户端 UI
 
-- **改动：** 桌面通知（完成或需要输入，仅在窗口未聚焦时）、会话运行时保持电脑唤醒（Electron `powerSaveBlocker`）、Ctrl/Cmd+Enter 发送、显示思考、完成提示音、轮次耗时、代码换行、减少动效（设备偏好存于 `evendeeper.behavior.v1`）、品牌主题以及重新设计的侧边栏、hero、输入框和欢迎页。完整表格（包括跳过的项）：[research/SETTINGS-PARITY.md](../research/SETTINGS-PARITY.md)。
+- **改动：** 桌面通知（完成或需要输入，仅在窗口未聚焦时）、会话运行时保持电脑唤醒（Electron `powerSaveBlocker`）、Ctrl/Cmd+Enter 发送、显示思考、完成提示音、轮次耗时、代码换行、减少动效（设备偏好存于 `evendeeper.behavior.v1`）、品牌主题以及重新设计的侧边栏、hero、输入框和欢迎页。Claude Code 的橙色作为强调色（[evendeeper.css](../packages/client/ui-theme/src/styles/evendeeper.css) 中的 `--ed-accent`，对比度记录在该文件中），用于运行状态（以动画星号取代鲸鱼）、发送和新建会话按钮、焦点环、选中的会话、markdown 链接和进行中的待办；其他控件保留靛蓝强调色。完整表格（包括跳过的项）：[research/SETTINGS-PARITY.md](../research/SETTINGS-PARITY.md)。
 - **对标：** Claude 桌面端 Code 标签页设置。**默认：** 通知和保持唤醒关闭；显示思考开启。**类型：** UI。
 - **文件：** [ui-settings-general](../packages/client/ui-settings-general/)、[keep-awake.ts](../apps/desktop/src/keep-awake.ts)、[session-alerts.ts](../packages/client/ui-settings-general/src/client/session-alerts.ts)、[keymap.ts](../packages/client/ui-conversation/src/client/input/editor/keymap.ts)、[AssistantMarkdown.tsx](../packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx)。
 - **验证：** parity 文件中列出的单元测试；未在运行中的应用里检查。

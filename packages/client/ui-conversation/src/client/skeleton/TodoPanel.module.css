@@ -130,7 +130,7 @@
 
 .glyphDone { color: var(--dsw-alias-label-tertiary); }
 .glyphPending { color: var(--dsw-alias-label-tertiary); }
-.glyphActive { color: var(--dsw-alias-label-secondary); animation: todo-spin 0.9s linear infinite; }
+.glyphActive { color: var(--ed-accent); animation: todo-spin 0.9s linear infinite; }
 
 @keyframes todo-spin { to { transform: rotate(360deg); } }
 

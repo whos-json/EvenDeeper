@@ -49,7 +49,7 @@ function DetailItem({ item, t, onOpenFile }: { item: ToolDetailItem } & DetailCo
       {item.title !== undefined && (
         <div className={css.heading} data-has-status={status !== undefined || undefined}>
           {status !== undefined && (
-            <span className={css.status} role="img" aria-label={item.change?.label ?? status.label}>
+            <span className={css.status} data-status={status.value} role="img" aria-label={item.change?.label ?? status.label}>
               {item.change?.value === 'added' ? '+'
                 : item.change?.value === 'removed' ? '−'
                   : status.value === 'completed' ? <IconCheckOutlineRegular size={14} />

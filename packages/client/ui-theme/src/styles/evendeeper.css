@@ -1,5 +1,21 @@
 /* EvenDeeper surfaces. Keep semantic warning, failure and diff colors intact. */
+/* Claude orange accent (--ed-*): running status, send and New session, focus rings, the selected
+ * session, markdown links and in-progress todos. Indigo --even-accent stays on other controls.
+ * WCAG 2.x ratios (AA: text 4.5, UI 3):
+ *   light --ed-accent #b75a39: on-accent #fff 4.63; vs bg #fff 4.63, base #fbfcff 4.51, sidebar #f0f3fa 4.17 (UI only)
+ *   light --ed-accent-hover #a65234: on-accent #fff 5.42
+ *   light --ed-accent-text #a65234: #fff 5.42, base 5.28, sidebar 4.88, subtle over #fff 4.63
+ *     (subtle over the sidebar is 4.21: text on that wash stays label-primary, 12.39)
+ *   dark --ed-accent #d97757: on-accent #1a0e08 6.06; vs base #111521 5.83, layer-1 #171d2b 5.39, input #1c2436 4.96
+ *   dark --ed-accent-hover #e3906f: on-accent 7.64
+ *   dark --ed-accent-text #e3906f: base 7.36, layer-1 6.80, input 6.26, card #20283a 5.95, subtle over sidebar 5.48 */
 body:not([data-ds-dark-theme]) {
+  --ed-accent: #b75a39;
+  --ed-accent-hover: #a65234;
+  --ed-accent-text: #a65234;
+  --ed-accent-shimmer: #d98a6a;
+  --ed-accent-subtle: color-mix(in srgb, var(--ed-accent) 12%, transparent);
+  --ed-on-accent: #fff;
   --even-accent: #414ec7;
   --even-wash: #e5eaff;
   --even-shadow: 0 6px 24px #25356b0c;
@@ -17,6 +33,12 @@ body:not([data-ds-dark-theme]) {
   --dsw-alias-settings-card-fill: #fff;
 }
 body[data-ds-dark-theme] {
+  --ed-accent: #d97757;
+  --ed-accent-hover: #e3906f;
+  --ed-accent-text: #e3906f;
+  --ed-accent-shimmer: #f6c9b4;
+  --ed-accent-subtle: color-mix(in srgb, var(--ed-accent) 16%, transparent);
+  --ed-on-accent: #1a0e08;
   --even-accent: #adbaff;
   --even-wash: #293458;
   --even-shadow: 0 8px 28px #03071629;
@@ -38,6 +60,9 @@ body:not([data-ds-dark-theme]), body[data-ds-dark-theme] {
   --dsw-specific-sidebar-nav-item-active: var(--even-wash);
   --dsw-alias-interactive-bg-hover: color-mix(in srgb, var(--even-accent) 10%, transparent);
   --dsw-alias-state-business-primary: var(--even-accent);
+  --dsw-focus-ring-color: var(--ed-accent);
+  --dsw-alias-label-deep-diving: var(--ed-accent-text);
+  --dsw-alias-label-deep-diving-shimmer: var(--ed-accent-shimmer);
   --dsw-alias-settings-card-stroke: var(--dsw-alias-border-l2);
   --dsw-radius-panel: 20px;
   --dsw-radius-xl: 15px;

@@ -63,10 +63,8 @@
 
 .markdown a,
 .markdown .fileLink {
-  /* deepsuite markdown.css uses brand-text (blue in newDesign); this sheet
-     keeps design-platform brand-text as near-black, so links use the
-     dedicated link alias instead. */
-  color: var(--dsw-alias-link);
+  /* Links carry the EvenDeeper orange accent text color (AA on every chat surface). */
+  color: var(--ed-accent-text);
   font-weight: 500;
   transition: box-shadow var(--ds-transition-duration) var(--ds-ease-in-out);
   position: relative;
@@ -82,14 +80,14 @@
 
 .markdown a:focus {
   outline: none;
-  text-decoration: underline dotted var(--dsw-alias-link);
+  text-decoration: underline dotted var(--ed-accent-text);
   text-underline-offset: 3px;
 }
 
 @media (hover: hover) {
   .markdown a:hover {
     outline: none;
-    text-decoration: underline dotted var(--dsw-alias-link);
+    text-decoration: underline dotted var(--ed-accent-text);
     text-underline-offset: 3px;
   }
 }

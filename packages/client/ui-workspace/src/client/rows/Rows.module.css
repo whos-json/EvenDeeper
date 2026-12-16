@@ -21,8 +21,9 @@
   }
 }
 
+/* Text on the orange wash stays label-primary: accent text on it misses AA over the light sidebar. */
 .sessionRow.selected {
-  background-color: var(--dsw-alias-interactive-bg-hover);
+  background-color: var(--ed-accent-subtle);
 }
 
 .dragPreview {
