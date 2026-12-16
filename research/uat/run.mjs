@@ -329,7 +329,7 @@ function runClaude(cwd, prompt, limitMs = timeoutMs) {
     const child = spawn(claudeExe, ['-p', '--model', claudeModel, '--output-format', 'stream-json', '--verbose', '--dangerously-skip-permissions', prompt], {
       cwd,
       env: {
-        ...cleanEnv, CLAUDE_CONFIG_DIR: claudeHome, GIT_CONFIG_GLOBAL: join(claudeUserHome, '.gitconfig'), ANTHROPIC_BASE_URL: process.env.UAT_ANTHROPIC_BASE_URL ?? 'http://127.0.0.1:8080', ANTHROPIC_API_KEY: 'local',
+        ...cleanEnv, PWD: cwd, CLAUDE_CONFIG_DIR: claudeHome, GIT_CONFIG_GLOBAL: join(claudeUserHome, '.gitconfig'), ANTHROPIC_BASE_URL: process.env.UAT_ANTHROPIC_BASE_URL ?? 'http://127.0.0.1:8080', ANTHROPIC_API_KEY: 'local',
         HOME: claudeUserHome, USERPROFILE: claudeUserHome,
         // The local server serves its one model under any name; a name Claude Code recognises gets its full prompt and tools.
         ANTHROPIC_MODEL: claudeModel, ANTHROPIC_SMALL_FAST_MODEL: claudeModel, ANTHROPIC_DEFAULT_HAIKU_MODEL: claudeModel,
