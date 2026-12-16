@@ -1,0 +1,10 @@
+PASS complex-semver-bughunt#0 110s tools=33 hidden 63/63
+PASS complex-json5-stringify#0 127s tools=26 hidden differential 50/50
+PASS complex-kanban-cli#0 173s tools=30 hidden 33/33
+PASS complex-refactor-shared#0 76s tools=35 hidden 11/11; behaviour 23/23; duplicate sites left 0
+PASS complex-pipeline-debug#0 60s tools=23 hidden scenarios 3/3
+FAIL complex-dedupe-perf#0 43s tools=16 hidden 9/16; correctness 9/15; perf 0/1; gmail: got [] want [["a","b"]]; googlemailOnly: got [] want [["a","b"]]; random 60/20: got [["r1","r2","r57"],["r3","r7","r10","r29","r31"],["r8","r33","r52"],["r11","r16","r18","r25","r27","r28","r54"],["r17","r46","r47"],["r21","r32","r34"],["r24","r50"],["r35","r48"],["r39","r51"]] want [["r1","r2","r57"],["r3","r7","r10",; random 300/60: got [["r0","r147"],["r1","r73","r76","r173","r287"],["r2","r3","r17","r150","r262","r286"],["r4","r7","r10","r11","r22","r29","r31","r35","r55","r56","r72","r74","r77","r87","r104","r112","r116","r117","r121","r124","r125"," want [["r0","r1; random 2000/400: got [["r0","r73","r126","r176","r211","r414","r506","r565","r591","r617","r671","r777","r808","r910","r995","r1034","r1076","r1094","r1133","r1251","r1266","r1331","r1365","r1387","r1448","r1641","r1657","r1686","r1736","r18 want [["r0","r7
+FAIL complex-taskq-spec#0 61s tools=30 items 9/10; 7 cli --priority: --priority "": got [0,""] want [2,"error: priority must be an integer"]
+PASS complex-py-port#0 351s tools=34 hidden differential 156/156
+
+6/8 passed -> research/evidence/complex/evendeeper.json

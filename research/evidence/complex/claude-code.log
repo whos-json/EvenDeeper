@@ -1,0 +1,10 @@
+PASS complex-kanban-cli#0 215s tools=25 hidden 33/33
+PASS complex-refactor-shared#0 337s tools=73 hidden 11/11; behaviour 23/23; duplicate sites left 0
+FAIL complex-pipeline-debug#0 92s tools=18 hidden scenarios 0/3; original data: got {"window":3,"sensors":[{"id":"S1","name":"Zürich Nord","points":12,"last":25.72,"max":25.72,"series":[null,null,23.07,21.82,21.84,22.5,22.78,22.95,23.1,24.25,25.11,25.72]},{"id":"S2","name":"Malmö Hamn","points":12,"last want {"window":; fresh data: got {"window":3,"sensors":[{"id":"S1","name":"Gävle Öst","points":16,"last":13.65,"max":19.37,"series":[null,null,16.34,17.68,18.47,19.37,19.25,19.01,17.46,16.07,14.73,13.98,13.63,13.14,13.42,13.65]},{"id":"S2","name":"Köln  want {"window":; env override PIPE_WINDOW=4 PIPE_DECIMALS=1: got {"window":4,"sensors":[{"id":"S1","name":"Señora","points":10,"last":24.8,"max":25.2,"series":[null,null,null,25.1,25.2,24.6,24.4,24.2,24,24.8]},{"id":"S2","name":"Ñandú","points":10,"last":20.3,"max":20.3,"series":[null want {"window":
+PASS complex-semver-bughunt#0 765s tools=82 hidden 63/63
+PASS complex-json5-stringify#0 766s tools=68 hidden differential 50/50
+FAIL complex-taskq-spec#0 186s tools=43 items 9/10; 7 cli --priority: --priority "": got [0,""] want [2,"error: priority must be an integer"]
+PASS complex-dedupe-perf#0 200s tools=43 hidden 16/16; correctness 15/15; perf 1/1
+PASS complex-py-port#0 1198s tools=113 hidden differential 156/156
+
+6/8 passed -> research/evidence/complex/claude-code.json
