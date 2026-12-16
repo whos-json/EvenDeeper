@@ -197,11 +197,34 @@ function readWorkspace(cwd, p) {
   return own === undefined && !notes ? undefined : `${own ?? ''}\n${notes}`
 }
 
+// The local model server refuses requests when the PC runs short of RAM; such a run measures the PC, not the harness.
+const INFRA = /RAM low \(|engine (?:is )?(?:not ready|unavailable)|ECONNREFUSED 127\.0\.0\.1:8080/
+const INFRA_RETRIES = 3
+
+/** Wait (up to 30 min) until the PC has room, so the model server's RAM guard doesn't refuse the run. */
+async function waitForRam(minGb = Number(process.env.UAT_MIN_FREE_GB ?? 7)) {
+  const { freemem } = await import('node:os')
+  for (let waited = 0; freemem() / 2 ** 30 < minGb && waited < 30 * 60_000; waited += 30_000) {
+    if (waited % 300_000 === 0) console.log(`WAIT ${(freemem() / 2 ** 30).toFixed(1)} GB free, need ${minGb} GB`)
+    await new Promise(r => setTimeout(r, 30_000))
+  }
+}
+
 async function runCase(c, rep, worker) {
   const files = Object.fromEntries(Object.entries(c.files ?? {}).map(([k, v]) => [toClaude(k), typeof v === 'string' ? toClaude(v) : v]))
-  const cwd = workspace(files, c.setup)
-  // A case may carry its own timeoutMs (long complex tasks); --timeout is the default.
-  const result = await runHeadless(cwd, toClaude(c.prompt), worker, c.timeoutMs ?? timeoutMs)
+  let cwd, result, attempts = 0
+  // Retry a run the model server refused, in a fresh workspace, after giving memory time to free up.
+  for (;;) {
+    attempts++
+    await waitForRam()
+    cwd = workspace(files, c.setup)
+    // A case may carry its own timeoutMs (long complex tasks); --timeout is the default.
+    result = await runHeadless(cwd, toClaude(c.prompt), worker, c.timeoutMs ?? timeoutMs)
+    if (!INFRA.test(result.stdout + result.stderr) || attempts > INFRA_RETRIES) break
+    console.log(`INFRA ${c.id}#${rep} model server refused the run (attempt ${attempts}); retrying in 90s`)
+    await new Promise(r => setTimeout(r, 90_000))
+  }
+  const infra = INFRA.test(result.stdout + result.stderr)
   const summary = summarize(result.stdout)
   let verdict
   try {
@@ -210,14 +233,14 @@ async function runCase(c, rep, worker) {
     verdict = { pass: false, notes: [`verifier threw: ${error.message}`] }
   }
   const record = {
-    id: c.id, behaviour: c.behaviour, condition, rep, exit: result.code, ms: result.ms, pass: verdict.pass, notes: verdict.notes ?? [],
+    id: c.id, behaviour: c.behaviour, condition, rep, exit: result.code, ms: result.ms, pass: verdict.pass, notes: verdict.notes ?? [], attempts, infra,
     toolCalls: summary.tools.length, tools: summary.tools, eventTypes: summary.types, usage: summary.usage,
     final: summary.final.slice(0, 600), stderrTail: result.stderr.slice(-400), cwd,
   }
   const runs = join(dirname(out), 'uat-runs', condition)
   mkdirSync(runs, { recursive: true })
   writeFileSync(join(runs, `${c.id}-${rep}.jsonl`), result.stdout)
-  console.log(`${record.pass ? 'PASS' : 'FAIL'} ${c.id}#${rep} ${Math.round(record.ms / 1000)}s tools=${record.toolCalls} ${record.notes.join('; ')}`)
+  console.log(`${record.pass ? 'PASS' : infra ? 'INFRA' : 'FAIL'} ${c.id}#${rep} ${Math.round(record.ms / 1000)}s tools=${record.toolCalls} ${record.notes.join('; ')}`)
   return record
 }
 
@@ -239,4 +262,5 @@ const report = {
 }
 writeFileSync(out, JSON.stringify(report, null, 2) + '\n')
 const pass = records.filter(r => r.pass).length
-console.log(`\n${pass}/${records.length} passed -> ${out}`)
+const lost = records.filter(r => r.infra && !r.pass).length
+console.log(`\n${pass}/${records.length - lost} passed${lost ? ` (${lost} lost to the model server, excluded)` : ''} -> ${out}`)

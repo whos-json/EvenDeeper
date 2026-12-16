@@ -3,7 +3,10 @@
 import { readFileSync } from 'node:fs'
 
 const files = process.argv.slice(2)
-const reports = files.map(file => JSON.parse(readFileSync(file, 'utf8')))
+// A run the local model server refused (low RAM) measures the PC, not the harness: drop it unless it still passed.
+const INFRA = /RAM low \(|engine (?:is )?(?:not ready|unavailable)|ECONNREFUSED 127\.0\.0\.1:8080/
+const lostToServer = x => !x.pass && (x.infra || INFRA.test(`${x.final ?? ''} ${x.stderrTail ?? ''}`))
+const reports = files.map(file => JSON.parse(readFileSync(file, 'utf8'))).map(r => ({ ...r, lost: r.records.filter(lostToServer).length, records: r.records.filter(x => !lostToServer(x)) }))
 const conditions = reports.map(r => r.condition ?? 'base')
 
 /** Wilson score interval for k successes in n trials at 95%. */
