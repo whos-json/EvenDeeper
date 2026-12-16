@@ -53,7 +53,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `enter_worktree`, `exit_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `workspace-root/change`, `tool/result` | - | Enabled through the Change requests & worktrees bundle on Web and Desktop; other profiles can select the standalone bundle. `enter_worktree` moves the Session into the worktree a name selects in the pool of the checkout it works in, creating a new branch and checkout from a pinned local commit under existing write permissions when none has that name. `exit_worktree` returns the Session to the checkout it came from; the branch and checkout remain. |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
-| `@deepseek-ai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt`, `ctx.agents` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
+| `@deepseek-ai/dsh-tool-web` | `web_fetch`, `web_research`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt`, `ctx.agents` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
 | `@deepseek-ai/dsh-tool-reddit` | `reddit` | `ctx.tools` | `tool/call`, `tool/result` | - | reddit is read-only; it uses OAuth app-only access when the configured client id and secret variables are set, otherwise Reddit's public JSON endpoints. |
 
 <a id="deepseek-aidsh-im"></a>
@@ -915,7 +915,7 @@ exit_plan_mode stays in the model-facing schema while planning is inactive so tr
 
 ### `bash`
 
-Execute a bash command (`bash -c`) and return its stdout/stderr. On Windows this is Git Bash: use POSIX syntax, `/dev/null` instead of `NUL`, and drive paths as `C:/...` or `/c/...`. Each call runs in a fresh shell; pass `workdir` instead of using `cd`. Managed `$DSH_*` variables expose current harness environment facts. Long output is truncated to its tail; the full output is saved to a file whose path is reported when available. Provide `description` before `command` in the arguments. Before any delete or move, verify that the resolved absolute target path is the intended one; never run it against a computed path you have not checked. An unset variable expands to an empty string, so guard variables in such paths with `${VAR:?}`. Git: never use interactive flags (`git rebase -i`, `git add -i`) or commands that open an editor; pass commit messages with `-m` or a heredoc, and use `gh` for GitHub operations (pull requests, issues, API). Commands may run under a file sandbox; a blocked file operation is reported as `[sandbox: file access denied under <mode> mode]`, a policy denial: do not retry another way.
+Execute a bash command (`bash -c`) and return its stdout/stderr. On Windows this is Git Bash: use POSIX syntax, `/dev/null` instead of `NUL`, and drive paths as `C:/...` or `/c/...`. Git Bash cannot start under the read-only or workspace-write file sandbox: there a call fails with SANDBOX_UNAVAILABLE, so use the `pwsh` tool. Without the sandbox (danger-full-access), prefer this tool over `pwsh` for commands, pipelines, scripts and anything with nested quotes, and keep `pwsh` for PowerShell cmdlets and Windows administration. Each call runs in a fresh shell; pass `workdir` instead of using `cd`. Managed `$DSH_*` variables expose current harness environment facts. Long output is truncated to its tail; the full output is saved to a file whose path is reported when available. Provide `description` before `command` in the arguments. Before any delete or move, verify that the resolved absolute target path is the intended one; never run it against a computed path you have not checked. An unset variable expands to an empty string, so guard variables in such paths with `${VAR:?}`. Git: never use interactive flags (`git rebase -i`, `git add -i`) or commands that open an editor; pass commit messages with `-m` or a heredoc, and use `gh` for GitHub operations (pull requests, issues, API). Commands may run under a file sandbox; a blocked file operation is reported as `[sandbox: file access denied under <mode> mode]`, a policy denial: do not retry another way.
 
 ```json
 {
@@ -3188,6 +3188,35 @@ Fetch a specific public HTTP(S) URL and return its readable content as Markdown,
   },
   "required": [
     "url"
+  ]
+}
+```
+
+Source: [`packages/web/tool-web/src/index.ts`](../packages/web/tool-web/src/index.ts)
+
+### `web_research`
+
+Research a question on the web in one call: runs your queries across every configured search provider, reads the best pages in parallel, and returns the passages most relevant to the question with numbered sources.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "question": {
+      "type": "string",
+      "description": "The question to answer."
+    },
+    "queries": {
+      "type": "array",
+      "description": "1–8 search queries that cover different angles of the question.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "question",
+    "queries"
   ]
 }
 ```

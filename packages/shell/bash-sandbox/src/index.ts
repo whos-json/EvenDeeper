@@ -35,6 +35,10 @@ import { classifyDenial, classifyRunnerFailure, isRunnerSpawnFailure, matchesSig
  */
 export type Config = LocalConfig
 
+/** Runner-failure detail for a confined bash call under the Windows ACL restricted token. */
+const WINDOWS_ACL_BASH_UNSUPPORTED = 'Git Bash cannot start under the Windows ACL restricted token (its MSYS2 runtime is denied a named-object directory). '
+  + 'Use the pwsh tool for commands that need this sandbox mode.'
+
 /**
  * Registers as `ctx.shell` in place of the local executor and requires a
  * `ctx.sandbox` provider plus `ctx.sandboxPolicy`; the tool layer is
@@ -94,6 +98,11 @@ export class SandboxBashExecutor extends LocalBashExecutor {
         await super.execute(spec),
         result => ({ ...result, sandbox: { mode, denied: false } }),
       )
+    }
+    // Git Bash's MSYS2 runtime dies at startup creating its \BaseNamedObjects directory,
+    // which the windows-acl restricted token is denied; fail closed before spawning.
+    if ((await this.ctx.sandbox.describe(spec.signal))?.runner === 'windows-acl') {
+      throw new SandboxUnavailableError(mode, WINDOWS_ACL_BASH_UNSUPPORTED)
     }
     let confined: ConfinedArgv | undefined
     const ex = await this.executeArgv(spec, async (signal) => {

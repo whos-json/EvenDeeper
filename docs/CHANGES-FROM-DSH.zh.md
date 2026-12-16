@@ -164,12 +164,12 @@
 - **改动：**
   - `edit` 和 `write` 的结果以 “(file state is current in your context — no need to read it back)” 结尾，`old_string` 的说明要求去掉 `read` 添加的 `N: ` 行号前缀。
   - `grep` 新增 `output_mode`（默认 `files_with_matches`，另有 `content`、`count`）、`-i`、`-A`/`-B`/`-C`、`multiline`、`type`、`head_limit` 和 `offset`。行为变化：默认输出列出匹配的文件而不是匹配行。
-  - `bash-local` 可以在 Windows 上找到 Git Bash（`findGitBash`、`bashPath` 配置）。各 bundle 在 win32 上仍禁用 bash；启用它有待集成。
+  - `bash-local` 可以在 Windows 上找到 Git Bash（`findGitBash`、`bashPath` 配置）。在 win32 上，base bundle 与每个 Web agent preset 都挂载 `git-bash` 组（`isolate: {shell: true}`），在 `pwsh` 旁增加 Git Bash 支持的 `bash` 工具；没有 Git Bash 时只注册 `pwsh`。Git Bash 无法在 Windows ACL 沙箱下启动，因此受限调用以 `SANDBOX_UNAVAILABLE` 失败，`bash` 在 `danger-full-access` 下可用。
   - PowerShell 说明要求不要用 `python -c` 内联传入 Python 或 Node 代码，改用脚本文件或 here-string；shell 说明涵盖在沙箱下运行 `node file.test.js` 以及 git 操作要点。`bash-local` 和 `pwsh-local` 设置 `PYTHONUTF8=1` 与 `PYTHONIOENCODING=utf-8`。
   - 路径位于其他用户主目录下时，`read`、`read_image`、`edit` 和 `write` 会在 `FS_NOT_FOUND` 中附上真实的主目录路径。
 - **原因：** [HARNESS-LAYERS.md](../research/HARNESS-LAYERS.md) 和取证笔记记录的失败模式：编辑后回读、因复制行号导致 `old_string` 不匹配、PowerShell 引号、Windows 上 Python 输出编码以及猜测的主目录路径。
 - **对标：** Claude Code 的 Read/Edit/Write 与 Grep 参数（`output_mode`、`-A/-B/-C`、`head_limit`、`multiline`、`type`），以及它在 Windows 上使用 Git Bash。
-- **默认：** 开启，Git Bash 除外（未启用）。**类型：** 说明仅提示；grep 参数、环境变量和错误提示是强制的。
+- **默认：** 开启；Windows 上安装了 Git Bash 时启用。**类型：** 说明仅提示；grep 参数、环境变量和错误提示是强制的。
 - **文件：** [mutation-result.ts](../packages/fs/tool-fs/src/mutation-result.ts)、[edit.ts](../packages/fs/tool-fs/src/edit.ts)、[error.ts](../packages/fs/tool-fs/src/error.ts)、[grep.ts](../packages/fs/tool-fs-search/src/grep.ts)、[bash-local](../packages/shell/bash-local/src/index.ts)、[pwsh-local](../packages/shell/pwsh-local/src/index.ts)、[tool-pwsh](../packages/shell/tool-pwsh/src/index.ts)、[tool-bash](../packages/shell/tool-bash/src/index.ts)。
 - **验证：** 包单元测试和重新生成的工具 schema 快照。
 - **跳过：** 在审批策略 `never` 下隐藏沙箱参数；这需要修改核心注册表，并会移动缓存前缀。
@@ -376,7 +376,7 @@ DSH 采用 MIT 许可证（[LICENSE](../LICENSE)，版权归 DeepSeek）。MIT �
 - 没有输出风格选择器、默认模型/effort 控件或自动归档（[设置对照](../research/SETTINGS-PARITY.md)）。
 - 没有针对编辑的文件回退。
 - 规划提示基于词法；以叙述方式提出多个交付物的请求，在第一次调用之前得不到提示。
-- Windows 上禁用 Bash；Git Bash 检测已有，但未在 bundle 中启用。PowerShell 5.1 的引号问题会导致失败。
+- 在 Windows 上，Git Bash `bash` 工具只在 `danger-full-access` 下运行；在 `read-only` 与 `workspace-write` 下 agent 回退到 `pwsh`，PowerShell 5.1 的引号问题仍会导致失败。
 
 <a id="security-notes"></a>
 ### 安全说明

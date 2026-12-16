@@ -27,7 +27,7 @@ English | [中文](README.zh.md)
 
 New commands start in the Session's current working directory. Relative `workdir` values resolve from that directory; per-call overrides and background jobs do not change it.
 
-Load this plugin in any composition where the agent should run bash commands: it registers the `bash` tool once an executor provider and the `dsh-shell-env` registry are mounted, and stays pending until the `tools`, `shell`, `systemPrompt`, and `shellEnv` services exist.
+Load this plugin in any composition where the agent should run bash commands: it registers the `bash` tool once an executor provider and the `dsh-shell-env` registry are mounted, and stays pending until the `tools`, `shell`, `systemPrompt`, and `shellEnv` services exist. On Windows it registers only when the executor resolved a real bash path (Git for Windows `bash.exe` or a configured `bashPath`); an executor left with a bare `bash`, which would reach the WSL launcher or nothing, gets no tool and an info log, so a composed `pwsh` tool stays the only shell. The Windows description tells the model to use `pwsh` under the confined sandbox modes and to prefer `bash` over `pwsh` without the sandbox.
 
 ### Minimal configuration
 

@@ -27,7 +27,7 @@ kind: "package-reference"
 
 新命令从 Session 的当前工作目录启动。相对 `workdir` 从该目录解析；单次调用的覆盖值与后台任务不会改变该目录。
 
-在 agent 需要运行 bash 命令的任何组合中加载本插件：一旦挂载执行器提供方与 `dsh-shell-env` 注册表，它就注册 `bash` 工具，并在 `tools`、`shell`、`systemPrompt` 与 `shellEnv` 服务就绪之前保持等待。
+在 agent 需要运行 bash 命令的任何组合中加载本插件：一旦挂载执行器提供方与 `dsh-shell-env` 注册表，它就注册 `bash` 工具，并在 `tools`、`shell`、`systemPrompt` 与 `shellEnv` 服务就绪之前保持等待。在 Windows 上，只有当执行器解析出真实的 bash 路径（Git for Windows 的 `bash.exe` 或配置的 `bashPath`）时它才注册；执行器只剩裸 `bash`（会落到 WSL 启动器或根本找不到）时不注册工具，只记录一条 info 日志，组合中的 `pwsh` 工具仍是唯一 shell。Windows 上的工具描述告诉模型：在受限沙箱模式下使用 `pwsh`，不使用沙箱时优先用 `bash` 而非 `pwsh`。
 
 ### 最小配置
 

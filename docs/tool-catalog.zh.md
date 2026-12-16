@@ -57,7 +57,7 @@
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `enter_worktree`, `exit_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `workspace-root/change`, `tool/result` | - | 在 Web 和 Desktop 上通过变更请求与工作树组合包启用；其他 profile 可以选择独立组合包。`enter_worktree` 把 Session 移入名称在它所在检出的池中选中的工作树，没有同名工作树时在现有写权限下从固定的本地提交创建新分支与检出目录。`exit_worktree` 把 Session 送回它来自的检出目录；分支与检出目录保留。 |
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
-| `@deepseek-ai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt`、`ctx.agents` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
+| `@deepseek-ai/dsh-tool-web` | `web_fetch`、`web_research`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt`、`ctx.agents` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
 | `@deepseek-ai/dsh-tool-reddit` | `reddit` | `ctx.tools` | `tool/call`、`tool/result` | - | reddit 只读；配置的 client id 与 secret 变量均已设置时使用 OAuth 仅应用访问，否则使用 Reddit 的公开 JSON 端点。 |
 
 <a id="deepseek-aidsh-im"></a>
@@ -919,7 +919,7 @@ PTC 根注册表只向模型公开 run_code，并在生成的 TypeScript SDK 中
 
 ### `bash`
 
-执行 bash 命令（`bash -c`）并返回 stdout/stderr。在 Windows 上它是 Git Bash：使用 POSIX 语法，用 `/dev/null` 代替 `NUL`，驱动器路径写作 `C:/...` 或 `/c/...`。每次调用都在新 shell 中运行；请传入 `workdir`，不要使用 `cd`。托管的 `$DSH_*` 变量公开当前 harness 环境信息。较长的输出会截断，只保留尾部；如可用，完整输出会保存到文件并报告其路径。请在参数中先提供 `description`，再提供 `command`。在任何删除或移动之前，请确认解析后的绝对目标路径正是预期路径；绝不要对未经检查的计算路径执行此类操作。未设置的变量会展开为空字符串，因此请用 `${VAR:?}` 保护此类路径中的变量。Git：绝不要使用交互式参数（`git rebase -i`、`git add -i`）或会打开编辑器的命令；用 `-m` 或 heredoc 传递提交信息，GitHub 操作（pull request、issue、API）使用 `gh`。命令可能在文件沙箱中运行；被阻止的文件操作报告为 `[sandbox: file access denied under <mode> mode]`，这是策略拒绝：请勿换一种方式重试。
+执行 bash 命令（`bash -c`）并返回 stdout/stderr。在 Windows 上它是 Git Bash：使用 POSIX 语法，用 `/dev/null` 代替 `NUL`，驱动器路径写作 `C:/...` 或 `/c/...`。Git Bash 无法在 read-only 或 workspace-write 文件沙箱下启动：此时调用会以 SANDBOX_UNAVAILABLE 失败，请改用 `pwsh` 工具。不使用沙箱（danger-full-access）时，命令、管道、脚本以及任何含嵌套引号的内容都优先使用本工具而非 `pwsh`，`pwsh` 仅用于 PowerShell cmdlet 和 Windows 管理。每次调用都在新 shell 中运行；请传入 `workdir`，不要使用 `cd`。托管的 `$DSH_*` 变量公开当前 harness 环境信息。较长的输出会截断，只保留尾部；如可用，完整输出会保存到文件并报告其路径。请在参数中先提供 `description`，再提供 `command`。在任何删除或移动之前，请确认解析后的绝对目标路径正是预期路径；绝不要对未经检查的计算路径执行此类操作。未设置的变量会展开为空字符串，因此请用 `${VAR:?}` 保护此类路径中的变量。Git：绝不要使用交互式参数（`git rebase -i`、`git add -i`）或会打开编辑器的命令；用 `-m` 或 heredoc 传递提交信息，GitHub 操作（pull request、issue、API）使用 `gh`。命令可能在文件沙箱中运行；被阻止的文件操作报告为 `[sandbox: file access denied under <mode> mode]`，这是策略拒绝：请勿换一种方式重试。
 
 ```json
 {
@@ -3195,6 +3195,35 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
   },
   "required": [
     "url"
+  ]
+}
+```
+
+来源：[`packages/web/tool-web/src/index.ts`](../packages/web/tool-web/src/index.ts)
+
+### `web_research`
+
+一次调用完成 Web 调研：在所有已配置的搜索提供方上运行给出的查询，并行读取最佳页面，返回与问题最相关的段落及编号来源。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "question": {
+      "type": "string",
+      "description": "The question to answer."
+    },
+    "queries": {
+      "type": "array",
+      "description": "1–8 search queries that cover different angles of the question.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "question",
+    "queries"
   ]
 }
 ```

@@ -76,8 +76,9 @@ describe('shipped MCP resource composition', () => {
       const application = profile.layers.some(layer => layer.packageName === '@deepseek-ai/dsh-web-app'
         || layer.packageName === '@deepseek-ai/dsh-sdk-app')
       expect(application).toBe(name === 'web' || name === 'sdk' || name === 'sdk-preset')
+      const inject = application ? { inject: ['credentials'] } : {}
       expect(rows.filter(row => row.name === '@deepseek-ai/dsh-mcp-manager')).toEqual(base
-        ? [{ id: 'mcp-manager', name: '@deepseek-ai/dsh-mcp-manager', ...application ? { inject: ['credentials'] } : {} }]
+        ? [{ id: 'mcp-manager', name: '@deepseek-ai/dsh-mcp-manager', ...inject }]
         : [])
       expect(rows.filter(row => row.name === '@deepseek-ai/dsh-mcp-manager/claude-servers').map(row => row.id))
         .toEqual(base ? ['mcp-claude-servers'] : [])

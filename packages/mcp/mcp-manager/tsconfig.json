@@ -8,6 +8,7 @@
   "references": [
     { "path": "../../util/timeout" },
     { "path": "../../core/agent" },
+    { "path": "../../session/working-directory" },
     { "path": "../../interaction/user-approval" },
     {
       "path": "../../../vendor/cosmokit"

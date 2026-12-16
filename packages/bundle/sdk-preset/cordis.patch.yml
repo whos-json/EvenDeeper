@@ -41,6 +41,9 @@
 - id: tool-pwsh
   disabled: true
 
+- id: git-bash
+  disabled: true
+
 - id: tool-jobs
   disabled: true
 

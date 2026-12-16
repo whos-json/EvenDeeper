@@ -164,12 +164,12 @@ Every borrowed idea is credited to its source (Claude Code, Codex and ChatGPT, H
 - **What:**
   - `edit` and `write` results end with "(file state is current in your context — no need to read it back)", and the `old_string` description says to strip the `N: ` line-number prefix that `read` adds.
   - `grep` gains `output_mode` (`files_with_matches` by default, `content`, `count`), `-i`, `-A`/`-B`/`-C`, `multiline`, `type`, `head_limit` and `offset`. Behavior change: the default output lists matching files instead of lines.
-  - `bash-local` can find Git Bash on Windows (`findGitBash`, `bashPath` config). The bundles still disable bash on win32; enabling it is pending integration.
+  - `bash-local` can find Git Bash on Windows (`findGitBash`, `bashPath` config). On win32 the base bundle and every Web agent preset mount a `git-bash` group (`isolate: {shell: true}`) that adds a Git Bash `bash` tool beside `pwsh`; without Git Bash only `pwsh` registers. Git Bash cannot start under the Windows ACL sandbox, so confined calls fail with `SANDBOX_UNAVAILABLE` and `bash` works in `danger-full-access`.
   - The PowerShell description says not to pass Python or Node code inline with `python -c` and to use a script file or a here-string instead; shell descriptions cover running `node file.test.js` under the sandbox and git mechanics. `bash-local` and `pwsh-local` set `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8`.
   - `read`, `read_image`, `edit` and `write` add the real home path to `FS_NOT_FOUND` for a path under another user's home folder.
 - **Why:** failure modes recorded in [HARNESS-LAYERS.md](../research/HARNESS-LAYERS.md) and the forensics notes: read-back after edits, `old_string` misses from copied line numbers, PowerShell quoting, Python output encoding on Windows and guessed home paths.
 - **Mirrors:** Claude Code's Read/Edit/Write and Grep parameters (`output_mode`, `-A/-B/-C`, `head_limit`, `multiline`, `type`) and its Git Bash use on Windows.
-- **Default:** on, except Git Bash (not enabled). **Kind:** descriptions are prompt-only; grep parameters, environment variables and the error hint are enforced.
+- **Default:** on; Git Bash on Windows when installed. **Kind:** descriptions are prompt-only; grep parameters, environment variables and the error hint are enforced.
 - **Files:** [mutation-result.ts](../packages/fs/tool-fs/src/mutation-result.ts), [edit.ts](../packages/fs/tool-fs/src/edit.ts), [error.ts](../packages/fs/tool-fs/src/error.ts), [grep.ts](../packages/fs/tool-fs-search/src/grep.ts), [bash-local](../packages/shell/bash-local/src/index.ts), [pwsh-local](../packages/shell/pwsh-local/src/index.ts), [tool-pwsh](../packages/shell/tool-pwsh/src/index.ts), [tool-bash](../packages/shell/tool-bash/src/index.ts).
 - **Verified:** package unit tests and regenerated tool-schema snapshots.
 - **Skipped:** hiding sandbox parameters under approval policy `never`; it needs a core registry change and would move the cached prefix.
@@ -376,7 +376,7 @@ Edit [basalt.patch.yml](../research/uat/basalt.patch.yml) or pass your own file 
 - No output-style picker, default model/effort control or auto-archive ([settings parity](../research/SETTINGS-PARITY.md)).
 - No file rewind for edits.
 - The planning nudge is lexical; a prose request with several deliverables gets no nudge before the first call.
-- Bash is disabled on Windows; Git Bash detection exists but is not enabled in the bundles. PowerShell 5.1 quoting causes failures.
+- On Windows the Git Bash `bash` tool runs only in `danger-full-access`; under `read-only` and `workspace-write` the agent falls back to `pwsh`, where PowerShell 5.1 quoting still causes failures.
 
 ### Security notes
 

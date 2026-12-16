@@ -25,17 +25,28 @@
  * keys are read only from `settingsPath`, never from project files, so a repository cannot approve its own servers.
  * A project server may not use `${credential:…}` templates.
  *
+ * With `sessionProjectRoots: true` the row ignores `projectRoot` and reads project servers per Agent from the project
+ * root of its Session's working directory (`ctx.workingDirectory`): the nearest ancestor holding `.git`, else the
+ * directory itself. A project's approved servers register when the first Agent working in that root is created or
+ * steps, run with that root as their stdio working directory, and unregister when the last such Agent is disposed or
+ * moves to another root; a working-directory change moves the Agent at once. Each Agent's tool list hides the tools of
+ * servers that other roots registered. A server name is held by one root at a time: while another root's server or a
+ * user server holds it, the project server is skipped with a warning and registers once the name is free. Approval
+ * answers apply to one root and name for the row's lifetime.
+ *
  * Function plugin (named exports, no default export).
  *
  * @module @deepseek-ai/dsh-mcp-manager/claude-servers
  */
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { ToolRegistryUnavailableError } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-user-approval'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import { ServerEntrySchema } from './entry.ts'
 import type { McpServerRegistration } from './entry.ts'
 // Side-effect type import: declares `ctx.mcpManager`.
@@ -43,7 +54,7 @@ import type {} from './index.ts'
 
 export const name = 'mcp-manager-claude-servers'
 
-export const inject = ['mcpManager']
+export const inject = ['mcpManager', 'tools']
 
 /** Where the row looks for Claude Code configuration. */
 export interface Config {
@@ -51,12 +62,15 @@ export interface Config {
   projectRoot: string
   /** User settings file with `mcpServers` and the approval keys; `''` reads no user servers or approvals. */
   settingsPath: string
+  /** Read project servers per Session project root instead of `projectRoot`; requires `ctx.workingDirectory`. */
+  sessionProjectRoots: boolean
 }
 
 /** Schema for {@link Config}. */
 export const Config: z<Partial<Config>, Config> = z.object({
   projectRoot: z.string().default(''),
   settingsPath: z.string().default(''),
+  sessionProjectRoots: z.boolean().default(false),
 })
 
 /** One server read from a Claude Code file. */
@@ -160,7 +174,7 @@ export function toEntry(raw: unknown, env: NodeJS.ProcessEnv): McpServerRegistra
  * @param warn - receives one message per unusable file or server.
  * @returns servers by name and the approval keys.
  */
-export function readClaudeServers(config: Config, env: NodeJS.ProcessEnv, warn: (message: string) => void): ClaudeServers {
+export function readClaudeServers(config: Pick<Config, 'projectRoot' | 'settingsPath'>, env: NodeJS.ProcessEnv, warn: (message: string) => void): ClaudeServers {
   const servers = new Map<string, ClaudeServer>()
   const collect = (path: string, scope: ClaudeServer['scope']): Record<string, unknown> => {
     const document = readJson(path, warn)
@@ -199,39 +213,72 @@ function describeEntry(entry: McpServerRegistration): string {
   return entry.transport === 'stdio' ? [entry.command, ...entry.args ?? []].join(' ') : entry.url ?? ''
 }
 
+/** Nearest ancestor of `cwd` holding `.git`, else `cwd` itself; the same rule as `dsh-claude-mode`. */
+function projectRootOf(cwd: string): string {
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) return dir
+    if (dirname(dir) === dir) return resolve(cwd)
+  }
+}
+
+/** Project servers of one root while Agents work in it. */
+interface ProjectRoot {
+  readonly servers: Map<string, ClaudeServer>
+  readonly agents: Set<Agent>
+  /** Disposers of the root's registered servers by name. */
+  readonly live: Map<string, () => void>
+}
+
 /**
  * Register user servers and approved project servers, and ask about the rest at the next agent step.
  * @param ctx - the row's plugin context; its disposal removes every registered server.
  * @param config - the row's resolved config.
+ * @throws when `sessionProjectRoots` is set and no working-directory service is available.
  */
 export function apply(ctx: Context, config: Config): void {
   const warn = (message: string): void => { ctx.logger.warn(`mcp-manager-claude-servers: ${message}`) }
-  const { servers, approvals } = readClaudeServers(config, process.env, warn)
+  const directories = ctx.get('workingDirectory')
+  if (config.sessionProjectRoots && directories === undefined) {
+    throw new Error('mcp-manager-claude-servers: "sessionProjectRoots" requires the working-directory service; add workingDirectory to the row\'s inject')
+  }
+  const { servers, approvals } = readClaudeServers({ projectRoot: config.sessionProjectRoots ? '' : config.projectRoot, settingsPath: config.settingsPath }, process.env, warn)
   const pending = new Map<string, ClaudeServer>()
   /** Set by a registration: the next step waits for its first connection attempt. */
   let unsettled = false
   let asking = false
 
-  const register = (serverName: string, server: ClaudeServer): void => {
+  const register = (serverName: string, server: ClaudeServer, cwd?: string): (() => void) | undefined => {
     try {
-      ctx.mcpManager.register(serverName, server.entry)
+      const dispose = ctx.mcpManager.register(serverName, cwd !== undefined && server.entry.transport === 'stdio' ? { ...server.entry, cwd } : server.entry)
       unsettled = true
+      return dispose
     } catch (error) {
       warn(`skipping MCP server "${serverName}" from ${server.source}: ${(error as Error).message}`)
+      return undefined
     }
   }
+  // Manager `servers` entries override Claude Code files.
+  const configured = (serverName: string): boolean => Object.hasOwn(ctx.mcpManager.config.servers.get(), serverName)
 
   for (const [serverName, server] of servers) {
-    // Manager `servers` entries override Claude Code files.
-    if (Object.hasOwn(ctx.mcpManager.config.servers.get(), serverName)) continue
+    if (configured(serverName)) continue
     if (server.scope === 'user') register(serverName, server)
     else if (approvals.disabled.has(serverName)) continue
     else if (approvals.enableAll || approvals.enabled.has(serverName)) register(serverName, server)
     else pending.set(serverName, server)
   }
 
-  const askPending = async (agent: Agent, signal: AbortSignal): Promise<void> => {
-    for (const [serverName, server] of pending) {
+  /**
+   * Ask about each server in order; `decide` receives each answered server. Stops without an approval service or at
+   * a cancelled question.
+   */
+  const askEach = async (
+    agent: Agent,
+    signal: AbortSignal,
+    asked: Iterable<[string, ClaudeServer]>,
+    decide: (serverName: string, server: ClaudeServer, allowed: boolean) => void,
+  ): Promise<void> => {
+    for (const [serverName, server] of asked) {
       const approval = ctx.get('approval')
       if (approval === undefined) return
       const outcome = await approval.request({
@@ -241,9 +288,8 @@ export function apply(ctx: Context, config: Config): void {
         signal,
       })
       if (outcome === 'cancelled') return
-      pending.delete(serverName)
-      if (outcome === 'allowed-once') register(serverName, server)
-      else warn(`project MCP server "${serverName}" was not approved (${outcome}); list it in "enabledMcpjsonServers" of ${config.settingsPath || 'the user settings file'} to start it without asking`)
+      decide(serverName, server, outcome === 'allowed-once')
+      if (outcome !== 'allowed-once') warn(`project MCP server "${serverName}" was not approved (${outcome}); list it in "enabledMcpjsonServers" of ${config.settingsPath || 'the user settings file'} to start it without asking`)
     }
   }
 
@@ -254,22 +300,156 @@ export function apply(ctx: Context, config: Config): void {
     await ctx.mcpManager.whenSettled(signal ?? new AbortController().signal)
   }
 
+  /** Global mode asks about `pending`; session mode asks about the Agent's root. */
+  let askFor = async (agent: Agent, signal: AbortSignal): Promise<void> => {
+    if (pending.size === 0) return
+    try {
+      await askEach(agent, signal, pending, (serverName, server, allowed) => {
+        pending.delete(serverName)
+        if (allowed) register(serverName, server)
+      })
+    } catch (error) {
+      // A failed question must not fail the step; the servers stay stopped.
+      warn(`asking to approve project MCP servers failed: ${(error as Error).message}`)
+      pending.clear()
+    }
+  }
+  /** Session mode: move the Agent to its current project root. */
+  let track = (_agent: Agent): void => {}
+
+  if (directories !== undefined && config.sessionProjectRoots) {
+    const projects = new Map<string, ProjectRoot>()
+    const rootOf = new Map<Agent, string>()
+    /** Approval answers by `root\0name`, kept for the row's lifetime. */
+    const decisions = new Map<string, boolean>()
+    /** The tool restriction hiding other roots' servers, per Agent. */
+    const masks = new Map<Agent, { readonly deny: readonly string[]; readonly dispose: () => void }>()
+    const key = (root: string, serverName: string): string => `${root}\0${serverName}`
+    const eligible = (serverName: string): boolean => !configured(serverName) && !approvals.disabled.has(serverName)
+    const approved = (root: string, serverName: string): boolean =>
+      approvals.enableAll || approvals.enabled.has(serverName) || decisions.get(key(root, serverName)) === true
+
+    const start = (root: string, project: ProjectRoot): void => {
+      for (const [serverName, server] of project.servers) {
+        if (project.live.has(serverName) || !eligible(serverName) || !approved(root, serverName)) continue
+        const dispose = register(serverName, server, root)
+        if (dispose !== undefined) project.live.set(serverName, dispose)
+      }
+    }
+
+    let refreshing = false
+    const refreshMasks = (): void => {
+      // A restriction change emits `tools/change`, which calls back here.
+      if (refreshing) return
+      refreshing = true
+      try {
+        for (const [agent, root] of rootOf) {
+          // shortcut: a prefix also matches a server named `<name>__…` of the Agent's own root; match by instance if such names appear.
+          const foreign = [...projects].flatMap(([other, project]) => other === root ? [] : [...project.live.keys()].map(name => `mcp__${name}__`))
+          let visible: readonly { name: string }[]
+          try {
+            visible = ctx.tools.getAll(agent)
+          } catch (error) {
+            // An Agent whose scope has no root registry yet lists no tools to hide.
+            if (error instanceof ToolRegistryUnavailableError) continue
+            throw error
+          }
+          const current = masks.get(agent)
+          // The current mask hides its names from `visible`; keeping them lets an unchanged set leave the mask alone.
+          const deny = [...new Set([...current?.deny ?? [], ...visible.map(tool => tool.name)])]
+            .filter(name => foreign.some(prefix => name.startsWith(prefix)))
+            .sort()
+          if (current !== undefined && current.deny.join('\0') === deny.join('\0')) continue
+          current?.dispose()
+          masks.delete(agent)
+          if (deny.length > 0) masks.set(agent, { deny, dispose: agent.ctx.tools.restrict({ deny }) })
+        }
+      } finally {
+        refreshing = false
+      }
+    }
+
+    const release = (agent: Agent): void => {
+      const root = rootOf.get(agent)
+      if (root === undefined) return
+      rootOf.delete(agent)
+      const project = projects.get(root)
+      if (project === undefined) return
+      project.agents.delete(agent)
+      if (project.agents.size > 0) return
+      projects.delete(root)
+      for (const dispose of project.live.values()) dispose()
+      // A name this root held may now be free for another root.
+      for (const [other, rest] of projects) start(other, rest)
+    }
+
+    track = (agent) => {
+      const root = projectRootOf(directories.get(agent.session))
+      if (rootOf.get(agent) === root) return
+      release(agent)
+      let project = projects.get(root)
+      if (project === undefined) {
+        project = { servers: readClaudeServers({ projectRoot: root, settingsPath: '' }, process.env, warn).servers, agents: new Set(), live: new Map() }
+        projects.set(root, project)
+      }
+      project.agents.add(agent)
+      rootOf.set(agent, root)
+      start(root, project)
+      refreshMasks()
+    }
+
+    askFor = async (agent, signal) => {
+      const root = rootOf.get(agent)
+      const project = root === undefined ? undefined : projects.get(root)
+      if (root === undefined || project === undefined) return
+      const asked = [...project.servers]
+        .filter(([serverName]) => eligible(serverName) && !approved(root, serverName) && !decisions.has(key(root, serverName)))
+      try {
+        await askEach(agent, signal, asked, (serverName, _server, allowed) => {
+          decisions.set(key(root, serverName), allowed)
+          const current = projects.get(root)
+          if (allowed && current !== undefined) start(root, current)
+        })
+      } catch (error) {
+        // A failed question must not fail the step; the servers stay stopped.
+        warn(`asking to approve project MCP servers failed: ${(error as Error).message}`)
+        for (const [serverName] of asked) if (!decisions.has(key(root, serverName))) decisions.set(key(root, serverName), false)
+      }
+    }
+
+    ctx.on('agent/disposed', ({ agent }) => {
+      masks.get(agent)?.dispose()
+      masks.delete(agent)
+      release(agent)
+      refreshMasks()
+    })
+    ctx.on('tools/change', refreshMasks)
+    // A Host directory move updates the Agent's servers before its next step.
+    ctx.on('working-directory/access', async (request, next) => {
+      const directory = await next()
+      if (rootOf.has(request.agent)) track(request.agent)
+      return directory
+    })
+    ctx.effect(() => () => {
+      for (const mask of masks.values()) mask.dispose()
+      masks.clear()
+    }, 'mcp-manager-claude-servers: tool masks')
+  }
+
   // The first step's tool list is captured before `agent/pre-step`, so registered servers connect before an agent starts.
-  ctx.on('agent/created', async ({ signal }) => {
+  ctx.on('agent/created', async ({ agent, signal }) => {
+    track(agent)
     await settle(signal)
     return undefined
   })
 
   // Approval needs an open turn; a server approved here serves tools from the next step.
   ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
-    if (pending.size > 0 && !asking) {
+    track(agent)
+    if (!asking) {
       asking = true
       try {
-        await askPending(agent, signal)
-      } catch (error) {
-        // A failed question must not fail the step; the servers stay stopped.
-        warn(`asking to approve project MCP servers failed: ${(error as Error).message}`)
-        pending.clear()
+        await askFor(agent, signal)
       } finally {
         asking = false
       }

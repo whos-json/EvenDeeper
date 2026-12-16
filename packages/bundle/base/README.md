@@ -73,7 +73,7 @@ The [Claude Code hook bridge](../../experimental/hooks-claude-code/README.md) ru
 
 ### Shell tools per platform
 
-On macOS and Linux you get the bash shell tools; on Windows you get the PowerShell twins instead, so exactly one shell stack is available per machine. The safety behavior is identical on every platform. A Windows host that prefers the unconfined PowerShell executor can switch the shell rows in its profile patch — the switch must disable both PowerShell rows and re-enable both bash rows, otherwise the profile fails to load.
+On macOS and Linux you get the bash shell tools; on Windows you get the PowerShell twins, plus a Git Bash `bash` tool when Git for Windows is installed, as Claude Code offers both. Git Bash cannot start under the Windows file sandbox, so `bash` works only in `danger-full-access` (or for a call approved with `sandbox_permissions`); under `read-only` and `workspace-write` its calls fail closed with `SANDBOX_UNAVAILABLE` and `pwsh` does the work. The permission rules cover both tools. A Windows host that prefers the unconfined PowerShell executor can switch the shell rows in its profile patch — the switch must disable both PowerShell rows and re-enable both bash rows, otherwise the profile fails to load.
 
 ### Changing the defaults
 
@@ -95,7 +95,7 @@ A patch replaces the targeted row's whole `config` rather than merging into it. 
 
 ### Platform gating
 
-The patch gates the two shell stacks by platform on its own rows: `bash-sandbox` and `tool-bash` carry `disabled: !!js process.platform === 'win32'`, and their twins `pwsh-sandbox` and `tool-pwsh` mount on win32 only with the inverted expression. The permission surface stays identical to POSIX: the sandbox policy executes the same file-effect policy through the Windows ACL restricted-token runner (`dsh-sandbox-local` → `@deepseek-ai/dsh-sandbox-windows-acl`), and `fs-sandbox` keeps fencing `ctx.fs` writes — mounting `dsh-fs-local` alongside it would double-register `ctx.fs` and fail the load.
+The patch gates the two shell stacks by platform on its own rows: `bash-sandbox` and `tool-bash` carry `disabled: !!js process.platform === 'win32'`, and their twins `pwsh-sandbox` and `tool-pwsh` mount on win32 only with the inverted expression. On win32 the `git-bash` group (`cordis:group` with `isolate: {shell: true}`) adds a second `ctx.shell` realm holding `git-bash-sandbox` (`dsh-bash-sandbox`) and `git-bash-tool` (`dsh-tool-bash`); without Git Bash or a `bashPath` on `git-bash-sandbox`, `tool-bash` registers nothing. The Web bundle disables this host row and mounts the same group in each agent preset. The permission surface stays identical to POSIX: the sandbox policy executes the same file-effect policy through the Windows ACL restricted-token runner (`dsh-sandbox-local` → `@deepseek-ai/dsh-sandbox-windows-acl`), and `fs-sandbox` keeps fencing `ctx.fs` writes — mounting `dsh-fs-local` alongside it would double-register `ctx.fs` and fail the load.
 
 ### Source map
 

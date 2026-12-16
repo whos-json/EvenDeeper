@@ -171,6 +171,7 @@ kind: "package-reference"
 - **拒绝从失败命令的 stderr 推断**——后端特征使该推断可跨平台使用，但包含相同特征的应用错误可能被分类为拒绝，也可能遗漏未出现在保留尾部中的拒绝。
 - **异步观测到的后台 runner 失败没有即时错误通道**——它记录在已结算进程上，并在调用方用 `job_output` 读取通用任务时呈现；同步的子进程抛错被收容为同样的已结算 killed 句柄，可归因于 runner 的失败由 `result()` 的 rejection 携带。
 - **`danger-full-access` 有意绕过 `ctx.sandbox`**——它是显式无约束模式，不是更宽的沙箱 profile。
+- **Windows ACL runner 下没有受限 bash**——受限令牌无法访问 `\BaseNamedObjects` 目录，Git Bash 的 MSYS2 运行时会在启动时退出，因此当 `ctx.sandbox` 描述的是 `windows-acl` runner 时，受限调用会在启动进程前抛出 `SANDBOX_UNAVAILABLE`。在 Windows 上 bash 只在 `danger-full-access` 下运行；受限模式由 `pwsh-sandbox` 承担。
 
 <a id="dev-note"></a>
 ### 开发备注

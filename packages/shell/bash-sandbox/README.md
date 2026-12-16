@@ -171,6 +171,7 @@ These limits define when this executor is not a general security boundary. They 
 - **Denials are inferred from failed-command stderr** — backend signatures make the inference portable, but a matching application error can be classified as a denial and a denial omitted from the retained tail can be missed.
 - **An asynchronously observed background runner failure has no immediate error channel** — it is recorded on the settled process and surfaces when the caller reads the generic task with `job_output`; a synchronous subprocess throw is contained into the same settled-killed handle, with the runner-attributed failure carried by the `result()` rejection.
 - **`danger-full-access` deliberately bypasses `ctx.sandbox`** — it is an explicit unconfined mode, not a wider sandbox profile.
+- **No confined bash under the Windows ACL runner** — Git Bash's MSYS2 runtime dies at startup because the restricted token is denied its `\BaseNamedObjects` directory, so when `ctx.sandbox` describes the `windows-acl` runner a confined call throws `SANDBOX_UNAVAILABLE` before spawning. On Windows bash runs only in `danger-full-access`; `pwsh-sandbox` covers the confined modes.
 
 <a id="dev-note"></a>
 ### Dev Note

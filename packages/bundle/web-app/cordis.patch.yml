@@ -39,6 +39,14 @@
 - id: mcp-manager
   inject: [credentials]
 
+# Each Session reads project servers from the project root of its own working
+# directory instead of the launch directory; approvals stay in user settings.
+- id: mcp-claude-servers
+  inject: [workingDirectory]
+  config:
+    sessionProjectRoots: true
+    settingsPath: !!js dshHomePath('settings.json')
+
 # ── web-only host rows, the transport layer, and the browser roster ─────────
 
 # `dsh.client` rows are the browser roster the modules node half scans into
@@ -619,6 +627,9 @@
   disabled: true
 
 - id: tool-pwsh
+  disabled: true
+
+- id: git-bash
   disabled: true
 
 # The background-job REGISTRY stays on the host plane; only the model-facing

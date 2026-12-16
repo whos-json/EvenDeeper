@@ -32,7 +32,7 @@ import { ESCALATION_TARGETS, approveEscalation, sandboxPermissionsDescription, v
 import { subprocessSpawnFailure } from '@deepseek-ai/dsh-subprocess'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
 import { DSH_ENV_PREFIX } from '@deepseek-ai/dsh-shell'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@deepseek-ai/dsh-shell'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProgram, ShellRunResult } from '@deepseek-ai/dsh-shell'
 import { processJob, processOutcome, processSources, ringDelta } from './background.ts'
 import type { ProcessJobHooks } from './background.ts'
 import { parseExitStatus, renderJobRead, renderPromoted, renderResult } from './render.ts'
@@ -129,10 +129,26 @@ function validateBashArgs(args: BashToolArgs, effectiveMode: SandboxMode | undef
   validateEscalationArgs(args.sandbox_permissions, justification)
 }
 
+/**
+ * Whether the mounted executor would run a bare `bash` on Windows. There a bare
+ * `bash` resolves to the WSL launcher (a different Linux filesystem) or to
+ * nothing, so the tool stays unregistered and a composed `pwsh` tool remains
+ * the only shell. A Git for Windows `bash.exe` or a configured `bashPath`
+ * resolves to a path and passes.
+ * @param program - the mounted executor's program identity.
+ * @param platform - the platform to check for; defaults to the process platform.
+ * @returns true when the tool must not register.
+ */
+export function windowsBashUnavailable(program: ShellProgram | undefined, platform: NodeJS.Platform = process.platform): boolean {
+  return platform === 'win32' && program?.dialect === 'bash' && program.executable === 'bash'
+}
+
 function bashDescription(platform: NodeJS.Platform = process.platform): string {
   return 'Execute a bash command (`bash -c`) and return its stdout/stderr. '
     + (platform === 'win32'
       ? 'On Windows this is Git Bash: use POSIX syntax, `/dev/null` instead of `NUL`, and drive paths as `C:/...` or `/c/...`. '
+        + 'Git Bash cannot start under the read-only or workspace-write file sandbox: there a call fails with SANDBOX_UNAVAILABLE, so use the `pwsh` tool. '
+        + 'Without the sandbox (danger-full-access), prefer this tool over `pwsh` for commands, pipelines, scripts and anything with nested quotes, and keep `pwsh` for PowerShell cmdlets and Windows administration. '
       : '')
     + 'Each call runs in a fresh shell; pass `workdir` instead of using `cd`. '
     + `Managed \`$${DSH_ENV_PREFIX}*\` variables expose current harness environment facts. `
@@ -276,6 +292,10 @@ const BACKGROUND_OUTPUT_PROPERTIES = {
 } as const
 
 export function apply(ctx: Context, config: Config = {}): void {
+  if (windowsBashUnavailable(ctx.shell.program)) {
+    ctx.logger.info('bash: Git Bash not found, so the bash tool is not registered; set bashPath on the bash executor to choose one')
+    return
+  }
   const backgroundEnabled = config.enableRunInBackground ?? true
   // Keeping a timed-out command needs the whole background surface: the job
   // tools to collect and stop it, and the registry itself at execution time.

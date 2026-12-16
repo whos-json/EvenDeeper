@@ -35,6 +35,20 @@
           - id: tool-pwsh
             name: '@deepseek-ai/dsh-tool-pwsh'
             disabled: !!js process.platform !== 'win32'
+          # Windows: a Git Bash `bash` tool beside `pwsh` in its own shell realm; see the dsh-base git-bash row.
+          - id: git-bash
+            name: cordis:group
+            group: true
+            disabled: !!js process.platform !== 'win32'
+            isolate:
+              shell: true
+            config:
+              - id: git-bash-sandbox
+                name: '@deepseek-ai/dsh-bash-sandbox'
+                config:
+                  timeoutMs: 60000
+              - id: git-bash-tool
+                name: '@deepseek-ai/dsh-tool-bash'
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
           - id: tool-fs-search

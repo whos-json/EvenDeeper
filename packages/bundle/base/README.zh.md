@@ -73,7 +73,7 @@ kind: "package-bundle"
 
 ### 各平台的 shell 工具
 
-在 macOS 与 Linux 上你获得 bash shell 工具；在 Windows 上则获得对应的 PowerShell 孪生工具，因此每台机器恰好有一套 shell 栈。各平台的安全行为完全一致。偏好不受沙盒约束的 PowerShell 执行器的 Windows 主机可以在其 profile patch 中切换 shell 行——切换必须同时禁用两个 PowerShell 行并重新启用两个 bash 行，否则 profile 无法加载。
+在 macOS 与 Linux 上你获得 bash shell 工具；在 Windows 上获得对应的 PowerShell 孪生工具，安装了 Git for Windows 时还会获得 Git Bash 支持的 `bash` 工具，与 Claude Code 同时提供两者一致。Git Bash 无法在 Windows 文件沙箱下启动，因此 `bash` 只在 `danger-full-access` 下（或经 `sandbox_permissions` 批准的单次调用）可用；在 `read-only` 与 `workspace-write` 下其调用以 `SANDBOX_UNAVAILABLE` 失败关闭，由 `pwsh` 完成工作。权限规则同时覆盖两个工具。偏好不受沙盒约束的 PowerShell 执行器的 Windows 主机可以在其 profile patch 中切换 shell 行——切换必须同时禁用两个 PowerShell 行并重新启用两个 bash 行，否则 profile 无法加载。
 
 ### 更改默认值
 
@@ -95,7 +95,7 @@ patch 会替换目标行的整个 `config`，而不是合并进它。后续组�
 
 ### 平台门控
 
-patch 在自身上按平台门控两个 shell 栈：`bash-sandbox` 与 `tool-bash` 携带 `disabled: !!js process.platform === 'win32'`，孪生行 `pwsh-sandbox` 与 `tool-pwsh` 以取反的表达式仅在 win32 挂载。权限面与 POSIX 完全一致：沙箱策略通过 Windows ACL 受限令牌 runner（`dsh-sandbox-local` → `@deepseek-ai/dsh-sandbox-windows-acl`）执行相同的文件效果策略，`fs-sandbox` 继续围栏 `ctx.fs` 写入——在其旁再挂载 `dsh-fs-local` 会重复注册 `ctx.fs` 并在加载时失败。
+patch 在自身上按平台门控两个 shell 栈：`bash-sandbox` 与 `tool-bash` 携带 `disabled: !!js process.platform === 'win32'`，孪生行 `pwsh-sandbox` 与 `tool-pwsh` 以取反的表达式仅在 win32 挂载。在 win32 上，`git-bash` 组（带 `isolate: {shell: true}` 的 `cordis:group`）增加第二个 `ctx.shell` 域，其中包含 `git-bash-sandbox`（`dsh-bash-sandbox`）与 `git-bash-tool`（`dsh-tool-bash`）；没有 Git Bash 且 `git-bash-sandbox` 未配置 `bashPath` 时，`tool-bash` 不注册任何工具。Web bundle 禁用这一 host 行，并在每个 agent preset 中挂载同一个组。权限面与 POSIX 完全一致：沙箱策略通过 Windows ACL 受限令牌 runner（`dsh-sandbox-local` → `@deepseek-ai/dsh-sandbox-windows-acl`）执行相同的文件效果策略，`fs-sandbox` 继续围栏 `ctx.fs` 写入——在其旁再挂载 `dsh-fs-local` 会重复注册 `ctx.fs` 并在加载时失败。
 
 ### 源码地图
 

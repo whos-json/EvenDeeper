@@ -12,6 +12,7 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
+import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import McpServerManager from '../src/index.ts'
 import * as ClaudeServers from '../src/claude-servers.ts'
 import { expandVariables, readClaudeServers, toEntry } from '../src/claude-servers.ts'
@@ -168,5 +169,37 @@ describe('project server approval', () => {
     await ctx.plugin(McpServerManager, { servers: { mine: { transport: 'stdio', command: 'configured', enabled: false } } }).await()
     await ctx.plugin(ClaudeServers, layout({ user: { mcpServers: { mine: echo } } })).await()
     expect(ctx.mcpManager.list()).toEqual([expect.objectContaining({ name: 'mine', status: { state: 'disabled' } })])
+  })
+})
+
+describe('session project roots', () => {
+  it('refuses to load without a working-directory service', async () => {
+    const ctx = new Context()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime)
+    ctx.tools.setRoot(new NativeToolRegistry())
+    await ctx.plugin(McpServerManager, {}).await()
+    await expect(ctx.plugin(ClaudeServers, { sessionProjectRoots: true }).await()).rejects.toThrow('"sessionProjectRoots" requires the working-directory service')
+  })
+
+  it('starts user servers at load and reads no project servers from projectRoot', async () => {
+    const ctx = new Context()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime)
+    ctx.tools.setRoot(new NativeToolRegistry())
+    provideWorkingDirectoryFixture(ctx)
+    await ctx.plugin(McpServerManager, {}).await()
+    const paths = layout({
+      user: { mcpServers: { mine: echo }, enableAllProjectMcpServers: true },
+      mcpJson: { mcpServers: { repo: echo } },
+    })
+    await ctx.plugin(ClaudeServers, { ...paths, sessionProjectRoots: true }).await()
+    expect(ctx.mcpManager.list().map(view => view.name)).toEqual(['mine'])
   })
 })
