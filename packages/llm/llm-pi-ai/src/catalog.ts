@@ -754,7 +754,19 @@ export interface PiAiModelProfile {
   reasoningEfforts?: false | PiAiReasoningEfforts
   /** pi-ai wire-compatibility switches for this model, winning over the route's per field; one its protocol does not declare is refused. */
   compat?: PiAiCompatProfile
+  /**
+   * Request-body sampling fields sent on every request to this model, as-is
+   * (`temperature`, `top_p`, `top_k`, `min_p`, `presence_penalty`, ...); they
+   * override a request's own `temperature`. Only the OpenAI-compatible
+   * protocols (Chat Completions, Responses) send them; others ignore them.
+   */
+  samplingParams?: PiAiSamplingParams
+  /** Sampling fields by the request's effective thinking level, merged over {@link samplingParams} per key. */
+  samplingParamsByThinkingLevel?: Partial<Record<ModelThinkingLevel, PiAiSamplingParams>>
 }
+
+/** One model's request-body sampling fields, keyed by their wire names. */
+export type PiAiSamplingParams = Record<string, string | number | boolean>
 
 /**
  * Customization of one installed catalog model, keyed by its id in the
@@ -944,6 +956,11 @@ function resolveModelCompat(
   return { compat: { ...inherited, ...configured } as ModelCompat }
 }
 
+/** A YAML key left valueless arrives as null, so `??` covers it too. */
+function hasEntries(value: object | undefined): value is object {
+  return Object.keys(value ?? {}).length > 0
+}
+
 /** One route's materialized catalog, plus the request caps its profile chose. */
 export interface RouteCatalog {
   /** The materialized models in configuration order. */
@@ -1082,6 +1099,11 @@ export function resolveRouteModels(
       maxTokens,
       ...resolveModelReasoning(provider, entry, base),
       ...resolveModelCompat(provider, entry, request.compat, base, api),
+      // Schemastery materializes an absent dict as `{}`: only a non-empty one overrides the installed entry.
+      ...hasEntries(entry.samplingParams) ? { samplingParams: { ...base?.samplingParams, ...entry.samplingParams } } : {},
+      ...hasEntries(entry.samplingParamsByThinkingLevel)
+        ? { samplingParamsByThinkingLevel: { ...base?.samplingParamsByThinkingLevel, ...entry.samplingParamsByThinkingLevel } }
+        : {},
     }
   }
   const models: Model<Api>[] = []

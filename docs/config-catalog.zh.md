@@ -596,6 +596,16 @@ export interface Config {
   finalizer: boolean
   /** Ask the coordinator to delegate one read-only brainstorm before the first worker of a large task. */
   brainstorm: boolean
+  /** Root read, grep and glob calls allowed on a coordinate request between delegations; 0 is unlimited. */
+  exploreBudget: number
+  /** Minimum brief length for agent types that can change files; 0 turns the check off. */
+  briefMinChars: number
+  /** Direct-route steps after which one notice suggests switching to coordinate; 0 turns it off. */
+  escalateSteps: number
+  /** Files a direct request may edit before one notice suggests switching to coordinate; 0 turns it off. */
+  escalateFiles: number
+  /** Largest subagent report entering the root's context, in characters; longer ones are shortened and saved whole; 0 is off. */
+  reportMaxChars: number
 }
 
 /** Optional coordinator ledger files under the project root. */
@@ -3272,6 +3282,15 @@ export interface PiAiModelProfile {
   reasoningEfforts?: false | PiAiReasoningEfforts
   /** pi-ai wire-compatibility switches for this model, winning over the route's per field; one its protocol does not declare is refused. */
   compat?: PiAiCompatProfile
+  /**
+   * Request-body sampling fields sent on every request to this model, as-is
+   * (`temperature`, `top_p`, `top_k`, `min_p`, `presence_penalty`, ...); they
+   * override a request's own `temperature`. Only the OpenAI-compatible
+   * protocols (Chat Completions, Responses) send them; others ignore them.
+   */
+  samplingParams?: PiAiSamplingParams
+  /** Sampling fields by the request's effective thinking level, merged over {@link samplingParams} per key. */
+  samplingParamsByThinkingLevel?: Partial<Record<ModelThinkingLevel, PiAiSamplingParams>>
 }
 
 /**
@@ -3445,6 +3464,9 @@ export type PiAiModality = Model<Api>['input'][number]
  * level must name a wire value. A level absent from the dict is not offered.
  */
 export type PiAiReasoningEfforts = Partial<Record<ModelThinkingLevel, string | null>>
+
+/** One model's request-body sampling fields, keyed by their wire names. */
+export type PiAiSamplingParams = Record<string, string | number | boolean>
 
 /** One reasoning-dispatch wire format a profile may name. */
 export type PiAiThinkingFormat = NonNullable<OpenAICompletionsCompat['thinkingFormat']>
@@ -4376,6 +4398,33 @@ export interface StallConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-repeat-tool-reminder -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-repo-map -->
+<a id="deepseek-aidsh-repo-map"></a>
+
+## `@deepseek-ai/dsh-repo-map`
+
+- `inject`: `systemPrompt` · `workingDirectory`
+- `source`: [`packages/context/repo-map/src/index.ts`](../packages/context/repo-map/src/index.ts)
+
+```ts config-catalog
+/** Repository map policy. */
+export interface Config {
+  /** Add the map; defaults to false, which registers nothing. */
+  enabled?: boolean
+  /** Character budget of the map text; defaults to 4000. */
+  maxChars?: number
+  /** Most files discovered, read and ranked, shallower paths first; defaults to 2000. */
+  maxFiles?: number
+  /** Most declarations listed per file; defaults to 12. */
+  maxSymbols?: number
+  /** Rebuild the map after a file tool creates, changes or deletes a file in the directory; defaults to true. */
+  refreshOnChange?: boolean
+  /** Milliseconds `git ls-files` may run before the directory walk is used; defaults to 3000. */
+  gitTimeoutMs?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-repo-map -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-sandbox-local -->
 <a id="deepseek-aidsh-sandbox-local"></a>

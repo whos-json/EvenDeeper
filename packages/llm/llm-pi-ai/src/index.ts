@@ -112,6 +112,7 @@ export type {
   PiAiModelProfile,
   PiAiProviderProfile,
   PiAiReasoningEfforts,
+  PiAiSamplingParams,
   PiAiThinkingFormat,
   ProviderRowConfig,
   ResolvedPiAiProviderProfile,

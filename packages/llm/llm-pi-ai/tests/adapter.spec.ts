@@ -1033,6 +1033,50 @@ describe('provider profile lifecycle', () => {
     expect(server.requests[1]).not.toHaveProperty('reasoning_effort')
   })
 
+  it('sends a model\'s configured sampling fields, switched by thinking level', async () => {
+    vi.stubEnv('PI_TEST_KEY', 'test-key')
+    const server = await mockServer([{ events: textEvents }, { events: textEvents }, { events: textEvents }])
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(LlmPiAi, {
+      providers: {
+        'acme-gateway': {
+          apiKeyEnv: 'PI_TEST_KEY',
+          api: 'openai-completions',
+          baseURL: `${server.url}/v1`,
+          models: [
+            {
+              id: 'acme-think',
+              reasoningEfforts: { off: 'none', high: 'high' },
+              samplingParams: { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 },
+              samplingParamsByThinkingLevel: { off: { temperature: 0.7, top_p: 0.8, presence_penalty: 1.5 } },
+            },
+            { id: 'acme-plain' },
+          ],
+        },
+      },
+    })
+    const prompt = (model: string, effort?: string): Promise<unknown> => assemble(ctx, {
+      provider: 'acme-gateway',
+      model,
+      ...effort === undefined ? {} : { reasoningEffort: brandString<ReasoningEffortId>(effort) },
+      messages: [],
+    })
+
+    await prompt('acme-think', 'high')
+    expect(server.requests[0]).toMatchObject({ reasoning_effort: 'high', temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 })
+    expect(server.requests[0]).not.toHaveProperty('presence_penalty')
+
+    await prompt('acme-think', 'off')
+    expect(server.requests[1]).toMatchObject({ reasoning_effort: 'none', temperature: 0.7, top_p: 0.8, top_k: 20, presence_penalty: 1.5 })
+
+    // An unconfigured model keeps the server's own sampling defaults.
+    await prompt('acme-plain')
+    for (const field of ['temperature', 'top_p', 'top_k', 'min_p', 'presence_penalty']) {
+      expect(server.requests[2]).not.toHaveProperty(field)
+    }
+  })
+
   it('sends the developer role on a declared route only when its switch asks for it', async () => {
     vi.stubEnv('PI_TEST_KEY', 'test-key')
     const server = await mockServer([{ events: textEvents }, { events: textEvents }])

@@ -43,6 +43,7 @@ import type {
   PiAiModelOverride,
   PiAiModelProfile,
   PiAiReasoningEfforts,
+  PiAiSamplingParams,
   RouteCatalog,
 } from './catalog.ts'
 import { buildProvider, supportedProtocols } from './provider.ts'
@@ -110,6 +111,7 @@ export type {
   PiAiModelOverride,
   PiAiModelProfile,
   PiAiReasoningEfforts,
+  PiAiSamplingParams,
   PiAiThinkingFormat,
 } from './catalog.ts'
 
@@ -378,6 +380,9 @@ const reasoningEfforts = z.dict(
   z.union(THINKING_LEVELS),
 ) as unknown as z<PiAiReasoningEfforts>
 
+/** Request-body sampling fields by wire name; values pass through to the provider unchanged. */
+const samplingParams: z<PiAiSamplingParams> = z.dict(z.union([z.number(), z.string(), z.boolean()]))
+
 /** The fields a `models` entry and a `modelOverrides` value share; only the id's home differs. */
 const modelFields = {
   name: z.string(),
@@ -392,6 +397,9 @@ const modelFields = {
   // installed catalog's capability", while `false` disables reasoning.
   reasoningEfforts: z.union([z.const(false), reasoningEfforts]),
   compat: compatProfile,
+  samplingParams,
+  samplingParamsByThinkingLevel: z.dict(samplingParams, z.union(THINKING_LEVELS)) as unknown as
+    z<Partial<Record<ModelThinkingLevel, PiAiSamplingParams>>>,
 }
 
 const modelProfile: z<PiAiModelProfile> = z.object({

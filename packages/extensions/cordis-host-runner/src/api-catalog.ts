@@ -415,6 +415,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['when no turn is open or either audit event fails before the session append commit point.'],
       },
       {
+        signature: 'effectivePolicy(session: Session): ApprovalPolicy',
+        description: 'The session\'s effective policy: its projected override, else the configured default (the schema already defaulted an omitted policy to `\'ask\'`; the `??` only narrows the optional-input TYPE).',
+        parameters: [{ name: 'session', description: 'the exact accepted session whose policy applies.' }],
+        returns: 'the policy every ask for this session resolves under right now.',
+      },
+      {
         signature: 'overrideOf(session: Session): ApprovalPolicy | undefined',
         description: 'Read the session override without applying the configured default.',
         parameters: [{ name: 'session', description: 'session whose log supplies the override.' }],
@@ -2686,6 +2692,21 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Explicit absolute write grants for this invocation; absent adds no directories.',
         parameters: [],
       },
+      {
+        signature: 'maxSteps?: number',
+        description: 'Root-agent model-step budget across the run (`--max-steps`); absent is unbounded.',
+        parameters: [],
+      },
+      {
+        signature: 'maxTokensTotal?: number',
+        description: 'Cumulative input plus output token budget across the run (`--max-tokens-total`); absent is unbounded.',
+        parameters: [],
+      },
+      {
+        signature: 'timeoutMs?: number',
+        description: 'Wall-clock budget in milliseconds from task submission (`--timeout`); absent is unbounded.',
+        parameters: [],
+      },
     ],
   },
   {
@@ -3006,6 +3027,27 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'readonly stalls: StallProfileReader',
         description: 'Read and observe retained Host stall metadata through the authenticated source transport.',
         parameters: [],
+      },
+    ],
+  },
+  {
+    key: 'instructionFiles',
+    summary: 'Host Remote reading and writing the fixed instruction files.',
+    description: 'Host Remote reading and writing the fixed instruction files.',
+    methods: [
+      {
+        signature: '@Remote async read(sessionId: SessionId | undefined, signal: AbortSignal): Promise<InstructionFilesView>',
+        description: 'Read every instruction file available to the scope.',
+        parameters: [{ name: 'sessionId', description: 'Session whose project files to include; `undefined` reads the user file alone.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'the user file, then the project and local files when the Session\'s workspace resolves.',
+        throws: ['RemoteError when a file exceeds the byte cap or is not UTF-8 text.'],
+      },
+      {
+        signature: '@Remote async write( sessionId: SessionId | undefined, kind: InstructionFileKind, text: string, expectedVersion: string, signal: AbortSignal, ): Promise<InstructionFileWriteResult>',
+        description: 'Replace one instruction file\'s content, creating the file and, for the user file, its directory.',
+        parameters: [{ name: 'sessionId', description: 'Session whose project root locates the project files; unused for the user file.' }, { name: 'kind', description: 'which fixed file to write.' }, { name: 'text', description: 'complete UTF-8 replacement content.' }, { name: 'expectedVersion', description: 'version the caller read; empty when it read the file as missing.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'the written file, or a conflict carrying the current file when it changed since the read.',
+        throws: ['RemoteError for an unknown kind, an oversized text, or a project file without a resolvable Session.'],
       },
     ],
   },
@@ -5828,6 +5870,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'landed replacements and aggregate Unicode-code-point savings.',
         throws: ['when the session rejects a replacement; replacements committed earlier in the pass remain durable.'],
       },
+      {
+        signature: 'async prune(session: Session): Promise<PruneResult>',
+        description: 'Run the configured pass: pruneSession in `trim` mode; in `stub` mode, first replace deduplicated and stubbed results outside the `protectRecent` newest tool results, then trim what remains. Originals of stubbed results are saved through `ctx.spillStore` before any replacement lands; a result whose save fails, or every result when no spill store is mounted, keeps its text. Replacements use the same cited surface replacement and shadow-price protocol as pruneSession, so each keeps its tool-call id and the call/result pairing is unchanged.',
+        parameters: [{ name: 'session', description: 'session whose current surface is rewritten.' }],
+        returns: 'landed replacements, stubs first, and aggregate Unicode-code-point savings.',
+        throws: ['when the session rejects a replacement; replacements committed earlier remain durable.'],
+      },
     ],
   },
   {
@@ -6074,7 +6123,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'web',
     summary: 'The web access service.',
-    description: 'The web access service. Registered as `ctx.web` (one instance per context) and exposed to Clients as the `web` Remote namespace (`listProviders`).\n\nSelection semantics (resolved at execution time, never order-dependent):\n\n- A configured id that is registered and `available()` → that provider.\n- A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.\n- A configured id registered but unavailable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.\n- No search id configured, and the provider assigned to the route of the model request the search serves is usable → that provider: `deepseek-official` (Messages search) on the `deepseek-official` and `deepseek-account` routes, `deepseek-search-api` on every other route and outside a model request.\n- No id configured, exactly one registered usable provider → that provider.\n- No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.\n- No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.',
+    description: 'The web access service. Registered as `ctx.web` (one instance per context) and exposed to Clients as the `web` Remote namespace (`listProviders`).\n\nSelection semantics (resolved at execution time, never order-dependent):\n\n- A configured id that is registered and `available()` → that provider.\n- A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.\n- A configured id registered but unavailable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.\n- No search id configured, and the provider assigned to the route of the model request the search serves is usable → that provider: `deepseek-official` (Messages search) on the `deepseek-official` and `deepseek-account` routes; on every other route and outside a model request, the single usable non-DeepSeek provider (such as `searxng`) when exactly one is registered, otherwise `deepseek-search-api`.\n- No id configured, exactly one registered usable provider → that provider.\n- No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.\n- No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.',
     methods: [
       {
         signature: 'registerSearchProvider(provider: WebSearchProvider): () => void',
@@ -6099,6 +6148,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Run one search through the selected provider. Resolves the provider at call time with the selection rules above; throws WebError when the capability cannot run. The seam enforces `request.maxResults` on the result: if the provider over-returns, `sources[]` is truncated and `truncated` set.',
         parameters: [{ name: 'request', description: 'the query, the optional result limit, and the route of the model request the search serves.' }, { name: 'signal', description: 'optional cancellation signal forwarded to the provider.' }],
         returns: 'the provider\'s results, capped to `request.maxResults`.',
+      },
+      {
+        signature: 'async searchAll(request: WebSearchRequest, signal?: AbortSignal): Promise<Array<{ provider: string; result: WebSearchResult }>>',
+        description: 'Run one search through several providers at once for a wider result pool. A configured `searchProvider` pins the search to that provider alone, as `search()` does. Otherwise the search runs through the provider `search()` selects plus every other usable non-DeepSeek provider whose `ready()` answers true, so it reaches only providers an operator configured and never adds a billed DeepSeek search the route would not select. Providers run concurrently and each result is capped to `request.maxResults`; a failed provider is dropped while another succeeds.',
+        parameters: [{ name: 'request', description: 'the query, the optional per-provider result limit, and the route of the model request.' }, { name: 'signal', description: 'optional cancellation signal forwarded to every provider.' }],
+        returns: 'each successful provider id with its result, in registration order.',
+        throws: ['WebError the selection failure when no provider qualifies, or the first provider failure when all fail.'],
       },
       {
         signature: 'async searchReady(llmProvider?: string): Promise<boolean>',
@@ -6539,6 +6595,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
 
 /** Every harness event, sorted by name. */
 export const EVENT_API: readonly EventApiEntry[] = [
+  {
+    name: 'agent-instructions/omit',
+    mode: 'bail',
+    signature: '\'agent-instructions/omit\'(agent: Agent, claimed: readonly UserMessage[]): boolean | undefined',
+    summary: 'Asks whether instruction files are withheld from one agent, such as a read-only explore subagent that must not receive project instructions.',
+    description: 'Asks whether instruction files are withheld from one agent, such as a read-only explore subagent that must not receive project instructions. A listener returning `true` makes the agent\'s steps carry no instruction context.',
+    parameters: [{ name: 'agent', description: 'the agent about to take a step.' }, { name: 'claimed', description: 'user messages entering that step, which the Session log may not hold yet.' }],
+  },
   {
     name: 'agent-preset/selected',
     mode: 'emit',
@@ -10076,6 +10140,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type InstallSpecKind = \'registry\' | \'path\' | \'git\' | \'tarball\';',
   },
   {
+    name: 'InstructionFileKind',
+    declaration: 'export type InstructionFileKind = \'user\' | \'project\' | \'local\';',
+  },
+  {
+    name: 'InstructionFilesView',
+    declaration: 'export interface InstructionFilesView {\n    readonly files: readonly InstructionFileView[];\n}',
+  },
+  {
+    name: 'InstructionFileView',
+    declaration: 'export interface InstructionFileView {\n    readonly kind: InstructionFileKind;\n    readonly absolutePath: string;\n    readonly exists: boolean;\n    readonly text: string;\n    readonly version: string;\n}',
+  },
+  {
+    name: 'InstructionFileWriteResult',
+    declaration: 'export type InstructionFileWriteResult = {\n    readonly ok: true;\n    readonly file: InstructionFileView;\n} | {\n    readonly ok: false;\n    readonly reason: \'conflict\';\n    readonly file: InstructionFileView;\n};',
+  },
+  {
     name: 'InvocationDescriptor',
     declaration: 'export interface InvocationDescriptor {\n    readonly id: string;\n    readonly service: string;\n    readonly namespace: string;\n    readonly method: string;\n    readonly implementation?: string;\n    readonly mode?: \'stream\';\n    readonly invocation: {\n        readonly kind: \'direct\';\n    } | {\n        readonly kind: \'context\';\n        readonly context: string;\n        readonly wire: string;\n        readonly codec: TypertCodec;\n    };\n    readonly scope?: {\n        readonly context: string;\n        readonly wire: string;\n    };\n    readonly parameters: readonly InvocationParameterDescriptor[];\n    readonly uplink?: {\n        readonly codec: TypertCodec;\n    };\n    readonly cancellation?: {\n        readonly parameter: \'signal\';\n    };\n    readonly result: TypertCodec;\n    readonly description?: string;\n    readonly sourceLocation?: InvocationSourceLocation;\n}',
   },
@@ -10753,7 +10833,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NormalRetryPolicyConfig',
-    declaration: 'export interface NormalRetryPolicyConfig {\n    mode: \'normal\';\n    maxRetries?: number;\n    retryableCodes?: string[];\n    backoff?: BackoffConfig;\n}',
+    declaration: 'export interface NormalRetryPolicyConfig {\n    mode: \'normal\';\n    maxRetries?: number;\n    retryableCodes?: string[];\n    backoff?: BackoffConfig;\n    outage?: OutageRetryConfig;\n}',
   },
   {
     name: 'NpmFileSource',
@@ -10866,6 +10946,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'OTelEventScalar',
     declaration: 'export type OTelEventScalar = string | number | boolean;',
+  },
+  {
+    name: 'OutageRetryConfig',
+    declaration: 'export interface OutageRetryConfig {\n    budgetMs?: number;\n    maxDelayMs?: number;\n    codes?: string[];\n}',
   },
   {
     name: 'OwnerIdentityRequest',
@@ -10993,7 +11077,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PiAiModelProfile',
-    declaration: 'export interface PiAiModelProfile {\n    id: string;\n    name?: string;\n    contextWindow?: number;\n    maxTokens?: number;\n    input?: PiAiModality[];\n    reasoningEfforts?: false | PiAiReasoningEfforts;\n    compat?: PiAiCompatProfile;\n}',
+    declaration: 'export interface PiAiModelProfile {\n    id: string;\n    name?: string;\n    contextWindow?: number;\n    maxTokens?: number;\n    input?: PiAiModality[];\n    reasoningEfforts?: false | PiAiReasoningEfforts;\n    compat?: PiAiCompatProfile;\n    samplingParams?: PiAiSamplingParams;\n    samplingParamsByThinkingLevel?: Partial<Record<ModelThinkingLevel, PiAiSamplingParams>>;\n}',
   },
   {
     name: 'PiAiPromptCacheKeyMode',
@@ -11001,7 +11085,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PiAiProviderProfile',
-    declaration: 'export interface PiAiProviderProfile {\n    apiKeyEnv?: string;\n    displayName?: string;\n    api?: string;\n    baseURL?: string;\n    models?: PiAiModelProfile[];\n    modelOverrides?: Record<string, PiAiModelOverride>;\n    compat?: PiAiCompatProfile;\n    defaultContextWindow?: number;\n    defaultMaxTokens?: number;\n    defaultInput?: PiAiModality[];\n    headers?: Record<string, string>;\n    reasoning?: ModelThinkingLevel;\n    thinkingBudgets?: ThinkingBudgets;\n    cacheRetention?: CacheRetention;\n    transport?: Transport;\n    timeoutMs?: number;\n    websocketConnectTimeoutMs?: number;\n    streamIdleTimeoutMs?: number;\n    maxRequestImageBytes?: number;\n    maxRequestImages?: number;\n    imageOffloadCountQuantum?: number;\n    requestImageBudgetCount?: number;\n    requestImagePixelBudget?: number;\n    requestImageMaxDimension?: number;\n    requestImageMaxBytes?: number;\n    retryPolicy?: RetryPolicyConfig;\n}',
+    declaration: 'export interface PiAiProviderProfile {\n    apiKeyEnv?: string;\n    displayName?: string;\n    api?: string;\n    baseURL?: string;\n    models?: PiAiModelProfile[];\n    modelOverrides?: Record<string, PiAiModelOverride>;\n    compat?: PiAiCompatProfile;\n    defaultContextWindow?: number;\n    defaultMaxTokens?: number;\n    discoverLimits?: boolean;\n    defaultInput?: PiAiModality[];\n    headers?: Record<string, string>;\n    reasoning?: ModelThinkingLevel;\n    thinkingBudgets?: ThinkingBudgets;\n    historyReasoning?: \'all\' | \'current-turn\';\n    cacheRetention?: CacheRetention;\n    transport?: Transport;\n    timeoutMs?: number;\n    websocketConnectTimeoutMs?: number;\n    streamIdleTimeoutMs?: number;\n    maxRequestImageBytes?: number;\n    maxRequestImages?: number;\n    imageOffloadCountQuantum?: number;\n    requestImageBudgetCount?: number;\n    requestImagePixelBudget?: number;\n    requestImageMaxDimension?: number;\n    requestImageMaxBytes?: number;\n    retryPolicy?: RetryPolicyConfig;\n}',
   },
   {
     name: 'PiAiProviderRegistration',
@@ -11014,6 +11098,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PiAiRequestHeaderContext',
     declaration: 'export interface PiAiRequestHeaderContext extends Readonly<Pick<GenerateOptions<string>, \'provider\' | \'model\' | \'sessionId\' | \'purpose\'>> {\n    readonly baseURL: string;\n}',
+  },
+  {
+    name: 'PiAiSamplingParams',
+    declaration: 'export type PiAiSamplingParams = Record<string, string | number | boolean>;',
   },
   {
     name: 'PiAiThinkingFormat',
@@ -11577,7 +11665,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ResolvedConfig',
-    declaration: 'export interface ResolvedConfig {\n    readonly thresholdChars: number;\n    readonly headChars: number;\n    readonly tailChars: number;\n}',
+    declaration: 'export interface ResolvedConfig {\n    readonly thresholdChars: number;\n    readonly headChars: number;\n    readonly tailChars: number;\n    readonly mode: \'trim\' | \'stub\';\n    readonly stubMinChars: number;\n    readonly protectRecent: number;\n}',
   },
   {
     name: 'ResolvedCredential',
@@ -11585,7 +11673,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ResolvedNormalRetryPolicy',
-    declaration: 'export interface ResolvedNormalRetryPolicy extends ResolvedRetryBackoff {\n    readonly mode: \'normal\';\n    readonly maxRetries: number;\n    readonly retryableCodes: readonly string[];\n}',
+    declaration: 'export interface ResolvedNormalRetryPolicy extends ResolvedRetryBackoff {\n    readonly mode: \'normal\';\n    readonly maxRetries: number;\n    readonly retryableCodes: readonly string[];\n    readonly outage: ResolvedOutageRetry;\n}',
+  },
+  {
+    name: 'ResolvedOutageRetry',
+    declaration: 'export interface ResolvedOutageRetry {\n    readonly budgetMs: number;\n    readonly maxDelayMs: number;\n    readonly codes: readonly string[];\n}',
   },
   {
     name: 'ResolvedRetryBackoff',
@@ -14045,7 +14137,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WebSearchResultView',
-    declaration: 'export interface WebSearchResultView {\n    card: \'web\';\n    kind: \'search\';\n    title?: string;\n    sources: WebSource[];\n    answer?: string;\n    truncated: boolean;\n}',
+    declaration: 'export interface WebSearchResultView {\n    card: \'web\';\n    kind: \'search\';\n    title?: string;\n    sources: WebSource[];\n    answer?: string;\n    truncated: boolean;\n    hosts?: string[];\n}',
   },
   {
     name: 'WebSearchSource',

@@ -1,0 +1,44 @@
+# UAT overlay: Qwen's thinking-mode coding sampling and an explicit thinking switch for basalt.
+# Use on top of basalt + evendeeper (restates the whole basalt row, because a config override replaces it):
+#   pnpm dsh headless --patch research/uat/basalt.patch.yml --patch research/uat/evendeeper.patch.yml \
+#     --patch research/uat/sampling.patch.yml "task"
+# Findings and sources: research/SAMPLING.md.
+- id: llm-pi-ai-basalt
+  config:
+    provider: basalt
+    displayName: Basalt
+    apiKeyEnv: BASALT_API_KEY
+    api: openai-completions
+    baseURL: http://127.0.0.1:8080/v1
+    # Thinking on at basalt's own default tier. Sent as reasoning_effort; basalt maps none -> off, xhigh -> its top tier.
+    reasoning: high
+    # Qwen4 is trained to reuse earlier turns' thinking (preserve_thinking is on by default) and basalt's qwen4
+    # encoder keeps it whatever the request says, so all past reasoning is replayed. For a Qwen3/3.5 model use current-turn.
+    historyReasoning: all
+    compat:
+      supportsReasoningEffort: true
+    models:
+      - id: qwen4-abliterated-nvfp4
+        name: qwen4-abliterated-nvfp4
+        input: [text, image]
+        contextWindow: 196608
+        reasoningEfforts:
+          off: none
+          low: low
+          high: high
+          xhigh: xhigh
+        # Thinking mode, precise coding (Qwen3.5/3.6 model cards). Qwen4's single thinking-mode set differs only in
+        # temperature 1.0, which is basalt's default, so this arm tests the lower coding temperature.
+        samplingParams:
+          temperature: 0.6
+          top_p: 0.95
+          top_k: 20
+          min_p: 0
+          presence_penalty: 0
+          repetition_penalty: 1
+        # Non-thinking mode (Qwen4 and Qwen3.5/3.6 model cards), used when a request turns thinking off.
+        samplingParamsByThinkingLevel:
+          off:
+            temperature: 0.7
+            top_p: 0.8
+            presence_penalty: 1.5
