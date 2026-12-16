@@ -98,3 +98,21 @@ both failures are the same habit: it stops once its own tests pass, without goin
     - it retries a run the server refused, up to 3 times, in a fresh workspace;
     - `report.mjs` excludes runs that still failed that way.
 - **Kept.** The spoiled runs are being re-run under `research/evidence/matrix/rerun/`.
+
+## F4: turns died when the model server's RAM guard refused a request
+
+- **failure:** from the all-builds forensics ([forensics/all-builds.md](forensics/all-builds.md)) and today's benchmark runs. the local server stops a request when free RAM drops under its guard ("RAM low (N MiB free < N MiB guard): request stopped"). the harness ended the turn on the spot. 5 of the 28 error-ended turns in my real DSH sessions (all in the Rust mail client session, one of them in a subagent), and 9 of the 370 bench sessions in `~/.dsh/sessions`, died this way. after one of them i had to type "retry" myself.
+- **cause:** llm-pi-ai labelled the message `PI_AI_ERROR`, which isn't retryable, so neither the normal retry nor the 30-minute outage retry ever ran. ECONNREFUSED (server not started) was already `TRANSPORT` and did retry, 62 times in one session.
+- **fix:** `classifyPiAiError` in llm-pi-ai maps "RAM low … request stopped" to `SERVER`. that is in both the default retryable set and the outage set, so the turn backs off and waits for memory to free up (up to the 30-minute outage budget) instead of dying. other "RAM low" text is left alone. this complements I1: I1 lowers the server's RAM use and makes the bench runner wait and rerun, while F4 covers interactive and headless turns outside the runner.
+- **tests:** 1 new case in `convert.spec.ts` (the real message → `SERVER`, an unrelated "RAM low" string → `PI_AI_ERROR`). llm-pi-ai 632/632. lib rebuilt.
+- **live check:** none. the guard can't be triggered on demand, and RAM was fine when i checked.
+- **result:** kept. one risk: a server that refuses forever now holds the turn for up to 30 minutes rather than failing at once. that's the same as an outage, which is what this is.
+
+## F5: apply_patch rejected patches that only lacked the opening marker
+
+- **failure:** 7 of the 106 `apply_patch` calls in the bench sessions (6.6%) began straight at `*** Update File:` / `*** Add File:` and still ended with `*** End Patch`. the parser refused the whole call ("Expected '*** Begin Patch'"), and the model had to resend or switch to `edit`.
+- **cause:** the Codex grammar is strict about the envelope. Claude Code's edit tools have no envelope at all, so this kind of failure never happens there.
+- **fix:** in fs-patch `patchLines`, when the first line is an Add/Update/Delete File header and the last line is `*** End Patch`, the parser adds the missing `*** Begin Patch`. without the closing marker the patch might be cut off, so that case still fails, and so does any other kind of first line.
+- **tests:** 1 new parser case (header-first patch with End parses; no End, or a non-header first line, still throws). fs-patch + tool-fs: 716 passed, plus 1 failure that was already there: a Windows symlink EPERM in the tool-fs integration test, which this change doesn't touch. lib rebuilt.
+- **live check:** 1 headless run told to send a header-first patch. the model added `*** Begin Patch` on its own anyway, so the run says nothing either way; the unit test is the evidence.
+- **result:** kept.

@@ -94,6 +94,9 @@ function classifyPiAiError(message: string, status?: number, rawStopReason?: str
   // pi-ai gives the same Gemini stop this wording when OpenRouter relays it as a completed turn without visible output.
   if (status === undefined && /returned an empty response/i.test(message)) return EMPTY_RESPONSE_CODE
   if (status === undefined && /^Throttling error:/i.test(message)) return 'RATE_LIMIT'
+  // A local server's memory guard ("RAM low (N MiB free < N MiB guard): request stopped")
+  // refuses until memory frees up, so it is a transient server failure the outage retry can wait out.
+  if (/\bRAM low\b[^\n]*\brequest stopped\b/i.test(message)) return 'SERVER'
   return transportCode(message) ?? 'PI_AI_ERROR'
 }
 

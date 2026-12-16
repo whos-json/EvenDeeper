@@ -1119,6 +1119,15 @@ describe('mapStopReason / mapUsage', () => {
       .toMatchObject({ kind: 'error', failure: { code: 'TRANSPORT' } })
   })
 
+  it('maps a local server memory-guard refusal to a retryable SERVER failure', () => {
+    expect(mapStopReason(assistant({
+      stopReason: 'error',
+      errorMessage: 'RAM low (5031 MiB free < 6144 MiB guard): request stopped; other programs took 3980 MiB since the engine was ready',
+    }))).toMatchObject({ kind: 'error', failure: { code: 'SERVER' } })
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'RAM low warning' })))
+      .toMatchObject({ kind: 'error', failure: { code: 'PI_AI_ERROR' } })
+  })
+
   it('uses pi-ai provider-specific overflow classification without losing rate-limit exclusions', () => {
     expect(mapStopReason(assistant({
       stopReason: 'error',

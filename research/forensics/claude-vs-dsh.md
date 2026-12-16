@@ -1,5 +1,7 @@
 # Claude Code vs DeepSeek Harness on the Singapore/Assetto Corsa work: forensic comparison
 
+Follow-up: [all-builds.md](all-builds.md) widens this to every app build in DSH and EvenDeeper, with time and error breakdowns, a Claude Code comparison and the fixes since.
+
 Date: 2026-12-16. Read-only analysis of local transcripts. Nothing was sent off the machine. The one network call was a GET to the local Basalt server (`127.0.0.1:8080/v1/models`) to read the context size and input types it declares. Excerpts are short, and secrets are left out.
 
 ## 0. Headline

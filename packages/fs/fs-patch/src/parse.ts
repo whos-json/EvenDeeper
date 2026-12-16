@@ -52,6 +52,13 @@ function patchLines(patch: string): InputLine[] {
   if (['<<EOF', "<<'EOF'", '<<"EOF"'].includes(first.text) && last.text.endsWith('EOF') && lines.length >= 4) {
     lines = lines.slice(1, -1)
   }
+  // Small models often drop only the opening marker; with the closing marker present the
+  // patch is complete, so supply the missing BEGIN instead of failing the whole call.
+  const head = trim((lines[0] as InputLine).text)
+  if (lines.length >= 2 && trim((lines.at(-1) as InputLine).text) === END
+    && [ADD, DELETE, UPDATE].some((prefix) => head.startsWith(prefix))) {
+    lines = [{ text: BEGIN, number: (lines[0] as InputLine).number }, ...lines]
+  }
   // split always yields a line; removing a wrapper retains at least two lines.
   const start = lines[0] as InputLine
   const end = lines.at(-1) as InputLine

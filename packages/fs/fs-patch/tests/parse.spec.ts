@@ -197,6 +197,15 @@ describe('parsePatch', () => {
     expect(caught.message).toContain(`line ${lineNumber}:`)
   })
 
+  it('supplies a missing opening marker when the patch is closed', () => {
+    expect(parsePatch('*** Add File: a\n+x\n*** End Patch')).toEqual([
+      { kind: 'add', path: 'a', lineNumber: 1, content: 'x\n' },
+    ])
+    // without the closing marker the patch may be truncated, so it still fails
+    expect(() => parsePatch('*** Add File: a\n+x')).toThrow("Expected '*** Begin Patch'")
+    expect(() => parsePatch('hello\n*** End Patch')).toThrow("Expected '*** Begin Patch'")
+  })
+
   it('counts leading lines and heredoc lines in diagnostics', () => {
     expect(() => parsePatch(`\n \n<<'EOF'\n${patch('*** Update File: a', '@@')}\nEOF`)).toThrow(
       expect.objectContaining({ lineNumber: 7 }),
