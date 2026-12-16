@@ -1,10 +1,11 @@
 /**
  * The Session working directory as required runtime context, plus an optional environment entry naming the
- * platform, shell tool and a git snapshot of that directory.
+ * platform, OS version, shell tool and a git snapshot of that directory.
  * @module @deepseek-ai/dsh-working-directory-context
  */
 
 import { execFile } from 'node:child_process'
+import { release, version } from 'node:os'
 import { promisify } from 'node:util'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -32,47 +33,82 @@ const run = promisify(execFile)
 
 /** Environment entry policy. */
 export interface Config {
-  /** Add the optional environment entry (platform, shell tool, git snapshot); defaults to false. */
+  /** Add the optional environment entry (platform, OS version, shell tool, git snapshot); defaults to false. */
   environment?: boolean
   /** Milliseconds each git command may run before the snapshot reports git as unavailable; defaults to 3000. */
   gitTimeoutMs?: number
+  /** Most `git status --short` lines the snapshot lists; later lines are counted, not listed. Defaults to 10. */
+  gitStatusLines?: number
+  /** Recent commit subjects the snapshot lists, newest first. Defaults to 5. */
+  gitCommits?: number
 }
 
 /** Schemastery validation for {@link Config}. */
 export const Config: z<Config> = z.object({
   environment: z.boolean().default(false),
   gitTimeoutMs: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(3000),
+  gitStatusLines: z.natural().default(10),
+  gitCommits: z.natural().default(5),
 })
 
+/** Git snapshot limits. */
+interface SnapshotLimits {
+  readonly timeout: number
+  readonly statusLines: number
+  readonly commits: number
+}
+
 /**
- * Describe `directory`'s git state once: branch, uncommitted entry count and the last commit subject.
+ * Describe `directory`'s git state once, in Claude Code's gitStatus layout: current branch, main branch, a capped
+ * `git status --short` listing and the most recent commit subjects.
  * @param directory - the directory to inspect.
- * @param timeout - per-command limit in milliseconds.
- * @param signal - optional abort for both commands.
- * @returns one sentence; a failed status reads as "not a git repository".
+ * @param limits - per-command timeout in milliseconds and listing caps.
+ * @param signal - optional abort for every command.
+ * @returns lines of text; a failed status reads as "not a git repository".
  */
-export async function gitSnapshot(directory: string, timeout: number, signal?: AbortSignal): Promise<string> {
-  const git = (...args: string[]) => run('git', args, { cwd: directory, timeout, signal, windowsHide: true })
+async function gitSnapshot(directory: string, limits: SnapshotLimits, signal?: AbortSignal): Promise<string[]> {
+  const git = async (...args: string[]): Promise<string> =>
+    (await run('git', args, { cwd: directory, timeout: limits.timeout, signal, windowsHide: true })).stdout
+  /** Run an optional query; a failure (no commits, no remote, no such branch) reads as empty output. */
+  const optional = async (...args: string[]): Promise<string> => {
+    try {
+      return await git(...args)
+    } catch (error: unknown) {
+      signal?.throwIfAborted()
+      void error // An optional fact is simply left out.
+      return ''
+    }
+  }
   let status: string
   try {
-    status = (await git('status', '--porcelain=v1', '--branch')).stdout
+    status = await git('status', '--short', '--branch')
   } catch (error: unknown) {
     signal?.throwIfAborted()
     void error // A missing git binary, a timeout and a non-repository all leave the model without git facts.
-    return 'Git: not a git repository, or git is unavailable.'
+    return ['Is a git repository: no (or git is unavailable).']
   }
-  const [head = '', ...entries] = status.split('\n').filter(entry => entry.length > 0)
+  const [head = '', ...entries] = status.split('\n').filter(entry => entry.trim().length > 0)
   const branch = head.replace(/^## (?:No commits yet on )?/, '').replace(/\.\.\..*$/, '')
-  let subject = ''
-  try {
-    subject = (await git('log', '-1', '--format=%s')).stdout.trim().slice(0, COMMIT_SUBJECT_CHARS)
-  } catch (error: unknown) {
-    signal?.throwIfAborted()
-    void error // A repository without commits has no last subject.
-  }
-  const changes = entries.length === 0 ? 'clean' : `${entries.length} uncommitted change${entries.length === 1 ? '' : 's'}`
-  return `Git snapshot at session start (not updated as you work): branch ${JSON.stringify(branch)}, ${changes}`
-    + (subject.length > 0 ? `, last commit ${JSON.stringify(subject)}.` : ', no commits.')
+  const remoteHead = (await optional('symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD')).trim().replace(/^origin\//, '')
+  const main = remoteHead !== ''
+    ? remoteHead
+    : (await optional('branch', '--list', '--format=%(refname:short)', 'main', 'master')).split('\n').map(name => name.trim()).find(name => name !== '')
+  const listed = entries.slice(0, limits.statusLines)
+  const hidden = entries.length - listed.length
+  const commits = limits.commits === 0
+    ? []
+    : (await optional('log', `-${limits.commits}`, '--format=%h %s')).split('\n').filter(entry => entry.length > 0)
+      .map(entry => entry.slice(0, COMMIT_SUBJECT_CHARS))
+  return [
+    'Is a git repository: yes.',
+    'Git snapshot at session start (not updated as you work):',
+    `Current branch: ${branch}`,
+    ...main === undefined ? [] : [`Main branch: ${main}`],
+    entries.length === 0 ? 'Status: clean' : 'Status:',
+    ...listed,
+    ...hidden > 0 ? [`... and ${hidden} more`] : [],
+    ...commits.length === 0 ? ['Recent commits: none'] : ['Recent commits:', ...commits],
+  ]
 }
 
 /**
@@ -125,9 +161,14 @@ export function apply(ctx: Context, config: Config = {}): void {
       const created = {
         directory,
         text: undefined as string | undefined,
-        pending: gitSnapshot(directory, config.gitTimeoutMs ?? 3000, signal).then(git => [
-          `Platform: ${process.platform}.`, ...shell === undefined ? [] : [`Shell tool: ${shell}.`], git,
-        ].join(' ')),
+        pending: gitSnapshot(directory, {
+          timeout: config.gitTimeoutMs ?? 3000,
+          statusLines: config.gitStatusLines ?? 10,
+          commits: config.gitCommits ?? 5,
+        }, signal).then(git => [
+          [`Platform: ${process.platform}.`, `OS version: ${version()} ${release()}.`, ...shell === undefined ? [] : [`Shell tool: ${shell}.`]].join(' '),
+          ...git,
+        ].join('\n')),
       }
       created.pending.then(text => { created.text = text }, (error: unknown) => {
         // An aborted snapshot is retried by the next assembly.
@@ -151,9 +192,10 @@ export function apply(ctx: Context, config: Config = {}): void {
       entry.text = text(agent)
       entry.interpolate = false
     }
-    // Provider text was captured before the snapshot finished; fill it in for this first assembly.
+    // Provider text was captured before the snapshot finished; fill it in for this first assembly. An instance
+    // without the entry leaves it alone, so an agent preset can turn it on over a deployment that has it off.
     const environment = assembly.contexts.find(candidate => candidate.name === ENVIRONMENT)
-    if (environment !== undefined) environment.text = environments.get(agent.session)?.text ?? ''
+    if (environment !== undefined && (config.environment ?? false)) environment.text = environments.get(agent.session)?.text ?? ''
     return assembly
   }, { prepend: true })
 }

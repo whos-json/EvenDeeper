@@ -173,6 +173,51 @@ describe('child preset start validation', () => {
   })
 })
 
+describe('child persona and tool filter at start', () => {
+  it('records the requested persona and filter, replaces the deployment persona and hides filtered tools', async () => {
+    const { ctx, parent, adapter } = await setup(undefined, { personaPrefix: 'Deployment persona.', personaSuffix: 'Keep project policy.' })
+    parkParent(ctx, parent)
+    const started = await ctx.subagents.startActivation({
+      ...startSpec(parent), persona: 'Child persona.', toolFilter: { deny: ['preset_only'] },
+    })
+    const stored = await settled(ctx, started.childId)
+
+    expect(stored.events.find(event => event.type === 'subagent/descriptor')?.data).toEqual({
+      version: SUBAGENT_DESCRIPTOR_VERSION,
+      mode: 'continuable',
+      provider: 'separate',
+      label: 'preset work',
+      persona: 'Child persona.',
+      toolFilter: { deny: ['preset_only'] },
+    })
+    const system = JSON.stringify(adapter.requests[0]?.messages.filter(message => message.role === 'system'))
+    expect(system).toContain('Child persona.')
+    expect(system).toContain('Keep project policy.')
+    expect(system).not.toContain('Deployment persona.')
+    expect(adapter.requests[0]?.tools ?? []).toEqual([])
+    expect(ctx.tools.getAll(parent).map(tool => tool.name)).toEqual(['preset_only'])
+  })
+
+  it('keeps the deployment persona and every inherited tool without overrides', async () => {
+    const { ctx, parent, adapter } = await setup(undefined, { personaPrefix: 'Deployment persona.' })
+    parkParent(ctx, parent)
+    const started = await ctx.subagents.startActivation(startSpec(parent))
+    const stored = await settled(ctx, started.childId)
+
+    expect(stored.events.find(event => event.type === 'subagent/descriptor')?.data).not.toHaveProperty('persona')
+    expect(JSON.stringify(adapter.requests[0]?.messages.filter(message => message.role === 'system'))).toContain('Deployment persona.')
+    expect(adapter.requests[0]?.tools?.map(tool => tool.name)).toEqual(['preset_only'])
+  })
+
+  it('rejects an allow filter naming a tool the child does not inherit before the first request', async () => {
+    const { ctx, parent, adapter } = await setup()
+    await expect(ctx.subagents.startActivation({ ...startSpec(parent), toolFilter: { allow: ['absent_tool'] } }))
+      .rejects.toThrow(/unknown inherited tool "absent_tool"/)
+    expect(ctx.agents.list().map(agent => agent.id)).toEqual([parent.id])
+    expect(adapter.requests).toEqual([])
+  })
+})
+
 describe('continuable child presets', () => {
   it('records an independent selection before its descriptor and sends only the selected preset tools', async () => {
     const { ctx, parent, adapter } = await setup()

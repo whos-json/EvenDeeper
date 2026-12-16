@@ -14,10 +14,10 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, freezeMessage } from '@deepseek-ai/dsh-llm'
-import type { ContentBlock, ContextFormed, UserMessage } from '@deepseek-ai/dsh-llm'
+import type { AssistantStreamRecord, ContentBlock, ContextFormed, UserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
-import type { ToolExecution, ToolGuardDenial } from '@deepseek-ai/dsh-tools'
+import type { ToolExecution, ToolGuardDenial, ToolRestriction } from '@deepseek-ai/dsh-tools'
 import { delegationDepthOf } from '@deepseek-ai/dsh-subagent'
 import { DEFAULT_READ_ONLY_ALLOW, matchAllow, parseRule, ruleSubject } from '@deepseek-ai/dsh-tool-permission-rules'
 import type {} from '@deepseek-ai/dsh-session-projection'
@@ -29,14 +29,14 @@ import { classifyTurn, type RouteDecision } from './classify.ts'
 import { CLAUDE_MODE_ERROR_NAME, ClaudeModeError, CoordinatorLedger, type ClaudeModeErrorCode, type Settlement } from './coordinator.ts'
 import { briefProblem, TurnBudget } from './lean.ts'
 import { digestReport, parseReport } from './report.ts'
-import { BUILT_IN_AGENT_TYPES, composeChildPrompt, parseTypeHeader, type AgentTypeHeader, type BuiltInAgentType } from './types.ts'
+import { BUILT_IN_AGENT_TYPES, builtInPersona, composeChildPrompt, parseTypeHeader, type AgentAccess, type AgentTypeHeader, type BuiltInAgentType } from './types.ts'
 
 export { classifyTurn, type RouteDecision, type TurnRoute } from './classify.ts'
 export { loadAgents, mapClaudeTools, parseAgentFile, AgentCatalog, type CustomAgent } from './agents.ts'
 export { ClaudeModeError, CLAUDE_MODE_ERROR_NAME, CoordinatorLedger, type ClaudeModeErrorCode, type CoordinatorLimits, type Settlement } from './coordinator.ts'
 export { briefProblem, escalationNotice, exploreRefusal, TurnBudget, type LeanLimits } from './lean.ts'
 export { digestReport, parseReport, reportSections, normalizeTask, REPORT_FORMAT, REPORT_HEADINGS, type ParsedReport, type ReportVerdict } from './report.ts'
-export { BUILT_IN_AGENT_TYPES, composeChildPrompt, parseTypeHeader, renderTypeHeader, type AgentAccess, type AgentTypeHeader, type BuiltInAgentSpec, type BuiltInAgentType } from './types.ts'
+export { BUILT_IN_AGENT_TYPES, builtInPersona, composeChildPrompt, parseTypeHeader, renderTypeHeader, SUBAGENT_PERSONA, type AgentAccess, type AgentTypeHeader, type BuiltInAgentSpec, type BuiltInAgentType } from './types.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -106,6 +106,8 @@ export interface Config {
   escalateFiles: number
   /** Largest subagent report entering the root's context, in characters; longer ones are shortened and saved whole; 0 is off. */
   reportMaxChars: number
+  /** Automatic continuations per turn after a response stops at the output-token limit; 0 turns them off. */
+  maxTokensContinuations: number
 }
 
 export const Config: z<Config> = z.object({
@@ -136,6 +138,7 @@ export const Config: z<Config> = z.object({
   escalateSteps: z.natural().default(0),
   escalateFiles: z.natural().default(0),
   reportMaxChars: z.natural().default(0),
+  maxTokensContinuations: z.natural().default(3),
 })
 
 const SHELL_TOOLS = new Set(['bash', 'pwsh'])
@@ -146,6 +149,16 @@ const RUNTIME_TOOLS = new Set(['structured_output', 'send_message'])
 /** Root tools counted against the exploration budget. */
 const EXPLORE_TOOLS = new Set(['read', 'grep', 'glob'])
 const READ_ONLY_RULES = DEFAULT_READ_ONLY_ALLOW.map(parseRule)
+/**
+ * Tools a read-only type may see: tools a whole-tool read-only rule admits, and the shells, whose calls the
+ * guard checks command by command. Tools admitted only for some argument values, such as `agent(explore)`, are
+ * refused to children by {@link accessDenial} and hidden too.
+ */
+const READ_ONLY_TOOLS = new Set(READ_ONLY_RULES
+  .filter(rule => rule.specifier === undefined || SHELL_TOOLS.has(rule.tool))
+  .map(rule => rule.tool))
+/** Reserved PTC program entry, which `tools.restrict()` refuses to name. */
+const RUN_CODE_TOOL = 'run_code'
 const FAILED_RUN = /\[(?:exit code: (?!0\])\d+|timed out after|killed by signal)/
 
 function denial(reason: string, code: ClaudeModeErrorCode): ToolGuardDenial {
@@ -261,10 +274,72 @@ export function accessDenial(header: AgentTypeHeader, exec: Pick<ToolExecution, 
   }
 }
 
+/**
+ * The tool mask that keeps a child from seeing tools its type may not call.
+ * The guard in {@link accessDenial} still checks every call; the mask only
+ * removes refused tools from the child's tool list.
+ * @param access - the child's type access.
+ * @param visible - tool names the delegating agent sees, which the child inherits.
+ * @returns a deny list over the inherited tools, or undefined when nothing is hidden.
+ */
+export function childToolFilter(access: AgentAccess, visible: readonly string[]): ToolRestriction | undefined {
+  const keeps = (tool: string): boolean => {
+    if (RUNTIME_TOOLS.has(tool)) return true
+    switch (access.kind) {
+      case 'all': return true
+      case 'read-only': return READ_ONLY_TOOLS.has(tool)
+      case 'tools': return access.tools.includes(tool)
+      default: {
+        const unreachable: never = access
+        throw new Error(`unknown access ${JSON.stringify(unreachable)}`)
+      }
+    }
+  }
+  const deny = visible.filter(name => name !== RUN_CODE_TOOL && !keeps(name.toLowerCase()))
+  return deny.length === 0 ? undefined : { deny }
+}
+
+/**
+ * Read an assistant stream that stopped at the output-token limit.
+ * @param stream - the logged stream of one `assistant/message`.
+ * @returns names of the tool calls the limit cut off (`tool` when the name never arrived), or
+ *   undefined when the response did not stop at the limit.
+ */
+export function outputLimitCut(stream: readonly AssistantStreamRecord[]): readonly string[] | undefined {
+  const hitLimit = stream.some(record => record.type === 'chunk' && record.chunk.type === 'finish' && record.chunk.reason.kind === 'max-tokens')
+  if (!hitLimit) return undefined
+  const names = new Map<string, string>()
+  for (const record of stream) {
+    if (record.type === 'tool-call-chunks') names.set(record.id, record.name ?? names.get(record.id) ?? 'tool')
+    else if (record.type === 'chunk' && record.chunk.type === 'block-end' && record.chunk.block.type === 'tool-call') {
+      names.set(record.chunk.block.id, record.chunk.block.name)
+    }
+  }
+  return [...names.values()]
+}
+
+/**
+ * Model-facing continuation after a response stopped at the output-token limit.
+ * @param cutTools - tool calls the limit cut off; they were not executed.
+ * @returns the notice text.
+ */
+export function outputLimitNotice(cutTools: readonly string[]): string {
+  const lines = [
+    '<system-reminder>',
+    'Your last response hit the output token limit and was cut off. Continue directly from where it stopped: no apology, no recap of what you already wrote. Split the remaining work into smaller pieces.',
+  ]
+  if (cutTools.length > 0) {
+    lines.push(`Your call to ${cutTools.map(tool => `\`${tool}\``).join(', ')} was cut off before its arguments were complete, so it was not run. Send it again, smaller: split a large write or edit into several calls.`)
+  }
+  lines.push('</system-reminder>')
+  return lines.join('\n')
+}
+
 /** One resolved `subagent_type`. */
 interface ResolvedType {
   readonly header: AgentTypeHeader
-  readonly instructions: string
+  /** System-prompt persona replacing the delegating agent's; undefined keeps the composed preset's persona. */
+  readonly persona?: string
   readonly agentPreset?: string
   readonly agentOptions?: { provider: string; model: string }
 }
@@ -397,6 +472,33 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     return undefined
   })
 
+  // ── output-limit continuation: resume a response cut off by the output-token limit ──
+  if (config.maxTokensContinuations > 0) {
+    const cutHandle = await ctx.sessionProjections.register({
+      key: 'claudeModeOutputLimit',
+      stateVersion: 1,
+      stateSchema: zod.object({ turn: zod.number(), tools: zod.array(zod.string()) }).nullable(),
+      init: () => null,
+      apply: (state, event) => {
+        if (event.type !== 'assistant/message') return state
+        const tools = outputLimitCut(event.data.stream)
+        return tools === undefined ? null : { turn: event.data.turn, tools: [...tools] }
+      },
+    })
+    const continued = new WeakMap<Session, { turn: number; count: number }>()
+    ctx.on('agent/turn-stopping', ({ agent, turn, signal }) => {
+      if (signal.aborted) return
+      const cut = cutHandle.stateOf(agent.session)
+      if (cut === null || cut.turn !== turn) return
+      const last = continued.get(agent.session)
+      const count = last?.turn === turn ? last.count : 0
+      if (count >= config.maxTokensContinuations) return
+      continued.set(agent.session, { turn, count: count + 1 })
+      const summary = `Claude mode: output limit reached; continuing (${count + 1}/${config.maxTokensContinuations})`
+      agent.steer(notice(outputLimitNotice(cut.tools), summary))
+    })
+  }
+
   // Project instruction files are withheld from agent types that omit them.
   ctx.on('agent-instructions/omit', (agent, claimed) => headerOf(agent, claimed)?.omitProjectInstructions === true ? true : undefined)
 
@@ -482,11 +584,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (Object.hasOwn(BUILT_IN_AGENT_TYPES, type)) {
       const spec = BUILT_IN_AGENT_TYPES[type as BuiltInAgentType]
       const header = { type, access: spec.access, omitProjectInstructions: spec.omitProjectInstructions }
-      return { header, instructions: spec.instructions }
+      return { header, persona: builtInPersona(spec) }
     }
     const preset = config.presetTypes[type]
     if (preset !== undefined) {
-      return { header: { type, access: { kind: 'all' }, omitProjectInstructions: false }, instructions: '', agentPreset: preset }
+      return { header: { type, access: { kind: 'all' }, omitProjectInstructions: false }, agentPreset: preset }
     }
     const custom = customAgents(session).get(type)
     if (custom === undefined) {
@@ -499,7 +601,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         access: custom.tools === undefined ? { kind: 'all' } : { kind: 'tools', tools: custom.tools.map(tool => tool.toLowerCase()) },
         omitProjectInstructions: false,
       },
-      instructions: custom.prompt,
+      // As in Claude Code, a custom agent's body is its whole system-prompt persona.
+      persona: custom.prompt,
       ...custom.model === undefined ? {} : { agentOptions: { ...custom.model } },
     }
   }
@@ -564,14 +667,17 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           + 'without starting new features, run the project checks, and report honestly what is done and what is not.\n\n' + args.prompt
         : args.prompt
       const maxDepth = ctx.subagents.resolveMaxDepth()
+      const toolFilter = childToolFilter(resolved.header.access, ctx.tools.getAll(parent).map(tool => tool.name))
       let started
       try {
         started = await ctx.subagents.startActivation({
           provider: config.provider,
           label: args.description,
           ...args.name === undefined ? {} : { name: args.name },
-          prompt: [{ type: 'text', text: composeChildPrompt(resolved.header, resolved.instructions, brief, context) }],
+          prompt: [{ type: 'text', text: composeChildPrompt(resolved.header, brief, context) }],
           parent,
+          ...resolved.persona === undefined ? {} : { persona: resolved.persona },
+          ...toolFilter === undefined ? {} : { toolFilter },
           ...resolved.agentPreset === undefined ? {} : { agentPreset: resolved.agentPreset },
           ...resolved.agentOptions === undefined ? {} : { agentOptions: resolved.agentOptions },
           ...maxDepth === undefined ? {} : { maxDepth },

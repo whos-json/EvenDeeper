@@ -204,7 +204,7 @@ A checkpoint invalidates prefix reuse from the first replaced history token. The
 
 #### What the model sees
 
-The summarizer receives the logged system head and selected conversation with the route’s tool declarations and developer updates, followed by the compaction instruction below. The conversation model receives the new system head and summary on subsequent requests. The compaction instruction and the summarizer’s reasoning stay private to the auxiliary request.
+The summarizer receives the logged system head and selected conversation with the route’s tool declarations and developer updates, followed by the compaction instruction below. The conversation model receives the new system head and summary on subsequent requests. The compaction instruction and the summarizer’s reasoning stay private to the auxiliary request. With `summaryTemplate: structured` the final user message instead asks for the fixed markdown headings Goal, Constraints, Completed Actions, Active State, Blocked, Key Decisions, Errors & Fixes, Relevant Files, and Critical Context, with "None" under an empty heading, a numbered Completed Actions list, and paths, identifiers, commands, and errors kept exactly. When the replayed range contains an earlier checkpoint, it says that the conversation starts with a previous summary and asks to update the previous summary with the new turns: keep what is still relevant, add new completed actions, move finished work out of Active State, and drop only facts the new turns made false. The full text lives in [`src/summarizer.ts`](src/summarizer.ts).
 
 ##### Compaction instruction (final user message)
 
@@ -223,10 +223,6 @@ Be concise, structured, and focused on helping the next LLM seamlessly continue 
 - If the conversation contains an earlier <compacted-summary> block, preserve facts that are still true and merge newer information into this summary instead of copying it forward.
 
 ```
-
-##### Structured compaction instruction (`summaryTemplate: structured`)
-
-With `summaryTemplate: structured` the final user message instead asks for the fixed markdown headings Goal, Constraints, Completed Actions, Active State, Blocked, Key Decisions, Errors & Fixes, Relevant Files, and Critical Context, with "None" under an empty heading, a numbered Completed Actions list, and paths, identifiers, commands, and errors kept exactly. When the replayed range contains an earlier checkpoint, it says that the conversation starts with a previous summary and asks to update the previous summary with the new turns: keep what is still relevant, add new completed actions, move finished work out of Active State, and drop only facts the new turns made false. The full text lives in [`src/summarizer.ts`](src/summarizer.ts).
 
 #### Token effect
 

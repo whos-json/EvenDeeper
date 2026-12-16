@@ -281,6 +281,29 @@ describe('ToolResultPruner session transaction', () => {
     expect(second).toEqual({ pruned: [], charsRemoved: 0 })
   })
 
+  it('keeps the protectRecent newest results whole in trim mode and trims them only for overflow recovery', async () => {
+    const ctx = serviceContext()
+    const session = await createUnpublishedSession(ctx, { id: brandString<SessionId>('protect-recent') })
+    appendToolStep(session, 1, 'a', [{ type: 'text', text: 'A'.repeat(100) }])
+    appendToolStep(session, 2, 'b', [{ type: 'text', text: 'B'.repeat(100) }])
+    appendToolStep(session, 3, 'c', [{ type: 'text', text: 'C'.repeat(100) }])
+    const prune = service({ ...SMALL, protectRecent: 2 })
+
+    expect((await prune.prune(session)).pruned.map(entry => entry.callId)).toEqual([brandString<ToolCallId>('a')])
+    expect((await prune.prune(session, 'pressure')).pruned).toEqual([])
+    expect((await prune.prune(session, 'context-overflow')).pruned.map(entry => entry.callId))
+      .toEqual([brandString<ToolCallId>('b'), brandString<ToolCallId>('c')])
+  })
+
+  it('protects every result when protectRecent covers the whole surface and none when it is 0', async () => {
+    const ctx = serviceContext()
+    const session = await createUnpublishedSession(ctx, { id: brandString<SessionId>('protect-all') })
+    appendToolStep(session, 1, 'a', [{ type: 'text', text: 'A'.repeat(100) }])
+    expect((await service({ ...SMALL, protectRecent: 5 }).prune(session)).pruned).toEqual([])
+    expect((await service({ ...SMALL, protectRecent: 0 }).prune(session)).pruned.map(entry => entry.callId))
+      .toEqual([brandString<ToolCallId>('a')])
+  })
+
   it('replays to the identical pruned model messages', async () => {
     const ctx = serviceContext()
     const session = await createUnpublishedSession(ctx, { id: brandString<SessionId>('replay') })

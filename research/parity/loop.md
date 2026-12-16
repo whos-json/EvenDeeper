@@ -193,3 +193,26 @@ effort: S = under half a day, M = one to two days, L = several days, each includ
 
 - the CC behaviours marked "bundle, unverified" (max-tokens recovery text, microcompaction, file-changed reminders, post-compact file re-attach, compaction prompt sections) need one recorded CC session with a Claude model id or a forced classic prompt, since the existing capture is the SDK shape.
 - no Claude-preset request has ever been captured; every claim about its assembled prompt here is from reading code. one proxy capture of a coordinate-route task would confirm sections 1, 2 and 6.
+
+## status (2026-12-16)
+
+every finding below was re-checked against the code before it was changed. TUNING.md entries P-L1 to P-L9 have the details.
+
+**done**
+
+- **1. child persona and tool filtering (P-L1).** `SubagentStartRequest` has `persona` and `toolFilter`. they're recorded in the descriptor and applied on start and cold resume. a non-continuable provider rejects them. claude-mode gives built-in types a shared subagent persona plus their type instructions, and custom types their file body. read-only and custom-`tools` types get a deny list over the parent's tools. live capture: the explore child's request had its own 3.0k-char persona with no coordinator or route text, and 11 tools: no write, edit, apply_patch, agent, todo_write, goal or workflow tools.
+- **2. pruner (P-L2).** trim mode now leaves the newest `protectRecent` (8) results alone on pressure. only context-overflow recovery trims everything.
+- **3. max_tokens resume (P-L3).** done in claude-mode on `agent/turn-stopping`, with `maxTokensContinuations` (default 3). it fires on any max-tokens stop, not only ones with no tool calls: the assembler already drops cut tool calls, and the reminder names them and asks for a smaller resend.
+- **4. plan-mode agents (P-L4).** a new `value` rule kind (`valueTools: { agent: subagent_type }`) and `agent(explore)` and `agent(plan)` in the default read-only allowlist.
+- **5. rejection ends the turn (P-L5).** only for an interactive rejection. under policy `never` nothing changes.
+- **6. environment entry (P-L6).** CC-shaped git snapshot and OS version in working-directory-context. on in the Claude preset only; standard and ptc are unchanged. date and model come from time-context and the persona's model line.
+- **7. todo carry-over (P-L7).** an unfinished list survives the next turn start. continuation applies only once the list is written in the current turn. the Claude preset sets `reminder.intervalSteps: 10`.
+- **10. persona (P-L8).** paraphrased lines added; the duplicate `file:line` line and the "coding agent" identity duplicate are gone. the git commit procedure went into the persona, not into the bash and pwsh descriptions, because those descriptions are shared by every preset.
+- **12. `/compact <instructions>` (P-L9).** trimmed text is appended to the summary directive.
+
+**left as proposals**
+
+- **8. compaction depth.** structured template headings, manifests on, and re-attaching recent file contents need a summary-quality A/B on the local model before they become defaults. unchanged.
+- **9. reminder ordering.** moving runtime context, skills and time ahead of the prompt changes the cache prefix and the loop's append order. it needs an architecture.md change and a cache-hit measurement. unchanged.
+- **13. router softening.** `enforceCoordination` stays on until the T4 A/B lands. a notice-only mode would be a one-line config change in the preset once the data says so.
+- 11 and 14 to 19 were not in scope for this pass.

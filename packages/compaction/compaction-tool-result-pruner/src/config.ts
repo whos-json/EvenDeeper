@@ -45,7 +45,7 @@ export function codePointLength(text: string): number {
 export function resolveConfig(config: ToolResultPruneConfig = {}): ResolvedConfig {
   for (const key of Object.keys(config)) {
     if (!CONFIG_KEYS.has(key)) {
-      throw new Error(
+      throw /* plain-error: plugin load-time config validation fails loud without a machine code. */ new Error(
         `ToolResultPruneConfig: unknown key "${key}" `
         + '(allowed: thresholdChars, headChars, tailChars, mode, stubMinChars, protectRecent)',
       )
@@ -61,7 +61,7 @@ export function resolveConfig(config: ToolResultPruneConfig = {}): ResolvedConfi
     protectRecent: config.protectRecent ?? DEFAULTS.protectRecent,
   }
   if (!(MODES as readonly string[]).includes(resolved.mode)) {
-    throw new Error(`ToolResultPruneConfig: mode (${resolved.mode}) must be "trim" or "stub"`)
+    throw /* plain-error: plugin load-time config validation fails loud without a machine code. */ new Error(`ToolResultPruneConfig: mode (${resolved.mode}) must be "trim" or "stub"`)
   }
   assertPositiveInteger('stubMinChars', resolved.stubMinChars)
   assertNonNegativeInteger('protectRecent', resolved.protectRecent)

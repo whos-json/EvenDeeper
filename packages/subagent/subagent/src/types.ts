@@ -11,7 +11,7 @@ import type { Agent, AgentOptions } from '@deepseek-ai/dsh-agent'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { ContentBlock, MessageId } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import type { ObjectJsonSchema } from '@deepseek-ai/dsh-tools'
+import type { ObjectJsonSchema, ToolRestriction } from '@deepseek-ai/dsh-tools'
 
 /** Current concurrency capacity of one subagent tree; observing it reserves no slots. */
 export interface SubagentCapacity {
@@ -196,6 +196,18 @@ export interface SubagentStartRequest {
    * start otherwise.
    */
   readonly maxDepth?: number
+  /**
+   * System-prompt persona for the child, replacing the composed deployment
+   * persona prefix. Recorded in the child's `subagent/descriptor` and
+   * reapplied on cold resume. Requires a continuable provider.
+   */
+  readonly persona?: string
+  /**
+   * Inherited-tool visibility mask for the child (`tools.restrict()` semantics;
+   * `allow` names must be inherited tools). Recorded in the child's
+   * `subagent/descriptor` and reapplied on cold resume. Requires a continuable provider.
+   */
+  readonly toolFilter?: ToolRestriction
 }
 
 /** Provider-facing request with an absolute directory selected before startup. */

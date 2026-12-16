@@ -978,7 +978,26 @@ describe('pressure measurement and retention', () => {
 
 describe('optional model-free tool-result pruning', () => {
 
-  const pruneConfig = { thresholdChars: 100, headChars: 20, tailChars: 10 }
+  const pruneConfig = { thresholdChars: 100, headChars: 20, tailChars: 10, protectRecent: 0 }
+
+  it('keeps the newest tool result over 8,192 characters whole once pressure crosses the threshold', async () => {
+    const ctx = createContext(2_000)
+    void new ToolResultPruner(ctx, {})
+    const compact = new TestCompactionEngine(ctx, {
+      headroomTokens: 0,
+      maxTokens: 8192,
+      auto: false,
+      thresholdRatio: 0.5,
+      retainTokens: 50,
+    })
+    const session = await oversizedToolResult(ctx, 9_000)
+
+    expect(ctx.tokenMeter.measure(session).totalTokens).toBeGreaterThanOrEqual(1_000)
+    expect(await compactIfNeeded(compact, session)).toBeNull()
+    expect(session.snapshotEvents().filter(event => event.type === 'compaction/prune')).toHaveLength(0)
+    expect(session.deriveMessages().flatMap(message => message.role === 'tool' ? message.content : []))
+      .toEqual([{ type: 'text', text: 'X'.repeat(9_000) }])
+  })
 
   it('does not prune a below-pressure session opportunistically', async () => {
     const ctx = createContext(10_000)
@@ -2889,8 +2908,8 @@ describe('checkpoint file and failure manifest', () => {
   it('clears a failure once the same tool later succeeds', async () => {
     const session = await createDetachedSession(fixtureCtx, { id: brandString<SessionId>('manifest-clear') })
     toolTurn(session, 1, [
-      { name: 'bash', args: { command: 'tsc' }, result: `${'e '.repeat(400)}error TS2322\n[exit code: 2]` },
-      { name: 'bash', args: { command: 'tsc' }, result: `${'ok '.repeat(400)}\n[exit code: 0]` },
+      { name: 'bash', args: { command: 'pnpm test' }, result: `${'e '.repeat(400)}error TS2322\n[exit code: 2]` },
+      { name: 'bash', args: { command: 'pnpm test' }, result: `${'ok '.repeat(400)}\n[exit code: 0]` },
       { name: 'read', args: { path: 'README.md', view_range: [3, -1] }, result: 'r '.repeat(300) },
     ])
     session.append('turn/start', { turn: 2 })

@@ -84,14 +84,11 @@
   en: 7169bd02a7a6c396
   zh: 7c62e3d4a97c73f7
 /deepseek-ai-dsh-compaction-basic/model-experience/auxiliary-summarizer-request/what-the-model-sees:
-  en: 1f8ea990e7dff4b8
-  zh: 6d2a15f4e0ffb157
+  en: c931891ab9a745c6
+  zh: 063fa88d24901417
 /deepseek-ai-dsh-compaction-basic/model-experience/auxiliary-summarizer-request/what-the-model-sees/compaction-instruction-final-user-message:
   en: 39a362ee4890dbdb
   zh: 3b98699120b1548e
-/deepseek-ai-dsh-compaction-basic/model-experience/auxiliary-summarizer-request/what-the-model-sees/structured-compaction-instruction-summarytemplate-structured:
-  en: a3d4dd350222ef12
-  zh: 7d93d60b227e521a
 /deepseek-ai-dsh-compaction-basic/model-experience/auxiliary-summarizer-request/token-effect:
   en: 5e0679cb7cb4291a
   zh: c9df8ebc526b05d9

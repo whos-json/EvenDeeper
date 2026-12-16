@@ -88,12 +88,12 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
   assertNonNegativeInteger('BasicCompactionConfig.manifestRequestChars', manifestRequestChars)
   for (const key of ['manifestTodos', 'manifestGoal'] as const) {
     if (config[key] !== undefined && typeof config[key] !== 'boolean') {
-      throw new Error(`BasicCompactionConfig: ${key} must be a boolean`)
+      throw /* plain-error: plugin load-time config validation fails loud without a machine code. */ new Error(`BasicCompactionConfig: ${key} must be a boolean`)
     }
   }
   const summaryTemplate = config.summaryTemplate ?? 'freeform'
   if (!(SUMMARY_TEMPLATES as readonly string[]).includes(summaryTemplate)) {
-    throw new Error('BasicCompactionConfig: summaryTemplate must be "freeform" or "structured"')
+    throw /* plain-error: plugin load-time config validation fails loud without a machine code. */ new Error('BasicCompactionConfig: summaryTemplate must be "freeform" or "structured"')
   }
 
   const headroomTokens = config.headroomTokens ?? 65_536

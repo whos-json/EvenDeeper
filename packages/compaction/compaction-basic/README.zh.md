@@ -204,7 +204,7 @@ This is an automatically generated checkpoint condensing an earlier span of the 
 
 #### 模型看到的内容
 
-摘要模型接收日志中的系统头、所选对话、该路由的工具声明与 developer 更新，最后是下方的压缩指令。后续请求中的对话模型会收到新的系统头和摘要。压缩指令与摘要模型的推理仅属于辅助请求。
+摘要模型接收日志中的系统头、所选对话、该路由的工具声明与 developer 更新，最后是下方的压缩指令。后续请求中的对话模型会收到新的系统头和摘要。压缩指令与摘要模型的推理仅属于辅助请求。 设置 `summaryTemplate: structured` 后，最终 user 消息改为要求使用固定的 markdown 标题 Goal、Constraints、Completed Actions、Active State、Blocked、Key Decisions、Errors & Fixes、Relevant Files 与 Critical Context，空标题下写「None」，Completed Actions 为编号列表，路径、标识符、命令与错误原样保留。当回放范围内含有更早的检查点时，指令说明对话以先前摘要开头，并要求用新的轮次更新先前摘要：保留仍然相关的内容，添加新完成的操作，把已完成工作移出 Active State，只删除新轮次证伪的事实。完整文本见 [`src/summarizer.ts`](src/summarizer.ts)。
 
 ##### 压缩指令（最终 user 消息）
 
@@ -223,10 +223,6 @@ Be concise, structured, and focused on helping the next LLM seamlessly continue 
 - If the conversation contains an earlier <compacted-summary> block, preserve facts that are still true and merge newer information into this summary instead of copying it forward.
 
 ```
-
-##### 结构化压缩指令（`summaryTemplate: structured`）
-
-设置 `summaryTemplate: structured` 后，最终 user 消息改为要求使用固定的 markdown 标题 Goal、Constraints、Completed Actions、Active State、Blocked、Key Decisions、Errors & Fixes、Relevant Files 与 Critical Context，空标题下写「None」，Completed Actions 为编号列表，路径、标识符、命令与错误原样保留。当回放范围内含有更早的检查点时，指令说明对话以先前摘要开头，并要求用新的轮次更新先前摘要：保留仍然相关的内容，添加新完成的操作，把已完成工作移出 Active State，只删除新轮次证伪的事实。完整文本见 [`src/summarizer.ts`](src/summarizer.ts)。
 
 #### Token 影响
 

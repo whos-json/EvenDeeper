@@ -21,7 +21,8 @@ describe('custom agent files', () => {
       model: { provider: 'basalt', model: 'qwen' },
       path: '/a/reviewer.md',
     })
-    expect(mapClaudeTools(['Edit', 'Write', 'TodoWrite'])).toEqual(['edit', 'write', 'todo_write'])
+    expect(mapClaudeTools(['Edit', 'Write', 'TodoWrite'])).toEqual(['edit', 'apply_patch', 'str_replace_editor', 'write', 'todo_write'])
+    expect(mapClaudeTools('Agent, AskUserQuestion, constructor')).toEqual(['agent', 'subagent', 'subagent_fork', 'ask_user_question', 'constructor'])
   })
 
   it('inherits the route for Claude model aliases and omits tools when unset', () => {

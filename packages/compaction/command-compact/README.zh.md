@@ -33,7 +33,7 @@ kind: "package-reference"
 |---|---|
 | `/compact` | 即使未达到自动压力，也压缩一段有效、平衡的较早范围，然后报告被替换的历史项数量与估算 token 数。 |
 | `/compact`，但没有可压缩历史 | `No compactable history yet.`——不会有任何改变。 |
-| `/compact <anything>` | `Usage: /compact (no arguments)`——该命令不接受参数。 |
+| `/compact <instructions>` | 与 `/compact` 相同，并把去除首尾空白的文本作为用户关注点追加到摘要指令之后（例如 `/compact keep the failing test names`）。空白文本视为没有。 |
 
 ### 你会看到什么
 
@@ -82,7 +82,7 @@ kind: "package-reference"
 
 该命令建立在三项承诺之上：
 
-- **与后端无关的控制。** 处理器只依赖 `compactNow(agent, signal)`，因此可与任何 `CompactionEngine` 实现协作。调用该命令的 agent 就是操作的确切目标，发起分发的 UI 会通过 seam 转发取消信号。
+- **与后端无关的控制。** 处理器只依赖 `compactNow(agent, signal, commandId, instructions?)`，因此可与任何 `CompactionEngine` 实现协作。调用该命令的 agent 就是操作的确切目标，发起分发的 UI 会通过 seam 转发取消信号。
 - **命令生命周期不进入模型历史。** `command/run` 与 `command/done` 都是仅日志事件；`sourceEventSeq` 将成功结果与 `compaction/summary` 事件关联，不依赖文本或行相邻关系。
 - **资源销毁必须完全停稳。** 生命周期 effect 会先注销 `/compact`，再等待已开始处理器结算，因此已中止命令的闭合与 flush 工作会在根级资源释放完成前结算完毕。
 
@@ -94,7 +94,7 @@ kind: "package-reference"
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | 插件入口：`/compact` 注册、参数拒绝、错误码映射、生命周期排空 |
+| [`src/index.ts`](src/index.ts) | 插件入口：`/compact` 注册、指令透传、错误码映射、生命周期排空 |
 
 </details>
 
@@ -138,7 +138,7 @@ kind: "package-reference"
 这些限制说明该命令何时不合适；它们是当前包约束。
 
 - **仅限空闲状态**——当轮次或已获接纳的唤醒提示词拥有优先权时，`/compact` 会报告压缩暂不可用；命令本身不会排队。
-- **不接受范围或策略参数**——无参数形式使各命令适配器的行为保持稳定。显式范围仍由编程接口 `compactRegion()` 处理。
+- **不接受范围或策略参数**——唯一的参数是自由文本的摘要关注点；显式范围仍由编程接口 `compactRegion()` 处理。
 - **仅限命令适配器**——没有 `ctx.commands` 的接口无法调用该命令，只能依赖自动压力压缩。
 
 <a id="dev-note"></a>
@@ -150,6 +150,6 @@ kind: "package-reference"
 本开发备注是维护者的工作上下文，明确不具权威性；已交付行为以上文、包代码与所链接的 Agent Note 为准。
 
 - **命令排队，尚未决定**——轮次拥有优先权时提交的 `/compact` 会报告 `busy`；将请求排队而非拒绝仍是开放方向。
-- **范围与策略参数，尚未决定**——无参数形式的稳定性是有意的；增加参数需要在每个命令适配器间共享语法。
+- **范围与策略参数，尚未决定**——自由文本关注点不需要语法；范围或策略参数需要在每个命令适配器间共享语法。
 
 </details>

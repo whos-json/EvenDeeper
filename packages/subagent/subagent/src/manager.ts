@@ -366,6 +366,8 @@ export class SubagentManager {
         mode: 'continuable',
         provider: spec.provider,
         label: spec.label,
+        ...spec.persona !== undefined ? { persona: spec.persona } : {},
+        ...spec.toolFilter !== undefined ? { toolFilter: spec.toolFilter } : {},
       })
       // Capture before the first await: a later parent switch belongs to the
       // parent's future, not to this child.
@@ -412,7 +414,7 @@ export class SubagentManager {
             initialModel,
           },
           agentOptions,
-          composition: { agentPreset: spec.agentPreset },
+          composition: { agentPreset: spec.agentPreset, persona: spec.persona, toolFilter: spec.toolFilter },
           signal,
           delivery: spec.delivery,
           outputSchema: spec.outputSchema,

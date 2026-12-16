@@ -18,17 +18,20 @@
   en: 4a6f74ea972b8514
   zh: 70052011a65789e6
 /deepseek-ai-dsh-claude-mode/use-this-package/configuration:
-  en: 7b86d215c74e0584
-  zh: d23544672ccf620b
+  en: 226a335bb22795a3
+  zh: bd62b7353e3b4b5d
 /deepseek-ai-dsh-claude-mode/use-this-package/agent-types:
   en: b0ee57ce585a36ef
   zh: e316e3c89bb04eb5
 /deepseek-ai-dsh-claude-mode/use-this-package/custom-agents:
-  en: 19364ddbff9ea0e7
-  zh: 542acc74e6b14336
+  en: 77fd9bc24267c9fe
+  zh: aaf63b0ad268902e
 /deepseek-ai-dsh-claude-mode/use-this-package/coordinator-guardrails:
-  en: cdacae3300881b47
-  zh: 4fce0f987d237f99
+  en: 8f493a99ecddcff7
+  zh: 6c22befa8c968f1c
+/deepseek-ai-dsh-claude-mode/use-this-package/output-limit-continuation:
+  en: 9a305eae154b1c19
+  zh: 818ae81955945662
 /deepseek-ai-dsh-claude-mode/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: c8011788e17a2cd6
@@ -36,8 +39,8 @@
   en: be4cd85f96b3d4c4
   zh: 833eefc03533418e
 /deepseek-ai-dsh-claude-mode/understand-the-implementation/child-type-enforcement:
-  en: bd5f35954f8f1321
-  zh: 2add7369db85f8a8
+  en: 78ecc6be6097ae74
+  zh: 6cfbecd624d1d082
 /deepseek-ai-dsh-claude-mode/understand-the-implementation/source-map:
   en: 2d036351fdfc8f84
   zh: 97e01fe866bd3b35
@@ -51,8 +54,8 @@
   en: a0ac97f8fd61bc0d
   zh: 89634b1e12b1fe75
 /deepseek-ai-dsh-claude-mode/model-experience/the-route-notice/what-the-model-sees:
-  en: b3053f086b573db8
-  zh: 16b2076bf2b41aae
+  en: 1b4681d940a70936
+  zh: 53c1332c01299168
 /deepseek-ai-dsh-claude-mode/model-experience/the-route-notice/token-effect:
   en: 86139f5cb0f6bf61
   zh: 6174e329a31cf5ae
@@ -60,8 +63,8 @@
   en: e11880c83440886b
   zh: 8c053294e853eedc
 /deepseek-ai-dsh-claude-mode/known-limitations-and-deferred-work:
-  en: 94c7e5942fc0f9af
-  zh: ac14694d4947a1c6
+  en: 23e48ef66b2dc705
+  zh: 66364f741353be90
 /deepseek-ai-dsh-claude-mode/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

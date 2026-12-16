@@ -90,6 +90,15 @@ function structuredInstruction(hasPreviousSummary: boolean): string {
   ].join('\n')
 }
 
+/**
+ * The user's `/compact` focus, appended after the directive so the summary weighs it.
+ * @param focus - non-blank instructions typed after `/compact`.
+ * @returns the appended directive text.
+ */
+function focusInstruction(focus: string): string {
+  return `\nThe user asked this checkpoint to focus on the following; follow it while keeping everything needed to continue:\n${focus}\n`
+}
+
 /** Framing that makes the replacement user message established context. */
 const CHECKPOINT_PREAMBLE =
   'This is an automatically generated checkpoint condensing an earlier span of the conversation to free up context. Treat the captured context as established background and build on it without restating it. Continue the task directly from the messages that follow, without acknowledging this checkpoint.'
@@ -105,6 +114,8 @@ export interface SummarizationInput {
   readonly tools?: readonly ToolSchema[]
   /** The derived system head, when present, followed by the shadowed region in surface order. */
   readonly messages: readonly Message[]
+  /** Non-blank user focus from `/compact <instructions>`, appended to the directive. */
+  readonly focus?: string
 }
 
 /** Safe summary content plus the exact auxiliary call envelope recorded with it. */
@@ -165,9 +176,9 @@ export async function summarizeWithLlm(
     ...input.messages,
     deepFreeze({
       role: 'user',
-      content: [{ type: 'text', text: config.summaryTemplate === 'structured'
+      content: [{ type: 'text', text: (config.summaryTemplate === 'structured'
         ? structuredInstruction(input.messages.some(message => message.role === 'user' && isCompactCheckpointSource(message.source)))
-        : COMPACTION_INSTRUCTION }],
+        : COMPACTION_INSTRUCTION) + (input.focus === undefined ? '' : focusInstruction(input.focus)) }],
     }),
   ]
   const options: GenerateOptions = {

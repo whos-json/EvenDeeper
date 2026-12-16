@@ -671,6 +671,12 @@ export class SubagentRuntime extends TypertRemoteService {
         'UNSUPPORTED_CAPABILITY',
       )
     }
+    if ((request.persona !== undefined || request.toolFilter !== undefined) && provider.continuable !== true) {
+      throw new SubagentError(
+        `subagent provider "${provider.name}" runs children outside this process and cannot apply a persona or tool filter`,
+        'UNSUPPORTED_CAPABILITY',
+      )
+    }
     const needs: { when: boolean; cap: keyof SubagentCapabilities }[] = [
       { when: request.agentOptions !== undefined, cap: 'agentOptions' },
       { when: request.outputSchema !== undefined, cap: 'outputSchema' },

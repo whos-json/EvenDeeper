@@ -245,6 +245,45 @@ function compactEvents(session: SessionInterface): SessionEvent[] {
 }
 
 describe('compactNow through the real loop', () => {
+  it('passes trimmed /compact instructions to the summarizer and drops blank ones', async () => {
+    const harness = await loopHarness()
+    const { ctx, agent, compact } = harness
+    try {
+      await seedHistory(harness)
+      expect(await compact.compactNow(agent, SIGNAL, undefined, '  keep the failing test names  ')).not.toBeNull()
+      expect(compact.calls[0]?.focus).toBe('keep the failing test names')
+      agent.followup(createUserMessage({ content: [{ type: 'text', text: PROMPT }], source: { kind: 'user' } }))
+      await agent.whenIdle()
+      expect(await compact.compactNow(agent, SIGNAL, undefined, '   ')).not.toBeNull()
+      expect(compact.calls[1]).toBeDefined()
+      expect('focus' in (compact.calls[1] ?? {})).toBe(false)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('appends the focus to the summary directive of the default summarizer', async () => {
+    const ctx = new Context()
+    try {
+      await mountAgentLoopTestDependencies(ctx)
+      await ctx.plugin(AgentLoop, {})
+      await ctx.plugin(TokenMeter)
+      const adapter = new TextAdapter()
+      ctx.llm.registerAdapter([MODEL], adapter)
+      const compact = new BasicCompactionEngine(ctx, { auto: false })
+      const agent = await ctx.agentLoop.create(brandString<SessionId>('focused-compact'), { provider: MODEL, model: MODEL })
+      agent.followup(createUserMessage({ content: [{ type: 'text', text: PROMPT }], source: { kind: 'user' } }))
+      await agent.whenIdle()
+      await compact.compactNow(agent, SIGNAL, undefined, 'keep the failing test names')
+      const directive = adapter.requests.at(-1)?.at(-1)?.content
+        .map(block => block.type === 'text' ? block.text : '').join('') ?? ''
+      expect(directive).toContain('CONTEXT CHECKPOINT COMPACTION')
+      expect(directive.trimEnd().endsWith('keep the failing test names')).toBe(true)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('passes logged image omissions to the summarizer without changing the original message', async () => {
     const { ctx, agent, compact } = await loopHarness()
     try {

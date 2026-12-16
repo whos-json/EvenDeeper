@@ -718,9 +718,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the compaction result, or `null` if no compaction was needed.',
       },
       {
-        signature: 'abstract compactNow( agent: ManualCompactAgentContext, signal: AbortSignal, sourceCommandId?: CommandId, ): Promise<CompactionResult | null>',
+        signature: 'abstract compactNow( agent: ManualCompactAgentContext, signal: AbortSignal, sourceCommandId?: CommandId, instructions?: string, ): Promise<CompactionResult | null>',
         description: 'Explicitly compact useful history even below automatic pressure thresholds. Implementations synchronously start an idle task before any asynchronous work, select a useful range without writing on a no-op, then append a standalone `compaction/start` before summarization. That durable marker is the compaction lock until one `compaction/end` attempt. Later waking prompts remain accepted in FIFO order and start only after the optional durability checkpoint and idle-task settlement. Context injected while the summary runs may sit between the marker pair; only the selected span must remain stable.',
-        parameters: [{ name: 'agent', description: 'idle agent whose durable history should be compacted.' }, { name: 'signal', description: 'cancellation scoped to this compaction request.' }, { name: 'sourceCommandId', description: 'initiating command identity for a manual compaction.' }],
+        parameters: [{ name: 'agent', description: 'idle agent whose durable history should be compacted.' }, { name: 'signal', description: 'cancellation scoped to this compaction request.' }, { name: 'sourceCommandId', description: 'initiating command identity for a manual compaction.' }, { name: 'instructions', description: 'optional user focus for the summary (the text after `/compact`); blank means none.' }],
         returns: 'the compaction result, or `null` when no safe useful range exists.',
         throws: ['{@link ManualCompactionError} for expected busy, agent-cancellation, changed-span, summarization/shrink, commit-stage, or persistence failures; an aborted request preserves its exact abort reason. Failed attempts remain visible in the log.'],
       },
@@ -5864,16 +5864,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'pruned content, or `null` when the text is within budget.',
       },
       {
-        signature: 'pruneSession(session: Session): PruneResult',
-        description: 'Prune every over-budget tool result from one stable current-surface snapshot. Each replacement preserves the complete event data except for `content`, cites the shadowed node so replay can recover the replacement input, and is immediately preceded by a `compaction/prune` shadow-price event pricing the shadowed node through the injected token meter, so pure consumers can subtract it without per-node state.',
-        parameters: [{ name: 'session', description: 'session whose current surface is rewritten.' }],
+        signature: 'pruneSession(session: Session, protectRecent: number = 0): PruneResult',
+        description: 'Prune every over-budget tool result from one stable current-surface snapshot, except the `protectRecent` newest tool results, which stay whole. Each replacement preserves the complete event data except for `content`, cites the shadowed node so replay can recover the replacement input, and is immediately preceded by a `compaction/prune` shadow-price event pricing the shadowed node through the injected token meter, so pure consumers can subtract it without per-node state.',
+        parameters: [{ name: 'session', description: 'session whose current surface is rewritten.' }, { name: 'protectRecent', description: 'newest tool results left untouched; `0` trims every result.' }],
         returns: 'landed replacements and aggregate Unicode-code-point savings.',
         throws: ['when the session rejects a replacement; replacements committed earlier in the pass remain durable.'],
       },
       {
-        signature: 'async prune(session: Session): Promise<PruneResult>',
-        description: 'Run the configured pass: pruneSession in `trim` mode; in `stub` mode, first replace deduplicated and stubbed results outside the `protectRecent` newest tool results, then trim what remains. Originals of stubbed results are saved through `ctx.spillStore` before any replacement lands; a result whose save fails, or every result when no spill store is mounted, keeps its text. Replacements use the same cited surface replacement and shadow-price protocol as pruneSession, so each keeps its tool-call id and the call/result pairing is unchanged.',
-        parameters: [{ name: 'session', description: 'session whose current surface is rewritten.' }],
+        signature: 'async prune(session: Session, trigger: \'pressure\' | \'context-overflow\' = \'pressure\'): Promise<PruneResult>',
+        description: 'Run the configured pass: pruneSession in `trim` mode; in `stub` mode, first replace deduplicated and stubbed results outside the `protectRecent` newest tool results, then trim what remains. In both modes the trim pass leaves the `protectRecent` newest results whole, because the model is usually about to act on them; only `context-overflow` recovery, whose request the provider already refused, trims those too. Originals of stubbed results are saved through `ctx.spillStore` before any replacement lands; a result whose save fails, or every result when no spill store is mounted, keeps its text. Replacements use the same cited surface replacement and shadow-price protocol as pruneSession, so each keeps its tool-call id and the call/result pairing is unchanged.',
+        parameters: [{ name: 'session', description: 'session whose current surface is rewritten.' }, { name: 'trigger', description: '`pressure` for the normal threshold pass, `context-overflow` for recovery from a refused request.' }],
         returns: 'landed replacements, stubs first, and aggregate Unicode-code-point savings.',
         throws: ['when the session rejects a replacement; replacements committed earlier remain durable.'],
       },
@@ -13169,7 +13169,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentStartRequest',
-    declaration: 'export interface SubagentStartRequest {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n}',
+    declaration: 'export interface SubagentStartRequest {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n    readonly label?: string;\n    readonly prompt: ContentBlock[];\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n    readonly agentOptions?: AgentOptions;\n    readonly outputSchema?: ObjectJsonSchema;\n    readonly maxDepth?: number;\n    readonly persona?: string;\n    readonly toolFilter?: ToolRestriction;\n}',
   },
   {
     name: 'SubagentStopReason',

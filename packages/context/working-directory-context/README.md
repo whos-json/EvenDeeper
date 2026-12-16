@@ -1,5 +1,5 @@
 ---
-description: "Required runtime context that names the Session's working directory in every model request, plus an optional platform, shell and git environment entry, for users and maintainers composing the directory service."
+description: "Required runtime context that names the Session's working directory in every model request, plus an optional platform, OS version, shell and git environment entry, for users and maintainers composing the directory service."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-working-directory-context` tells the model which directory it works in. Every request of an Agent carries the required runtime-context line `Current working directory: "<path>".`, which stays when optional runtime context is off and never enters the system prompt. Before each request the plugin validates the Session's directory through [`dsh-working-directory`](../../session/working-directory/README.md), so a directory that disappeared is replaced by the original project first. With `environment: true` it also adds an optional entry naming the platform, the shell tool and a git snapshot taken at session start. The `dsh-base` and `dsh-sdk-minimal` bundles mount it beside the directory service with the environment entry off.
+`dsh-working-directory-context` tells the model which directory it works in. Every request of an Agent carries the required runtime-context line `Current working directory: "<path>".`, which stays when optional runtime context is off and never enters the system prompt. Before each request the plugin validates the Session's directory through [`dsh-working-directory`](../../session/working-directory/README.md), so a directory that disappeared is replaced by the original project first. With `environment: true` it also adds an optional entry naming the platform, the OS version, the shell tool and a Claude Code style git snapshot taken at session start. The Claude agent preset mounts a second instance with the entry on, which shadows the deployment instance for that preset's agents. The `dsh-base` and `dsh-sdk-minimal` bundles mount it beside the directory service with the environment entry off.
 
 ## Table of Contents
 
@@ -32,12 +32,16 @@ Mount this plugin in a composition with `@deepseek-ai/dsh-working-directory` and
   config:
     environment: true
     gitTimeoutMs: 3000
+    gitStatusLines: 10
+    gitCommits: 5
 ```
 
 | Field | Default | Meaning |
 |---|---|---|
-| `environment` | `false` | Add the optional `working-directory:environment` runtime-context entry: platform, shell tool and git snapshot |
+| `environment` | `false` | Add the optional `working-directory:environment` runtime-context entry: platform, OS version, shell tool and git snapshot |
 | `gitTimeoutMs` | `3000` | Milliseconds each git command may run before the snapshot reports git as unavailable |
+| `gitStatusLines` | `10` | Most `git status --short` lines the snapshot lists; the rest are counted |
+| `gitCommits` | `5` | Recent commits the snapshot lists, newest first |
 
 The environment entry is optional runtime context, so `includeRuntimeContext: false` on `dsh-system-prompt` removes it. Its text differs per machine and per checkout, so compositions with recorded golden output, such as the headless profile, leave it off.
 
@@ -57,7 +61,7 @@ This section explains the design of the plugin; the observable behavior is cover
 
 The plugin registers the required `working-directory:current` entry at the `WORKING_DIRECTORY` context order, 100, without variable interpolation, and a `system-prompt/assemble` listener with `prepend: true`, which makes it the outermost listener. For an assembly with an Agent, the listener awaits `ctx.workingDirectory.ensure(agent, signal)`, which may commit a recovery and queue its notice, runs the inner listeners, and then writes the entry with the current text: it adds the entry when an inner listener removed it and overwrites replaced text. Assemblies without an Agent carry no entry. Each assembly reads the optional `ctx.toolExecHosts` service through `ctx.get`, so the plugin has no runtime dependency on tool-exec-host.
 
-With `environment: true`, the plugin also registers the optional `working-directory:environment` entry at the `ENVIRONMENT` context order, 105. The first assembly for a Session runs `git status --porcelain=v1 --branch` and `git log -1 --format=%s` in the validated directory, each bounded by `gitTimeoutMs`, and keeps the resulting text until the Session's directory changes. The shell tool is the first of `bash` and `pwsh` that the Agent's tool registry exposes. A failed or timed-out git command yields the "not a git repository, or git is unavailable" sentence; an aborted snapshot is retried by the next assembly. A Session with a selected execution host gets no environment text, because platform and git describe this process's machine.
+With `environment: true`, the plugin also registers the optional `working-directory:environment` entry at the `ENVIRONMENT` context order, 105. The first assembly for a Session runs `git status --short --branch`, then `git symbolic-ref refs/remotes/origin/HEAD` (falling back to a local `main` or `master` branch) for the main branch and `git log -<gitCommits> --format="%h %s"` in the validated directory, each bounded by `gitTimeoutMs`, and keeps the resulting text until the Session's directory changes. An instance with the entry off leaves an entry another instance filled unchanged. The shell tool is the first of `bash` and `pwsh` that the Agent's tool registry exposes. A failed or timed-out `git status` yields the "not a git repository" line, and a failed optional query only drops its line; an aborted snapshot is retried by the next assembly. A Session with a selected execution host gets no environment text, because platform and git describe this process's machine.
 
 Disposing the plugin removes the entries and the listener. An assembly that is in progress when the plugin is disposed rejects with `WorkingDirectoryError` `WORKING_DIRECTORY_UNAVAILABLE`.
 
@@ -90,7 +94,7 @@ Read these pages when the package-level contract is not enough.
 
 #### What the model sees
 
-One required runtime-context line for every request of an Agent, also when optional runtime context is off. `<path>` is the Session's directory, or the selected execution host's directory while `ctx.toolExecHosts` reports that the model cannot switch hosts. It is JSON-quoted and never interpolated, so `{{name}}` in a directory name stays literal, and a prompt-assembly transform cannot remove or replace the line. Only with `environment: true` and no selected execution host, one more optional runtime-context line follows: `<platform>` is Node's `process.platform`, the shell clause is absent when neither `bash` nor `pwsh` is visible to the Agent, a repository without commits ends with `, no commits.` instead of the last-commit clause, commit subjects are cut at 120 characters, and a failed git command gives the second form.
+One required runtime-context line for every request of an Agent, also when optional runtime context is off. `<path>` is the Session's directory, or the selected execution host's directory while `ctx.toolExecHosts` reports that the model cannot switch hosts. It is JSON-quoted and never interpolated, so `{{name}}` in a directory name stays literal, and a prompt-assembly transform cannot remove or replace the line. Only with `environment: true` and no selected execution host, one more optional runtime-context entry follows: `<platform>` is Node's `process.platform`, the OS version is Node's `os.version()` and `os.release()`, the shell clause is absent when neither `bash` nor `pwsh` is visible to the Agent, the main-branch line is absent when none is found, status lines beyond `gitStatusLines` become one `... and N more` line, a clean tree reads `Status: clean`, a repository without commits reads `Recent commits: none`, commit lines are cut at 120 characters, and a failed `git status` gives the second form.
 
 ##### Runtime-context line
 
@@ -101,18 +105,27 @@ Current working directory: "<path>".
 ##### Environment entry
 
 ```markdown
-Platform: <platform>. Shell tool: <bash|pwsh>. Git snapshot at session start (not updated as you work): branch "<branch>", <clean|N uncommitted changes>, last commit "<subject>".
+Platform: <platform>. OS version: <version> <release>. Shell tool: <bash|pwsh>.
+Is a git repository: yes.
+Git snapshot at session start (not updated as you work):
+Current branch: <branch>
+Main branch: <main>
+Status:
+<git status --short lines>
+Recent commits:
+<short hash> <subject>
 ```
 
 ##### Environment entry without git
 
 ```markdown
-Platform: <platform>. Shell tool: <bash|pwsh>. Git: not a git repository, or git is unavailable.
+Platform: <platform>. OS version: <version> <release>. Shell tool: <bash|pwsh>.
+Is a git repository: no (or git is unavailable).
 ```
 
 #### Token effect
 
-One short line in each runtime-context snapshot; the environment entry adds one more line when enabled. A changed directory, a recovery, or a host selection that changes the named directory appends one snapshot; an unchanged directory adds nothing.
+One short line in each runtime-context snapshot; the environment entry adds up to about 20 short lines when enabled. A changed directory, a recovery, or a host selection that changes the named directory appends one snapshot; an unchanged directory adds nothing.
 
 #### KV Cache effect
 

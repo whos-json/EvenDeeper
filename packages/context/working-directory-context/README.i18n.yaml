@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/context/working-directory-context/README.md
 /:
-  en: d199d0d8e3e0c20d
-  zh: 6229acfffce53c63
+  en: c127c73b012057ca
+  zh: 8b830b71ae9e5c8a
 /deepseek-ai-dsh-working-directory-context:
   en: 67d2228e38c6a325
   zh: 88d7bd8cf98f3add
 /deepseek-ai-dsh-working-directory-context/summary:
-  en: dc3d351b6ce16f2e
-  zh: 00fd142b8c4f1f67
+  en: a1d69a812f99b2c8
+  zh: fdf14b26c029842b
 /deepseek-ai-dsh-working-directory-context/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-working-directory-context/use-this-package:
-  en: fd2369acf73dcd2e
-  zh: add6f815fe6753fa
+  en: e7237e424bf529d7
+  zh: d67af9b435834449
 /deepseek-ai-dsh-working-directory-context/understand-the-implementation:
   en: 2d21fa2aad5a729d
   zh: cfbfada0eb647435
 /deepseek-ai-dsh-working-directory-context/understand-the-implementation/design-concept:
-  en: 24d117893c912af7
-  zh: 97bdbfa5583fac00
+  en: ac7455dba3a16756
+  zh: e635a79ff8588867
 /deepseek-ai-dsh-working-directory-context/understand-the-implementation/source-map:
   en: 0e80455d9b370d85
   zh: 9b1762273df3da2a
@@ -36,8 +36,8 @@
   en: 6fcebaf8006123ef
   zh: 950162891001da33
 /deepseek-ai-dsh-working-directory-context/model-experience/working-directory-context/what-the-model-sees:
-  en: 1c589f44cecd0c50
-  zh: 5824f388d2db02d2
+  en: 8d223be13814565d
+  zh: 13e749dc979c9946
 /deepseek-ai-dsh-working-directory-context/model-experience/working-directory-context/what-the-model-sees/runtime-context-line:
   en: 61127803bec1af59
   zh: 8c1b432ddf7d20b5
@@ -48,8 +48,8 @@
   en: 37fefdfd4078296b
   zh: b60251d8db9c8a5f
 /deepseek-ai-dsh-working-directory-context/model-experience/working-directory-context/token-effect:
-  en: 07690cc426cd483a
-  zh: 166e62f85b26b46a
+  en: f149b5eac1890928
+  zh: 7fd4f23a1e325185
 /deepseek-ai-dsh-working-directory-context/model-experience/working-directory-context/kv-cache-effect:
   en: 45866e636902ae97
   zh: a981ceb392e264e6

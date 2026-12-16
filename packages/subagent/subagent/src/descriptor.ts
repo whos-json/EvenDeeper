@@ -3,9 +3,10 @@
  * `subagent/descriptor` session event that identifies every session-backed
  * subagent, including historical one-shot records. The manager appends each
  * continuable child's descriptor during unpublished setup. Current records
- * contain identity fields; model choices belong to the child's own
- * `model/selection` events. Historical continuable records may also carry an
- * initial route, persona, and tool restriction that cold resume reapplies.
+ * contain identity fields plus the optional persona and tool restriction the
+ * delegating caller requested, which cold resume reapplies; model choices
+ * belong to the child's own `model/selection` events. Historical continuable
+ * records may also carry an initial route.
  *
  * The descriptor deliberately snapshots explicit fields rather than the
  * merge-extensible `AgentOptions` object: an unrelated extension value cannot
@@ -70,8 +71,9 @@ export interface OneShotSubagentDescriptorData extends SubagentDescriptorBase {
 
 /**
  * A session-backed subagent that supports cold resume. Current writers record
- * only the identity fields; the optional composition fields come from
- * historical records and are reapplied on resume.
+ * the identity fields and any requested persona and tool restriction; the
+ * route fields come only from historical records. Composition fields are
+ * reapplied on resume.
  */
 export interface ContinuableSubagentDescriptorData extends SubagentDescriptorBase {
   readonly mode: 'continuable'
@@ -95,7 +97,7 @@ export type SubagentDescriptorData =
   | ContinuableSubagentDescriptorData
 
 /** Continuable identity fields before the writer stamps their format version. */
-export type ContinuableSubagentDescriptorInput = Pick<ContinuableSubagentDescriptorData, 'mode' | 'provider' | 'label'>
+export type ContinuableSubagentDescriptorInput = Pick<ContinuableSubagentDescriptorData, 'mode' | 'provider' | 'label' | 'persona' | 'toolFilter'>
 
 const DESCRIPTOR_BASE_KEYS = [
   'version',
@@ -227,8 +229,8 @@ function parseSubagentDescriptor(value: unknown): SubagentDescriptorData | undef
 
 /**
  * Build the current continuable child identity record.
- * @param input - the caller-collected continuable identity fields.
- * @returns the versioned continuable descriptor payload.
+ * @param input - the caller-collected continuable identity and composition fields.
+ * @returns the versioned continuable descriptor payload; absent composition fields are omitted.
  */
 export function snapshotSubagentDescriptor(
   input: ContinuableSubagentDescriptorInput,
@@ -238,6 +240,8 @@ export function snapshotSubagentDescriptor(
     mode: input.mode,
     provider: input.provider,
     label: input.label,
+    ...input.persona !== undefined ? { persona: input.persona } : {},
+    ...input.toolFilter !== undefined ? { toolFilter: input.toolFilter } : {},
   }
 }
 

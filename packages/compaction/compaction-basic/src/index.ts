@@ -360,7 +360,7 @@ export class BasicCompactionEngine extends CompactionEngine {
       case 'pressure':
         return this.compactPressure(agent, header, signal, false)
       case 'context-overflow': {
-        await this.ctx.get('toolResultPruner')?.prune(agent.session)
+        await this.ctx.get('toolResultPruner')?.prune(agent.session, 'context-overflow')
         const measurement = this.ctx.tokenMeter.measure(agent.session)
         const range = selectCompactableRange(agent.session, measurement, 0)
         if (range === null) return null
@@ -404,7 +404,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     // Once pressure qualifies, land the model-free pass before choosing a
     // summary range, then remeasure through the singleton replay fold.
     if (prune !== undefined) {
-      await prune.prune(agent.session)
+      await prune.prune(agent.session, 'pressure')
       measurement = meter.measure(agent.session, header)
     }
     if (measurement.totalTokens < spec.thresholdTokens) return null
@@ -462,14 +462,17 @@ export class BasicCompactionEngine extends CompactionEngine {
    * @param agent - idle agent whose next-turn admission this call reserves.
    * @param signal - cancellation scoped to this compaction request.
    * @param sourceCommandId - initiating command identity for presentation correlation.
+   * @param instructions - optional user focus appended to the summary directive; blank means none.
    * @returns the committed result, or `null` when no safe useful range exists.
    */
   override compactNow(
     agent: Agent,
     signal: AbortSignal,
     sourceCommandId?: CommandId,
+    instructions?: string,
   ): Promise<CompactionResult | null> {
     signal.throwIfAborted()
+    const focus = instructions?.trim()
     try {
       return agent.runMaintenance(async (agentSignal) => {
         const operationSignal = AbortSignal.any([agentSignal, signal])
@@ -491,6 +494,7 @@ export class BasicCompactionEngine extends CompactionEngine {
               owner: null,
               stability: 'selected-span',
               ...sourceCommandId === undefined ? {} : { sourceCommandId },
+              ...focus ? { focus } : {},
               flush: async () => {
                 await this.ctx.sessions.flush(agent.session)
               },

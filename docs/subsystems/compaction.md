@@ -175,13 +175,14 @@ abstract compactIfNeeded( agent: CompactionAgentContext, trigger: CompactionTrig
  * @param agent - idle agent whose durable history should be compacted.
  * @param signal - cancellation scoped to this compaction request.
  * @param sourceCommandId - initiating command identity for a manual compaction.
+ * @param instructions - optional user focus for the summary (the text after `/compact`); blank means none.
  * @returns the compaction result, or `null` when no safe useful range exists.
  * @throws {@link ManualCompactionError} for expected busy, agent-cancellation,
  * changed-span, summarization/shrink, commit-stage, or persistence failures;
  * an aborted request preserves its exact abort reason. Failed attempts remain
  * visible in the log.
  */
-abstract compactNow( agent: ManualCompactAgentContext, signal: AbortSignal, sourceCommandId?: CommandId, ): Promise<CompactionResult | null>
+abstract compactNow( agent: ManualCompactAgentContext, signal: AbortSignal, sourceCommandId?: CommandId, instructions?: string, ): Promise<CompactionResult | null>
 
 /**
  * Compact a balanced range of conversation nodes into a single summary node.
@@ -234,18 +235,39 @@ measureContent(blocks: readonly ContentBlock[]): number
 pruneContent(blocks: readonly ContentBlock[]): ContentBlock[] | null
 
 /**
- * Prune every over-budget tool result from one stable current-surface snapshot.
+ * Prune every over-budget tool result from one stable current-surface snapshot,
+ * except the `protectRecent` newest tool results, which stay whole.
  * Each replacement preserves the complete event data except for `content`,
  * cites the shadowed node so replay can recover the replacement input, and is
  * immediately preceded by a `compaction/prune` shadow-price event pricing the
  * shadowed node through the injected token meter, so pure consumers can
  * subtract it without per-node state.
  * @param session - session whose current surface is rewritten.
+ * @param protectRecent - newest tool results left untouched; `0` trims every result.
  * @returns landed replacements and aggregate Unicode-code-point savings.
  * @throws when the session rejects a replacement; replacements committed
  * earlier in the pass remain durable.
  */
-pruneSession(session: Session): PruneResult
+pruneSession(session: Session, protectRecent: number = 0): PruneResult
+
+/**
+ * Run the configured pass: {@link pruneSession} in `trim` mode; in `stub`
+ * mode, first replace deduplicated and stubbed results outside the
+ * `protectRecent` newest tool results, then trim what remains. In both modes
+ * the trim pass leaves the `protectRecent` newest results whole, because the
+ * model is usually about to act on them; only `context-overflow` recovery,
+ * whose request the provider already refused, trims those too. Originals of
+ * stubbed results are saved through `ctx.spillStore` before any replacement
+ * lands; a result whose save fails, or every result when no spill store is
+ * mounted, keeps its text. Replacements use the same cited surface
+ * replacement and shadow-price protocol as {@link pruneSession}, so each
+ * keeps its tool-call id and the call/result pairing is unchanged.
+ * @param session - session whose current surface is rewritten.
+ * @param trigger - `pressure` for the normal threshold pass, `context-overflow` for recovery from a refused request.
+ * @returns landed replacements, stubs first, and aggregate Unicode-code-point savings.
+ * @throws when the session rejects a replacement; replacements committed earlier remain durable.
+ */
+async prune(session: Session, trigger: 'pressure' | 'context-overflow' = 'pressure'): Promise<PruneResult>
 ```
 
 Types: [ContentBlock](llm-streaming.md) · [Session](session.md)

@@ -68,6 +68,8 @@ interface CompactionTransactionOptions {
   readonly flush?: () => Promise<void>
   /** Manual command that initiated this transaction, when present. */
   readonly sourceCommandId?: CommandId
+  /** Non-blank user focus for the summary, from `/compact <instructions>`. */
+  readonly focus?: string
 }
 
 interface CompactionEntryState {
@@ -226,7 +228,8 @@ export async function compactSurfaceRegion(
   let stage: TransactionFailure['stage'] = 'summary'
 
   try {
-    const prepared = prepareCompaction(dependencies, session, selection)
+    const base = prepareCompaction(dependencies, session, selection)
+    const prepared = options.focus === undefined ? base : { ...base, input: { ...base.input, focus: options.focus } }
     const summarized = await summarizeCompaction(
       dependencies,
       prepared,

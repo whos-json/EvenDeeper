@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
+import { CLAUDE_TOOL_NAMES } from '@deepseek-ai/dsh-tool-permission-rules'
 
 /** One custom agent definition read from a file. */
 export interface CustomAgent {
@@ -25,24 +26,6 @@ export interface CustomAgent {
   readonly path: string
 }
 
-/** Claude Code tool name (lower case) → EvenDeeper tools it stands for. */
-const CLAUDE_TOOLS: Readonly<Record<string, readonly string[]>> = {
-  bash: ['bash', 'pwsh'],
-  powershell: ['pwsh'],
-  read: ['read', 'read_image'],
-  edit: ['edit'],
-  multiedit: ['edit'],
-  write: ['write'],
-  notebookedit: ['edit'],
-  grep: ['grep'],
-  glob: ['glob'],
-  ls: ['glob'],
-  webfetch: ['web_fetch'],
-  websearch: ['web_search', 'web_research'],
-  todowrite: ['todo_write'],
-  skill: ['skill'],
-}
-
 const NAME = /^[a-z][a-z0-9-]{0,31}$/
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/
 
@@ -56,7 +39,10 @@ export function mapClaudeTools(tools: string | readonly string[]): string[] {
   const names = (typeof tools === 'string' ? tools.split(',') : tools)
     .map(tool => tool.trim().replace(/\(.*\)$/s, '').trim())
     .filter(tool => tool.length > 0)
-  return [...new Set(names.flatMap(tool => CLAUDE_TOOLS[tool.toLowerCase()] ?? [tool]))]
+  return [...new Set(names.flatMap((tool) => {
+    const key = tool.toLowerCase()
+    return Object.hasOwn(CLAUDE_TOOL_NAMES, key) ? CLAUDE_TOOL_NAMES[key]! : [tool]
+  }))]
 }
 
 /**

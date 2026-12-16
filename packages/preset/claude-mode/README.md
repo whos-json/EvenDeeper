@@ -65,6 +65,7 @@ The `claude` preset mounts this row in its delegation group in place of the gene
 | `escalateSteps` | `0` | Direct-route steps after which one notice suggests switching to coordinate; `0` is off (suggested: 25) |
 | `escalateFiles` | `0` | Files a direct request may edit before that notice; `0` is off (suggested: 6) |
 | `reportMaxChars` | `0` | Largest subagent report entering the root's context, in characters; `0` is off (suggested: 2,500) |
+| `maxTokensContinuations` | `3` | Automatic continuations per turn after a response stops at the output-token limit; `0` is off |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-claude-mode) is the exhaustive source for every accepted field and its JSDoc.
 
@@ -81,13 +82,17 @@ Every type ends with the report headings Result, Files changed, Evidence and Ope
 
 ### Custom agents
 
-Markdown files with Claude Code frontmatter in `userAgentsDir` and the project agent directories become extra types; project files override user files of the same name. `name` (lower case) and `description` are required, `tools` is a comma-separated list of Claude Code or EvenDeeper tool names (`Read, Grep, Bash`), and `model` is `provider/model` or omitted to inherit the parent's route. The body is the child's instructions. A file that cannot be used, or that reuses a built-in name, is logged and skipped. Custom types are listed in the runtime context of root agents.
+Markdown files with Claude Code frontmatter in `userAgentsDir` and the project agent directories become extra types; project files override user files of the same name. `name` (lower case) and `description` are required, `tools` is a comma-separated list of Claude Code or EvenDeeper tool names (`Read, Grep, Bash`), and `model` is `provider/model` or omitted to inherit the parent's route. The body is the child's whole system-prompt persona. A file that cannot be used, or that reuses a built-in name, is logged and skipped. Custom types are listed in the runtime context of root agents.
 
 ### Coordinator guardrails
 
 The coordinator cannot mark a delegated todo item completed until its report's Evidence shows a check ran, or the coordinator ran a passing shell check after the report. A partial item can be re-delegated `maxRedelegations` times; after that the tool refuses it and the agent tells the user. A report check notice after each settled child states the verdict. Delegation guardrail state is held in memory and starts empty after a restart.
 
 Lean-coordinator checks keep the root context small for small models and are off by default. `exploreBudget` refuses further root `read`, `grep` and `glob` calls on a coordinate request once the budget is spent, telling the agent to delegate an `explore` agent with one precise question; any delegation resets the count, and files in the Session's ledger directory are exempt. `briefMinChars` refuses a short brief to a type that can change files with a checklist: goal, files or area, constraints, done criteria and how to verify. `escalateSteps` and `escalateFiles` add one notice per request when a direct request passes the step count or edits that many files, suggesting a todo plan and workers. `reportMaxChars` shortens a longer subagent report before it enters the root, sharing the budget across its headed sections, and saves the whole text to `<ledger dir>/<session id>/reports/<child session id>.md`.
+
+### Output-limit continuation
+
+When a response stops at the output-token limit, the turn would otherwise end with the work half done. Up to `maxTokensContinuations` times per turn, the plugin steers one `<system-reminder>` into the same turn telling the model to continue without a recap. Tool calls in a cut response are never run; the reminder names each one and asks the model to send it again, smaller. The per-turn count is held in memory.
 
 -----
 
@@ -104,6 +109,8 @@ Lean-coordinator checks keep the root context small for small models and are off
 ### Child type enforcement
 
 The `agent` tool opens the child's first message with a header line such as `[agent type: explore; access: read-only; project-instructions: off]`. A Session projection keeps the header of the first message from another agent, and a `ctx.tools.guard()` check refuses calls outside the type's access, using the read-only allowlist of `dsh-tool-permission-rules`. The `agent-instructions/omit` bail event withholds instruction files from types that omit them.
+
+Each child also starts with its own persona and tool list. The `agent` tool passes `persona` and `toolFilter` on the start request: a built-in type gets the shared subagent persona followed by its type instructions, a custom type gets its file body, and a preset type keeps its preset's persona. The persona replaces the root's persona prefix, so children never see coordinator or routing rules. Read-only types and custom types with a `tools` list get a deny list over the parent's tools, so refused tools are not in their schema; the guard above still checks every call.
 
 ### Source map
 
@@ -137,7 +144,7 @@ The `agent` tool opens the child's first message with a header line such as `[ag
 
 #### What the model sees
 
-Each new user request in a root agent is followed by a `<system-reminder>` naming the route and how to work on it; settled children add a report check notice with one verdict line per item. Children see their type header, type instructions and the report format before their task.
+Each new user request in a root agent is followed by a `<system-reminder>` naming the route and how to work on it; settled children add a report check notice with one verdict line per item. Children see their type persona as their system prompt and their type header and the report format before their task.
 
 #### Token effect
 
@@ -154,8 +161,8 @@ Notices are appended after the request, so earlier messages stay unchanged and r
 - **Heuristic routing** — the classifier reads only the request text; a terse large request can route to `direct`, which `escalateSteps` and `escalateFiles` only flag, never reroute.
 - **Shell exploration is not budgeted** — `exploreBudget` counts `read`, `grep` and `glob`; root shell commands such as `cat` or `rg` are not counted.
 - **In-memory guardrails** — ledger verdicts, attempts and round counts reset when the process restarts.
-- **Listed tools stay visible** — type enforcement refuses calls; it does not remove tools from the child's catalog.
 - **No worktree isolation** — workers share the parent's checkout.
+- **Continuation count in memory** — the output-limit continuation count resets when the process restarts.
 
 <a id="dev-note"></a>
 ### Dev Note

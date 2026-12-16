@@ -107,6 +107,11 @@ export interface Config {
    * under the same per-directory trimmed-content dedup; empty disables the overlay.
    */
   localInstructionFileCandidates?: string[]
+  /**
+   * Claude Code user root whose `CLAUDE.md` loads as the last user-global instruction file. Omitted reads none; the
+   * bundled configuration passes `claudeUserHome()`, which `DSH_CLAUDE_USER_CONFIG=0` turns off.
+   */
+  claudeHome?: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-instructions -->
@@ -637,6 +642,8 @@ export interface Config {
   escalateFiles: number
   /** Largest subagent report entering the root's context, in characters; longer ones are shortened and saved whole; 0 is off. */
   reportMaxChars: number
+  /** Automatic continuations per turn after a response stops at the output-token limit; 0 turns them off. */
+  maxTokensContinuations: number
 }
 
 /** Optional coordinator ledger files under the project root. */
@@ -1220,7 +1227,7 @@ export interface ToolResultPruneConfig {
   mode?: 'trim' | 'stub'
   /** Minimum Unicode code points of a result stubbed in `stub` mode. Defaults to `2000`. */
   stubMinChars?: number
-  /** Newest tool results `stub` mode leaves unstubbed and not deduplicated. Defaults to `8`. */
+  /** Newest tool results left whole: never trimmed (outside context-overflow recovery), and in `stub` mode never stubbed or deduplicated. Defaults to `8`. */
   protectRecent?: number
 }
 ```
@@ -5008,6 +5015,11 @@ export interface Config {
   dshHome?: string
   /** Shared agent config root. Defaults to `$DSH_AGENTS_HOME` or `~/.agents`. */
   agentsHome?: string
+  /**
+   * Claude Code user root whose `skills/` and `commands/` are scanned after the other user roots, when default roots
+   * are included. Omitted means none; the bundled configuration passes `claudeUserHome()`.
+   */
+  claudeHome?: string
   /** Additional skill roots scanned after project roots and before user roots. */
   customSkillDirs?: string[]
   /** Whether host-local skill roots are watched for catalog changes. */
@@ -6193,6 +6205,13 @@ export interface Config {
   shellTools?: Record<string, ShellSyntax>
   /** Tool name → argument holding the path that path specifiers such as `Edit(src/**)` match. */
   pathTools?: Record<string, string>
+  /**
+   * Tool name → argument holding a Codex-style patch. Path specifiers match every file its headers name: a deny
+   * or ask rule applies when any file fits, an allow rule admits the call only when every file fits.
+   */
+  patchTools?: Record<string, string>
+  /** Tool name → enumerated argument, such as an agent type, that a specifier such as `agent(explore)` matches exactly, case-insensitively. */
+  valueTools?: Record<string, string>
   /** Read-only mode: while it applies, only calls an allow rule here admits run; every other call is refused. */
   readOnly?: {
     /** `plan-mode` applies while the calling agent's plan mode is active; `always` applies to every call in scope. */
@@ -6555,7 +6574,7 @@ export interface Config {
    */
   allowParallelInProgress: boolean
   /**
-   * When true, an attempted stop with unfinished todos injects a reminder and continues the same turn; a stall
+   * When true, an attempted stop with unfinished todos written during the turn injects a reminder and continues the same turn; a stall
    * (no decrease in open items) asks for a blocker report on the fourth attempt and allows the stop on the fifth.
    * Defaults to false.
    */
@@ -7126,10 +7145,14 @@ export interface Config {
 ```ts config-catalog
 /** Environment entry policy. */
 export interface Config {
-  /** Add the optional environment entry (platform, shell tool, git snapshot); defaults to false. */
+  /** Add the optional environment entry (platform, OS version, shell tool, git snapshot); defaults to false. */
   environment?: boolean
   /** Milliseconds each git command may run before the snapshot reports git as unavailable; defaults to 3000. */
   gitTimeoutMs?: number
+  /** Most `git status --short` lines the snapshot lists; later lines are counted, not listed. Defaults to 10. */
+  gitStatusLines?: number
+  /** Recent commit subjects the snapshot lists, newest first. Defaults to 5. */
+  gitCommits?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-working-directory-context -->

@@ -34,7 +34,7 @@ class StubCompactionEngine extends CompactionEngine {
   result: CompactionResult | null = RESULT
   failure: unknown
   operation: (() => Promise<CompactionResult | null>) | undefined
-  calls: { agent: ManualCompactAgentContext; signal: AbortSignal }[] = []
+  calls: { agent: ManualCompactAgentContext; signal: AbortSignal; instructions?: string }[] = []
 
   override compactIfNeeded(
     _agent: CompactionAgentContext,
@@ -52,8 +52,9 @@ class StubCompactionEngine extends CompactionEngine {
     agent: ManualCompactAgentContext,
     signal: AbortSignal,
     sourceCommandId?: Parameters<CompactionEngine['compactNow']>[2],
+    instructions?: string,
   ): Promise<CompactionResult | null> {
-    this.calls.push({ agent, signal })
+    this.calls.push({ agent, signal, ...instructions === undefined ? {} : { instructions } })
     if (this.operation !== undefined) return this.operation()
     return this.failure === undefined
       ? Promise.resolve(this.result === null ? null : this.appendResult(agent, this.result, sourceCommandId))
@@ -189,7 +190,7 @@ describe('/compact human command', () => {
     expect(test.compact.calls).toEqual([{ agent: test.agent, signal: controller.signal }])
   })
 
-  it('returns direct no-history and argument-rejection results', async () => {
+  it('returns the direct no-history result and passes trimmed instructions only when present', async () => {
     const test = await harness()
     test.compact.result = null
     const empty = await run(test)
@@ -199,13 +200,12 @@ describe('/compact human command', () => {
     })
     expect(empty.commandId).toBe(expectLastLifecycle(test, '', empty.result))
 
-    const rejected = await run(test, ' now')
-    expect(rejected.result).toEqual({
-      kind: 'error',
-      text: 'Usage: /compact (no arguments)',
-    })
-    expect(rejected.commandId).toBe(expectLastLifecycle(test, ' now', rejected.result))
-    expect(test.compact.calls).toHaveLength(1)
+    const focused = await run(test, '  keep the failing test names  ')
+    expect(focused.result).toEqual({ kind: 'success', text: 'No compactable history yet.' })
+    expect(focused.commandId).toBe(expectLastLifecycle(test, '  keep the failing test names  ', focused.result))
+
+    await run(test, '   ')
+    expect(test.compact.calls.map(call => call.instructions)).toEqual([undefined, 'keep the failing test names', undefined])
   })
 
   it.each([

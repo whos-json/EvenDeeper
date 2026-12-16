@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { release, tmpdir, version } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
@@ -163,23 +163,51 @@ describe('working-directory runtime context', () => {
     expect((await f.assemble()).contexts.map(context => context.name)).toEqual(['working-directory:current'])
   })
 
-  it('adds platform and a stable git snapshot of the Session directory when enabled', async () => {
-    await using f = await fixture({ environment: true })
-    expect(renderContextSnapshot(await f.assemble()))
-      .toContain(`Platform: ${process.platform}. Git: not a git repository, or git is unavailable.`)
+  it('adds platform, OS version and a stable Claude Code style git snapshot of the Session directory when enabled', async () => {
+    await using f = await fixture({ environment: true, gitStatusLines: 2, gitCommits: 2 })
+    const outside = renderContextSnapshot(await f.assemble())
+    expect(outside).toContain(`Platform: ${process.platform}. OS version: ${version()} ${release()}.`)
+    expect(outside).toContain('Is a git repository: no (or git is unavailable).')
 
     const repo = join(f.root, 'repo')
     await mkdir(repo)
     const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' })
     git('init', '-q', '-b', 'trunk')
-    git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'Initial "quoted" commit')
-    await writeFile(join(repo, 'a.txt'), 'a')
+    for (const message of ['First', 'Second "quoted"', 'Third']) {
+      git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', message)
+    }
+    git('branch', 'main')
+    for (const file of ['a.txt', 'b.txt', 'c.txt']) await writeFile(join(repo, file), file)
     await f.ctx.workingDirectory.set(f.agent, repo)
-    const snapshot = 'Git snapshot at session start (not updated as you work): branch "trunk", 1 uncommitted change, '
-      + 'last commit "Initial \\"quoted\\" commit".'
-    expect(renderContextSnapshot(await f.assemble())).toContain(snapshot)
+    const snapshot = renderContextSnapshot(await f.assemble())
+    expect(snapshot).toContain('Is a git repository: yes.\nGit snapshot at session start (not updated as you work):\nCurrent branch: trunk\nMain branch: main\nStatus:\n?? a.txt\n?? b.txt\n... and 1 more\nRecent commits:\n')
+    expect(snapshot).toMatch(/Recent commits:\n[0-9a-f]+ Third\n[0-9a-f]+ Second "quoted"/)
+    expect(snapshot).not.toContain(' First')
     // The snapshot is taken once per directory, so later edits do not change the runtime context.
-    await writeFile(join(repo, 'b.txt'), 'b')
-    expect(renderContextSnapshot(await f.assemble())).toContain(snapshot)
+    await writeFile(join(repo, 'd.txt'), 'd')
+    expect(renderContextSnapshot(await f.assemble())).toBe(snapshot)
+  })
+
+  it('lets an agent-scoped instance turn the entry on over a deployment instance that has it off', async () => {
+    await using f = await fixture({})
+    await f.agent.ctx.plugin(WorkingDirectoryContext, { environment: true })
+    // Remount the deployment instance so its assembly listener runs outside the agent-scoped one.
+    await f.contextFiber.dispose()
+    await f.ctx.plugin(WorkingDirectoryContext, {})
+    const snapshot = renderContextSnapshot(await f.assemble())
+    expect(snapshot).toContain(`Platform: ${process.platform}.`)
+    expect(snapshot).toContain('Is a git repository: no (or git is unavailable).')
+    expect(snapshot.split(line(f.root))).toHaveLength(2)
+  })
+
+  it('reports a clean tree without a main branch or commits', async () => {
+    await using f = await fixture({ environment: true })
+    const repo = join(f.root, 'empty')
+    await mkdir(repo)
+    execFileSync('git', ['init', '-q', '-b', 'work'], { cwd: repo, stdio: 'ignore' })
+    await f.ctx.workingDirectory.set(f.agent, repo)
+    const snapshot = renderContextSnapshot(await f.assemble())
+    expect(snapshot).toContain('Current branch: work\nStatus: clean\nRecent commits: none')
+    expect(snapshot).not.toContain('Main branch:')
   })
 })

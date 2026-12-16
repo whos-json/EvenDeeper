@@ -19,7 +19,10 @@ export interface ToolResultPruneConfig {
   mode?: 'trim' | 'stub'
   /** Minimum Unicode code points of a result stubbed in `stub` mode. Defaults to `2000`. */
   stubMinChars?: number
-  /** Newest tool results `stub` mode leaves unstubbed and not deduplicated. Defaults to `8`. */
+  /**
+   * Newest tool results left whole: never trimmed (outside context-overflow recovery), and in `stub` mode never
+   * stubbed or deduplicated. Defaults to `8`.
+   */
   protectRecent?: number
 }
 

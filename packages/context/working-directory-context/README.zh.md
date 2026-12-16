@@ -1,5 +1,5 @@
 ---
-description: "在每次模型请求中给出 Session 工作目录的必需运行时上下文，以及可选的平台、shell 与 git 环境条目，供组合目录服务的用户与维护者阅读。"
+description: "在每次模型请求中给出 Session 工作目录的必需运行时上下文，以及可选的平台、操作系统版本、shell 与 git 环境条目，供组合目录服务的用户与维护者阅读。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-working-directory-context` 告诉模型它在哪个目录中工作。Agent（智能体）的每次请求都携带必需的运行时上下文行 `Current working directory: "<path>".`；关闭可选运行时上下文时该行仍然保留，且它从不进入系统提示词。每次请求之前，插件通过 [`dsh-working-directory`](../../session/working-directory/README.zh.md) 验证 Session 的目录，因此已消失的目录会先被替换为原始项目。设置 `environment: true` 时，它还会添加一个可选条目，给出平台、shell 工具以及会话开始时的 git 快照。`dsh-base` 与 `dsh-sdk-minimal` 两个 bundle 把它挂载在目录服务旁边，且环境条目处于关闭状态。
+`dsh-working-directory-context` 告诉模型它在哪个目录中工作。Agent（智能体）的每次请求都携带必需的运行时上下文行 `Current working directory: "<path>".`；关闭可选运行时上下文时该行仍然保留，且它从不进入系统提示词。每次请求之前，插件通过 [`dsh-working-directory`](../../session/working-directory/README.zh.md) 验证 Session 的目录，因此已消失的目录会先被替换为原始项目。设置 `environment: true` 时，它还会添加一个可选条目，给出平台、操作系统版本、shell 工具以及会话开始时 Claude Code 格式的 git 快照。Claude agent preset 挂载第二个开启该条目的实例，对该 preset 的智能体遮蔽部署实例。`dsh-base` 与 `dsh-sdk-minimal` 两个 bundle 把它挂载在目录服务旁边，且环境条目处于关闭状态。
 
 ## 目录
 
@@ -32,12 +32,16 @@ kind: "package-reference"
   config:
     environment: true
     gitTimeoutMs: 3000
+    gitStatusLines: 10
+    gitCommits: 5
 ```
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `environment` | `false` | 添加可选的 `working-directory:environment` 运行时上下文条目：平台、shell 工具与 git 快照 |
+| `environment` | `false` | 添加可选的 `working-directory:environment` 运行时上下文条目：平台、操作系统版本、shell 工具与 git 快照 |
 | `gitTimeoutMs` | `3000` | 每条 git 命令可运行的毫秒数，超时后快照报告 git 不可用 |
+| `gitStatusLines` | `10` | 快照最多列出的 `git status --short` 行数；其余只计数 |
+| `gitCommits` | `5` | 快照列出的最近提交数，从新到旧 |
 
 环境条目属于可选运行时上下文，因此 `dsh-system-prompt` 上的 `includeRuntimeContext: false` 会移除它。它的文本因机器和检出目录而异，所以带有录制黄金输出的组合（例如 headless 配置）不开启它。
 
@@ -57,7 +61,7 @@ kind: "package-reference"
 
 插件在 `WORKING_DIRECTORY` 上下文顺序 100 处注册必需的 `working-directory:current` 条目，不做变量插值；它还以 `prepend: true` 注册一个 `system-prompt/assemble` 监听器，因此该监听器位于最外层。对于带 Agent 的组装，该监听器先等待 `ctx.workingDirectory.ensure(agent, signal)`（它可能提交一次恢复并排入恢复通知），再运行内层监听器，然后以当前文本写入该条目：内层监听器删除了该条目时重新添加，文本被替换时予以覆盖。不带 Agent 的组装不含该条目。每次组装都通过 `ctx.get` 读取可选的 `ctx.toolExecHosts` 服务，因此插件在运行时不依赖 tool-exec-host。
 
-设置 `environment: true` 时，插件还会在 `ENVIRONMENT` 上下文顺序 105 处注册可选的 `working-directory:environment` 条目。某个 Session 的第一次组装会在已验证的目录中运行 `git status --porcelain=v1 --branch` 与 `git log -1 --format=%s`，每条命令受 `gitTimeoutMs` 限制，所得文本一直保留到该 Session 的目录变化为止。shell 工具取 Agent 工具注册表所暴露的 `bash` 与 `pwsh` 中的第一个。git 命令失败或超时会得到“not a git repository, or git is unavailable”这句话；被中止的快照会在下一次组装时重试。选定了执行主机的 Session 没有环境文本，因为平台与 git 描述的是本进程所在的机器。
+设置 `environment: true` 时，插件还会在 `ENVIRONMENT` 上下文顺序 105 处注册可选的 `working-directory:environment` 条目。某个 Session 的第一次组装会在已验证的目录中运行 `git status --short --branch`，再用 `git symbolic-ref refs/remotes/origin/HEAD`（找不到时退回本地 `main` 或 `master` 分支）确定主分支，并运行 `git log -<gitCommits> --format="%h %s"`，每条命令受 `gitTimeoutMs` 限制，所得文本一直保留到该 Session 的目录变化为止。关闭该条目的实例不会改动另一个实例填好的条目。shell 工具取 Agent 工具注册表所暴露的 `bash` 与 `pwsh` 中的第一个。`git status` 失败或超时会得到“not a git repository”这一行，可选查询失败只会省略对应的行；被中止的快照会在下一次组装时重试。选定了执行主机的 Session 没有环境文本，因为平台与 git 描述的是本进程所在的机器。
 
 对插件执行 dispose（资源释放）会移除这些条目与监听器。插件 dispose 时仍在进行的组装会以 `WorkingDirectoryError` `WORKING_DIRECTORY_UNAVAILABLE` 拒绝。
 
@@ -90,7 +94,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-Agent 的每次请求都有一行必需的运行时上下文，关闭可选运行时上下文时也不例外。`<path>` 是 Session 的目录；当 `ctx.toolExecHosts` 报告模型无法切换主机时，则是所选执行主机上的目录。路径使用 JSON 引号且从不插值，因此目录名中的 `{{name}}` 保持字面值，提示词组装中的变换也无法删除或替换这一行。仅在 `environment: true` 且未选定执行主机时，后面还有一行可选的运行时上下文：`<platform>` 是 Node 的 `process.platform`，Agent 既看不到 `bash` 也看不到 `pwsh` 时没有 shell 子句，没有提交的仓库以 `, no commits.` 结尾、代替最后一次提交子句，提交标题截断为 120 个字符，git 命令失败时给出第二种形式。
+Agent 的每次请求都有一行必需的运行时上下文，关闭可选运行时上下文时也不例外。`<path>` 是 Session 的目录；当 `ctx.toolExecHosts` 报告模型无法切换主机时，则是所选执行主机上的目录。路径使用 JSON 引号且从不插值，因此目录名中的 `{{name}}` 保持字面值，提示词组装中的变换也无法删除或替换这一行。仅在 `environment: true` 且未选定执行主机时，后面还有一个可选的运行时上下文条目：`<platform>` 是 Node 的 `process.platform`，操作系统版本取自 Node 的 `os.version()` 与 `os.release()`，Agent 既看不到 `bash` 也看不到 `pwsh` 时没有 shell 子句，找不到主分支时没有主分支行，超过 `gitStatusLines` 的状态行合并为一行 `... and N more`，干净的工作树显示 `Status: clean`，没有提交的仓库显示 `Recent commits: none`，提交行截断为 120 个字符，`git status` 失败时给出第二种形式。
 
 ##### 运行时上下文行
 
@@ -101,18 +105,27 @@ Current working directory: "<path>".
 ##### 环境条目
 
 ```markdown
-Platform: <platform>. Shell tool: <bash|pwsh>. Git snapshot at session start (not updated as you work): branch "<branch>", <clean|N uncommitted changes>, last commit "<subject>".
+Platform: <platform>. OS version: <version> <release>. Shell tool: <bash|pwsh>.
+Is a git repository: yes.
+Git snapshot at session start (not updated as you work):
+Current branch: <branch>
+Main branch: <main>
+Status:
+<git status --short lines>
+Recent commits:
+<short hash> <subject>
 ```
 
 ##### 无 git 的环境条目
 
 ```markdown
-Platform: <platform>. Shell tool: <bash|pwsh>. Git: not a git repository, or git is unavailable.
+Platform: <platform>. OS version: <version> <release>. Shell tool: <bash|pwsh>.
+Is a git repository: no (or git is unavailable).
 ```
 
 #### Token 影响
 
-每份运行时上下文快照中占一行简短内容；开启环境条目时再多一行。目录变化、恢复，或改变所给出目录的主机选择会追加一份快照；目录未变化时不添加任何内容。
+每份运行时上下文快照中占一行简短内容；开启环境条目时最多再多约 20 行短内容。目录变化、恢复，或改变所给出目录的主机选择会追加一份快照；目录未变化时不添加任何内容。
 
 #### KV Cache 影响
 

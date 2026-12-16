@@ -130,20 +130,23 @@ export class ToolResultPruner extends Service {
   }
 
   /**
-   * Prune every over-budget tool result from one stable current-surface snapshot.
+   * Prune every over-budget tool result from one stable current-surface snapshot,
+   * except the `protectRecent` newest tool results, which stay whole.
    * Each replacement preserves the complete event data except for `content`,
    * cites the shadowed node so replay can recover the replacement input, and is
    * immediately preceded by a `compaction/prune` shadow-price event pricing the
    * shadowed node through the injected token meter, so pure consumers can
    * subtract it without per-node state.
    * @param session - session whose current surface is rewritten.
+   * @param protectRecent - newest tool results left untouched; `0` trims every result.
    * @returns landed replacements and aggregate Unicode-code-point savings.
    * @throws when the session rejects a replacement; replacements committed
    * earlier in the pass remain durable.
    */
-  pruneSession(session: Session): PruneResult {
+  pruneSession(session: Session, protectRecent: number = 0): PruneResult {
     const pruned: PrunedEntry[] = []
-    for (const { seq, event } of toolResults(session)) {
+    const results = toolResults(session)
+    for (const { seq, event } of results.slice(0, Math.max(0, results.length - protectRecent))) {
       const original = session.deriveEventMessage(event) as ToolResultMessage
       const content = this.pruneContent(original.content)
       if (content !== null) pruned.push(this.replace(session, seq, event, original, content))
@@ -154,20 +157,25 @@ export class ToolResultPruner extends Service {
   /**
    * Run the configured pass: {@link pruneSession} in `trim` mode; in `stub`
    * mode, first replace deduplicated and stubbed results outside the
-   * `protectRecent` newest tool results, then trim what remains. Originals of
+   * `protectRecent` newest tool results, then trim what remains. In both modes
+   * the trim pass leaves the `protectRecent` newest results whole, because the
+   * model is usually about to act on them; only `context-overflow` recovery,
+   * whose request the provider already refused, trims those too. Originals of
    * stubbed results are saved through `ctx.spillStore` before any replacement
    * lands; a result whose save fails, or every result when no spill store is
    * mounted, keeps its text. Replacements use the same cited surface
    * replacement and shadow-price protocol as {@link pruneSession}, so each
    * keeps its tool-call id and the call/result pairing is unchanged.
    * @param session - session whose current surface is rewritten.
+   * @param trigger - `pressure` for the normal threshold pass, `context-overflow` for recovery from a refused request.
    * @returns landed replacements, stubs first, and aggregate Unicode-code-point savings.
    * @throws when the session rejects a replacement; replacements committed earlier remain durable.
    */
-  async prune(session: Session): Promise<PruneResult> {
-    if (this.config.mode === 'trim') return this.pruneSession(session)
+  async prune(session: Session, trigger: 'pressure' | 'context-overflow' = 'pressure'): Promise<PruneResult> {
+    const protectRecent = trigger === 'context-overflow' ? 0 : this.config.protectRecent
+    if (this.config.mode === 'trim') return this.pruneSession(session, protectRecent)
     const stubbed = await this.stub(session)
-    const trimmed = this.pruneSession(session)
+    const trimmed = this.pruneSession(session, protectRecent)
     return { pruned: [...stubbed.pruned, ...trimmed.pruned], charsRemoved: stubbed.charsRemoved + trimmed.charsRemoved }
   }
 
@@ -260,12 +268,18 @@ export class ToolResultPruner extends Service {
 /** Leading text of every stub and back-reference `stub` mode writes; a result starting with it is not stubbed again. */
 const STUB_PREFIX = '[tool result for '
 
+/** Current-surface events in surface order, each with its sequence number. */
+function* surfaceEvents(session: Session): Generator<[SessionSeq, SessionEvent | undefined]> {
+  for (const seq of [...session.surface.nodes]) {
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+    yield [seq, session.eventAt(seq)]
+  }
+}
+
 /** Current-surface tool results in surface order. */
 function toolResults(session: Session): SnapshotCandidate[] {
   const candidates: SnapshotCandidate[] = []
-  for (const seq of [...session.surface.nodes]) {
-    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-    const event = session.eventAt(seq)
+  for (const [seq, event] of surfaceEvents(session)) {
     /* v8 ignore next -- surface seqs are validated contiguous log references. */
     if (event?.type === 'tool/result') candidates.push({ seq, event })
   }
@@ -275,9 +289,7 @@ function toolResults(session: Session): SnapshotCandidate[] {
 /** Tool name and raw arguments per call id, from the current surface's assistant messages. */
 function toolCalls(session: Session): Map<ToolCallId, { name: string; arguments: string }> {
   const calls = new Map<ToolCallId, { name: string; arguments: string }>()
-  for (const seq of session.surface.nodes) {
-    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-    const event = session.eventAt(seq)
+  for (const [, event] of surfaceEvents(session)) {
     if (event?.type !== 'assistant/message') continue
     for (const block of event.data.message.content) {
       if (block.type === 'tool-call') calls.set(block.id, { name: block.name, arguments: block.arguments })

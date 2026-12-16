@@ -65,6 +65,7 @@ kind: "package-reference"
 | `escalateSteps` | `0` | direct 路由超过该步数后，用一条提示建议切换到 coordinate；`0` 表示关闭（建议：25） |
 | `escalateFiles` | `0` | direct 请求编辑该数量的文件后给出同一提示；`0` 表示关闭（建议：6） |
 | `reportMaxChars` | `0` | 进入根上下文的子智能体报告的最大字符数；`0` 表示关闭（建议：2,500） |
+| `maxTokensContinuations` | `3` | 响应因输出 token 上限停止后，每轮自动续写的次数；`0` 表示关闭 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-claude-mode)是所有可接受字段及其 JSDoc 的完整来源。
 
@@ -81,13 +82,17 @@ kind: "package-reference"
 
 ### 自定义智能体
 
-`userAgentsDir` 和项目智能体目录中带 Claude Code frontmatter 的 Markdown 文件会成为额外类型；同名时项目文件覆盖用户文件。必填 `name`（小写）和 `description`；`tools` 是逗号分隔的 Claude Code 或 EvenDeeper 工具名（`Read, Grep, Bash`）；`model` 写成 `provider/model`，省略则继承父智能体的路由。正文是子智能体的指令。无法使用或与内置类型重名的文件会被记录并跳过。自定义类型列在根智能体的运行时上下文中。
+`userAgentsDir` 和项目智能体目录中带 Claude Code frontmatter 的 Markdown 文件会成为额外类型；同名时项目文件覆盖用户文件。必填 `name`（小写）和 `description`；`tools` 是逗号分隔的 Claude Code 或 EvenDeeper 工具名（`Read, Grep, Bash`）；`model` 写成 `provider/model`，省略则继承父智能体的路由。正文是子智能体完整的系统提示词 persona。无法使用或与内置类型重名的文件会被记录并跳过。自定义类型列在根智能体的运行时上下文中。
 
 ### 协调者护栏
 
 委派的 todo 项只有在其报告的 Evidence 表明检查已运行，或协调者在报告之后运行过通过的 shell 检查时，才能被标记为完成。部分完成的项可再委派 `maxRedelegations` 次；之后工具会拒绝，智能体需告知用户。每个子智能体结束后会有一条报告检查提示说明结论。委派护栏状态保存在内存中，重启后从空开始。
 
 精简协调者检查让小模型的根上下文保持精简，默认全部关闭。`exploreBudget` 在 coordinate 请求用完预算后拒绝根智能体继续调用 `read`、`grep` 和 `glob`，并提示委派一个带精确问题的 `explore` 智能体；任何一次委派都会重置计数，Session ledger 目录中的文件不计入。`briefMinChars` 拒绝发给可修改文件类型的过短任务说明，并给出检查清单：目标、文件或范围、约束、完成标准和验证方式。`escalateSteps` 和 `escalateFiles` 在 direct 请求超过步数或编辑了相应数量的文件时，每个请求追加一条提示，建议改用 todo 计划和 worker。`reportMaxChars` 在较长的子智能体报告进入根之前将其缩短，预算按报告的各标题段分配，并把全文保存到 `<ledger dir>/<session id>/reports/<child session id>.md`。
+
+### 输出上限续写
+
+响应因输出 token 上限停止时，轮次本会在工作做到一半时结束。每轮最多 `maxTokensContinuations` 次，插件向同一轮次注入一条 `<system-reminder>`，让模型不复述、直接继续。被截断响应中的工具调用从不执行；提醒会逐一点名，并要求模型以更小的调用重新发送。每轮计数保存在内存中。
 
 -----
 
@@ -104,6 +109,8 @@ kind: "package-reference"
 ### 子智能体类型限制
 
 `agent` 工具在子智能体第一条消息开头写入一行类型头，例如 `[agent type: explore; access: read-only; project-instructions: off]`。一个 Session projection 记录来自其他智能体的第一条消息的类型头，一个 `ctx.tools.guard()` 检查用 `dsh-tool-permission-rules` 的只读允许列表拒绝超出类型权限的调用。`agent-instructions/omit` bail 事件为不需要指令文件的类型屏蔽指令文件。
+
+每个子智能体还带有自己的 persona 和工具列表。`agent` 工具在启动请求中传入 `persona` 和 `toolFilter`：内置类型得到共用的子智能体 persona 加上类型指令，自定义类型得到文件正文，预设类型保留其预设的 persona。该 persona 替换根智能体的 persona 前缀，因此子智能体看不到协调者或路由规则。只读类型和带 `tools` 列表的自定义类型会得到一份针对父智能体工具的拒绝列表，被拒绝的工具不会出现在它们的工具 schema 中；上面的 guard 仍检查每一次调用。
 
 ### 源码地图
 
@@ -137,7 +144,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-根智能体中每个新的用户请求之后都有一条 `<system-reminder>`，说明路由及其工作方式；子智能体结束后会追加报告检查提示，每项一行结论。子智能体在任务前看到自己的类型头、类型指令和报告格式。
+根智能体中每个新的用户请求之后都有一条 `<system-reminder>`，说明路由及其工作方式；子智能体结束后会追加报告检查提示，每项一行结论。子智能体以类型 persona 作为系统提示词，并在任务前看到自己的类型头和报告格式。
 
 #### Token 影响
 
@@ -154,8 +161,8 @@ kind: "package-reference"
 - **启发式路由** — 分类器只读取请求文本；简短的大请求可能被路由到 `direct`，`escalateSteps` 和 `escalateFiles` 只会提示，不会改变路由。
 - **shell 探索不计入预算** — `exploreBudget` 只统计 `read`、`grep` 和 `glob`；根智能体的 `cat`、`rg` 等 shell 命令不计入。
 - **内存中的护栏** — ledger 结论、尝试次数和轮次计数在进程重启后重置。
-- **列出的工具仍可见** — 类型限制会拒绝调用，但不会从子智能体的工具目录中移除工具。
 - **无 worktree 隔离** — worker 共享父智能体的检出目录。
+- **续写计数在内存中** — 输出上限续写计数在进程重启后重置。
 
 <a id="dev-note"></a>
 ### 开发备注

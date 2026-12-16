@@ -16,7 +16,7 @@ export type AgentAccess =
   | { readonly kind: 'all' }
   | { readonly kind: 'tools'; readonly tools: readonly string[] }
 
-/** One built-in type's catalog entry and child instructions. */
+/** One built-in type's catalog entry and the instructions that end its persona. */
 export interface BuiltInAgentSpec {
   readonly description: string
   readonly access: AgentAccess
@@ -47,7 +47,7 @@ export const BUILT_IN_AGENT_TYPES: Readonly<Record<BuiltInAgentType, BuiltInAgen
     description: 'executes exactly one ledger item with full tools and must run its checks',
     access: { kind: 'all' },
     omitProjectInstructions: false,
-    instructions: 'You are a worker agent. Carry out exactly the one task below and nothing else. '
+    instructions: 'You are a worker agent. Carry out exactly the one task in the task message and nothing else. '
       + 'Read files before editing them. Run the check named in the task (or the closest relevant test) and fix failures '
       + 'until it passes or you hit a concrete blocker. Do not mark anything done in any task list; the coordinator does that.',
   },
@@ -55,8 +55,28 @@ export const BUILT_IN_AGENT_TYPES: Readonly<Record<BuiltInAgentType, BuiltInAgen
     description: 'general-purpose: research or multi-step work that fits no other type',
     access: { kind: 'all' },
     omitProjectInstructions: false,
-    instructions: 'You are a general-purpose agent. Complete the task below fully, then stop.',
+    instructions: 'You are a general-purpose agent. Complete the task in the task message fully, then stop.',
   },
+}
+
+/**
+ * System-prompt persona shared by every built-in agent type, placed before the
+ * type's instructions. It replaces the delegating agent's persona, so a child
+ * never receives coordinator or routing rules written for the root agent.
+ */
+export const SUBAGENT_PERSONA = 'You are a subagent started by another agent to carry out one task. '
+  + 'You cannot see that agent\'s conversation: the task message holds everything you are given. '
+  + 'Do the task completely, without adding work nobody asked for and without leaving it half done. '
+  + 'Use only the tools you have. Your final message is your report: the delegating agent reads it and passes on what matters, '
+  + 'so make it concise and complete, give absolute file paths, and do not use emojis.'
+
+/**
+ * The system-prompt persona of a built-in type.
+ * @param spec - the built-in type.
+ * @returns the shared subagent persona followed by the type's instructions.
+ */
+export function builtInPersona(spec: BuiltInAgentSpec): string {
+  return `${SUBAGENT_PERSONA}\n\n${spec.instructions}`
 }
 
 /** Agent type a child runs as, read from its first message. */
@@ -94,17 +114,16 @@ export function parseTypeHeader(text: string): AgentTypeHeader | undefined {
 }
 
 /**
- * Compose a child's complete first message.
+ * Compose a child's complete first message. Type instructions are not part of
+ * it: they belong to the child's system-prompt persona.
  * @param header - its type header.
- * @param instructions - type instructions placed before the task.
  * @param task - the coordinator's brief.
  * @param context - optional curated context (ledger plan and notes) appended after the task.
  * @returns the message text.
  */
-export function composeChildPrompt(header: AgentTypeHeader, instructions: string, task: string, context?: string): string {
+export function composeChildPrompt(header: AgentTypeHeader, task: string, context?: string): string {
   return [
     renderTypeHeader(header),
-    instructions,
     REPORT_FORMAT,
     '',
     'Task:',

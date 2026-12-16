@@ -147,9 +147,9 @@ export function childSessionMeta(
 export interface ChildComposition {
   /** Preset to mount; omission shares a supplied creator or uses host composition. */
   readonly agentPreset?: string | undefined
-  /** Historical descriptor persona reapplied only during cold resume. */
+  /** Persona replacing the deployment persona prefix, from the start request or the descriptor on cold resume. */
   readonly persona?: string | undefined
-  /** Historical descriptor tool restriction reapplied only during cold resume. */
+  /** Inherited-tool restriction, from the start request or the descriptor on cold resume. */
   readonly toolFilter?: ToolRestriction | undefined
 }
 
@@ -167,13 +167,13 @@ export const SUBAGENT_DELEGATION_CONTEXT
     + 'directly. You can still message other agents to coordinate, but answer the human user in your reply.'
 
 /**
- * Compose a child before publication and restore historical descriptor overrides.
+ * Compose a child before publication and apply its persona and tool-restriction overrides.
  * Explicit selection mounts the named preset. Omission joins a supplied creator's
  * current generation; a restored child without a saved preset uses host composition.
  * Registrations belong to the child's scope.
  * @param childCtx - the child agent's scoped creation context.
  * @param parent - creator for fresh delegation; absent during target-only restoration.
- * @param composition - independent preset and any overrides read from a historical descriptor.
+ * @param composition - independent preset and any persona and tool-restriction overrides.
  * @returns A promise when mounting an independent preset; otherwise completes synchronously.
  * @throws {SubagentError} `PRESET_UNAVAILABLE` when a preset is selected but the preset
  *   service is absent. An unknown or unloadable selected preset rejects with the registry's
