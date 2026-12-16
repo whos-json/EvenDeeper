@@ -1,0 +1,109 @@
+# Bilingual-pair consistency record for RESEARCH-REPORT.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/RESEARCH-REPORT.md
+/:
+  en: 440ba617c1b7b5a5
+  zh: 440ba617c1b7b5a5
+/evendeeper-research-report:
+  en: 92dfadda4aebd61a
+  zh: 8ef9fbc2e767aafb
+/evendeeper-research-report/tl-dr:
+  en: 830515993437df72
+  zh: 8b8e78d3bb528a7f
+/evendeeper-research-report/1-the-question:
+  en: ca77c73add6c9c85
+  zh: 726ced574637ce21
+/evendeeper-research-report/2-plot-twist-it-wasn-t-even-deepseek:
+  en: 8e8670ca1d9d6786
+  zh: b312e4038cd77ae6
+/evendeeper-research-report/3-method:
+  en: a856b1619ab7a1e9
+  zh: f141ca25b1e6d969
+/evendeeper-research-report/4-what-i-changed:
+  en: 893a34faee235618
+  zh: 60e4550fa4282549
+/evendeeper-research-report/4-what-i-changed/finishing-the-job:
+  en: 23f114ba3f3ce655
+  zh: 3aca59db59e5310c
+/evendeeper-research-report/4-what-i-changed/not-breaking-things:
+  en: 9e57be70f687774a
+  zh: 91b1d99259f72bbf
+/evendeeper-research-report/4-what-i-changed/not-going-in-circles:
+  en: 7407a2fa4ad68b38
+  zh: 670e9455ead64937
+/evendeeper-research-report/4-what-i-changed/remembering:
+  en: 88995a9427e7292e
+  zh: 91c05403f2be8d03
+/evendeeper-research-report/4-what-i-changed/small-model-traps:
+  en: c82932687b830557
+  zh: f824f405c5cc2c13
+/evendeeper-research-report/4-what-i-changed/habits-from-claude-code-s-system-prompt:
+  en: 08a7faefc8b80056
+  zh: 0589049b25cccb57
+/evendeeper-research-report/4-what-i-changed/the-app:
+  en: d3683287a61d7b58
+  zh: fd828f4f9b77624d
+/evendeeper-research-report/4-what-i-changed/things-i-tried-and-took-back:
+  en: 4ee003928e1408bb
+  zh: e7944a09496d7fdd
+/evendeeper-research-report/5-results:
+  en: 55c74a2465164fae
+  zh: 86356e2f2867c1d7
+/evendeeper-research-report/5-results/5-1-behaviour-uat-15-tasks-3-harnesses:
+  en: 498a572af07ed1b1
+  zh: a087d5c85c825c53
+/evendeeper-research-report/5-results/5-2-benchmark-shaped-tasks-12-tasks:
+  en: eb16d31481bb0e40
+  zh: ae6b3296e340f206
+/evendeeper-research-report/5-results/5-3-does-continuation-save-me-typing-keep-going:
+  en: a32c528b870a7380
+  zh: c388fedee5ec48f5
+/evendeeper-research-report/5-results/5-4-what-does-a-browser-check-actually-catch:
+  en: a7776fc3382c77b8
+  zh: 030ae2ec10da57f1
+/evendeeper-research-report/5-results/5-5-what-each-harness-actually-sends-the-model:
+  en: 99485b2aaca78964
+  zh: a356d74b25ae5df7
+/evendeeper-research-report/5-results/5-6-tool-ordering-and-the-cache:
+  en: 8548d23097a90f32
+  zh: 4089caf39dc88a44
+/evendeeper-research-report/5-results/5-7-is-the-claude-code-comparison-even-clean:
+  en: 2eea1b32fc424479
+  zh: 8b017ec69036228b
+/evendeeper-research-report/5-results/5-8-live-checks-on-the-real-model:
+  en: 6f741c90895cf143
+  zh: f010327d86f12c71
+/evendeeper-research-report/5-results/5-9-overnight-soak-with-injected-faults:
+  en: dbfdb976d250c54b
+  zh: da9656f4217d72ce
+/evendeeper-research-report/5-results/5-10-claude-mode-first-runs:
+  en: 052027b24e04dcd9
+  zh: 6ce4c4d5c966cbe5
+/evendeeper-research-report/5-results/5-11-test-suites:
+  en: f846d14487bc4398
+  zh: 8d1025c3137fed52
+/evendeeper-research-report/5-results/5-12-what-hasn-t-run-yet:
+  en: 808eaa4ef4c4b3fd
+  zh: 52203b5cc5facb9f
+/evendeeper-research-report/6-things-that-surprised-me:
+  en: 306f154f15d9eddb
+  zh: a95d1558eca2ad88
+/evendeeper-research-report/7-what-the-papers-say:
+  en: 477d1f3c9455f63b
+  zh: 56a5e1eb04c513b3
+/evendeeper-research-report/credits-where-the-ideas-came-from:
+  en: 5c0dfab37322de8a
+  zh: 8785cae588cf49a4
+/evendeeper-research-report/8-limitations:
+  en: d7155d8992fb4428
+  zh: 792a882ed1783514
+/evendeeper-research-report/9-what-s-next:
+  en: 4747daf9c7086020
+  zh: cad4118c32d740ee
+/evendeeper-research-report/run-it:
+  en: b53b8cf85deb6c04
+  zh: 88309a0327b4f211
+/evendeeper-research-report/where-everything-lives:
+  en: 103cff700c1aef89
+  zh: 7b821bd26c017df6

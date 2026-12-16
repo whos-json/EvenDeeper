@@ -1,0 +1,145 @@
+# Bilingual-pair consistency record for TECHNICAL.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/TECHNICAL.md
+/evendeeper-technical-reference:
+  en: 695a03f8ec3f0b1e
+  zh: fbf54e361b40fcb9
+/evendeeper-technical-reference/contents:
+  en: 327eb78e674f61a3
+  zh: 5a6c242d8d0d91d8
+/evendeeper-technical-reference/1-architecture:
+  en: e560dbde50144fdf
+  zh: a96d402e526d9f89
+/evendeeper-technical-reference/1-architecture/bundles-patch-files-and-rows:
+  en: b80ae189fa2d4391
+  zh: 1f4b483b754c11d4
+/evendeeper-technical-reference/1-architecture/presets-profiles-and-overlays:
+  en: e01e3b2cdfd5e0c1
+  zh: 1245c062144ff8c3
+/evendeeper-technical-reference/1-architecture/config-schemas:
+  en: d9addb902cc67fe8
+  zh: b772c055e573969f
+/evendeeper-technical-reference/1-architecture/host-and-client-faces:
+  en: 6e2edf0d5a1d1e61
+  zh: b4788824467917c7
+/evendeeper-technical-reference/1-architecture/headless-web-and-desktop-composition:
+  en: d73e974c3347f91f
+  zh: 6c86f86d1cdb8397
+/evendeeper-technical-reference/2-the-agent-loop:
+  en: 595ae404af1961ec
+  zh: 26f63e29837b4fdf
+/evendeeper-technical-reference/2-the-agent-loop/one-turn-step-by-step:
+  en: b646f113131fb2d1
+  zh: 53005f83c80be066
+/evendeeper-technical-reference/2-the-agent-loop/sequence-diagram:
+  en: d9268422b90076f4
+  zh: e1d3295e61ebb17d
+/evendeeper-technical-reference/2-the-agent-loop/prompt-assembly:
+  en: fb016802d5de7d7a
+  zh: 60234e4d51959e82
+/evendeeper-technical-reference/2-the-agent-loop/the-model-request-and-retry-policy:
+  en: c1dfc8c45bd1a058
+  zh: a350a11374ab8d7a
+/evendeeper-technical-reference/2-the-agent-loop/tool-dispatch:
+  en: 66670b852f1dffb2
+  zh: 72df41f1c317b297
+/evendeeper-technical-reference/2-the-agent-loop/turn-stopping:
+  en: 49747f2718b4b1dc
+  zh: 407d843ff9e12b1f
+/evendeeper-technical-reference/2-the-agent-loop/events-and-what-evendeeper-hangs-on-each:
+  en: 4c853eb43b0c0ca1
+  zh: a1d9cb42d174f27e
+/evendeeper-technical-reference/3-mechanisms:
+  en: ce7a9d2e0ca44c99
+  zh: 69a7eb06691cb13b
+/evendeeper-technical-reference/3-mechanisms/3-1-todo-nudge-continuation-and-the-stop-gate:
+  en: 8fbd6920f8546c09
+  zh: dda80cb841797bae
+/evendeeper-technical-reference/3-mechanisms/3-2-read-before-edit-and-file-state:
+  en: 7cf6d92215c45bbf
+  zh: b24af701dacddca3
+/evendeeper-technical-reference/3-mechanisms/3-3-permission-rules-settings-layers-and-folder-trust:
+  en: 1f4b292ec5d865eb
+  zh: a6e05b2bee343a6e
+/evendeeper-technical-reference/3-mechanisms/3-4-claude-code-hooks:
+  en: c2654b949c3b50b4
+  zh: 5660dbfdc2f8b42f
+/evendeeper-technical-reference/3-mechanisms/3-5-repeat-reminder-thrash-recovery-and-stall:
+  en: 812366fb6637964d
+  zh: 847ffdb55bf00499
+/evendeeper-technical-reference/3-mechanisms/3-6-subagent-step-budget:
+  en: b963a565bb7b3ab9
+  zh: b29bac84b95a76e8
+/evendeeper-technical-reference/3-mechanisms/3-7-compaction-manifest-structured-summary-pruner:
+  en: a3cd8c4a3218073e
+  zh: 9ce5a81ee38db05e
+/evendeeper-technical-reference/3-mechanisms/3-8-output-budget-context-discovery-and-sampling:
+  en: 993f3944d9af0829
+  zh: 098a0ae7fcf7d2a6
+/evendeeper-technical-reference/3-mechanisms/3-9-headless-budgets-and-resume:
+  en: 0a1aa73759d3d591
+  zh: 0768b3eeb25fc8be
+/evendeeper-technical-reference/3-mechanisms/3-10-overnight-reliability-outage-retry:
+  en: 12464d964b84dc58
+  zh: a2f5b34d0c876c42
+/evendeeper-technical-reference/3-mechanisms/3-11-mcp-from-mcp-json:
+  en: 3af44b4dfc59ae37
+  zh: 2a29311516393236
+/evendeeper-technical-reference/3-mechanisms/3-12-instruction-files:
+  en: 27e126a4c7b878cb
+  zh: 4cf5c4f72ecbdcf8
+/evendeeper-technical-reference/3-mechanisms/3-13-web-ssrf-guard-fetch-search-and-web-research:
+  en: 93bb6e8277e0eca6
+  zh: 672a3942d075d82c
+/evendeeper-technical-reference/3-mechanisms/3-14-repo-map:
+  en: cbe9b146fc6585cb
+  zh: 2309313bbb102946
+/evendeeper-technical-reference/3-mechanisms/3-15-claude-mode:
+  en: 7c401f1b65c9b7c7
+  zh: 9fc534f7c0c0cf4f
+/evendeeper-technical-reference/3-mechanisms/3-16-windows-shell-git-bash-and-powershell:
+  en: 69f05c7e20c71f26
+  zh: 01f74e28e26c6cfa
+/evendeeper-technical-reference/3-mechanisms/3-17-secret-masking-and-the-ambiguous-delete-guard:
+  en: 8aca530d7daa629b
+  zh: f9c77ec12ec21b37
+/evendeeper-technical-reference/3-mechanisms/3-18-built-in-browser-tools:
+  en: 792f231afe4f0e14
+  zh: 8b6725333fc62d63
+/evendeeper-technical-reference/3-mechanisms/3-19-startup-path-cache:
+  en: 0b151c63591b960d
+  zh: 41eb0b2190c10e06
+/evendeeper-technical-reference/4-the-benchmark-harness:
+  en: b820bcc1c7e15eff
+  zh: dd6dcfb1082d4877
+/evendeeper-technical-reference/4-the-benchmark-harness/runner-and-isolation:
+  en: 758dffbe4fc7014d
+  zh: 49639e34aba8c8d9
+/evendeeper-technical-reference/4-the-benchmark-harness/conditions-and-overlays:
+  en: b6d8788b3ea1eb69
+  zh: 1d2f5b49b24b37e5
+/evendeeper-technical-reference/4-the-benchmark-harness/case-shape-and-hidden-verifiers:
+  en: 18289e7403f95850
+  zh: 11bc4dc04c3ac168
+/evendeeper-technical-reference/4-the-benchmark-harness/suites:
+  en: 157665dc4b468f6d
+  zh: 9990e65a68ae5ee2
+/evendeeper-technical-reference/4-the-benchmark-harness/statistics:
+  en: ef2f3101a8a1c760
+  zh: 2daa643b04021f3c
+/evendeeper-technical-reference/4-the-benchmark-harness/soak-harness:
+  en: 9f0f096c08001900
+  zh: f53919650b4257a2
+/evendeeper-technical-reference/4-the-benchmark-harness/other-benchmark-scripts:
+  en: ec05dea0e7ec3875
+  zh: 3bc031dfaf0838c5
+/evendeeper-technical-reference/5-porting-and-merging:
+  en: 83d9aa4907b21587
+  zh: 6844e351bf8dacfa
+/evendeeper-technical-reference/6-features-taken-from-elsewhere:
+  en: 3de1a0227fc12725
+  zh: baa795c968c28494
+/evendeeper-technical-reference/7-features-built-from-scratch:
+  en: 83033787a31cfa60
+  zh: 8370f476ea1cf310

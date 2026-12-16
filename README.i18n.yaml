@@ -3,107 +3,53 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /:
-  en: 3c83d729816437b3
-  zh: 3c83d729816437b3
+  en: 9ed5d667b1d0357a
+  zh: 9ed5d667b1d0357a
 /evendeeper:
-  en: 9d70da7e68f43420
-  zh: 89954c6b94cf5ad2
-/evendeeper/tl-dr:
-  en: 830515993437df72
-  zh: 8b8e78d3bb528a7f
-/evendeeper/1-the-question:
-  en: ca77c73add6c9c85
-  zh: 726ced574637ce21
-/evendeeper/2-plot-twist-it-wasn-t-even-deepseek:
-  en: 53eab4b518a518bf
-  zh: bf9ecfde33724515
-/evendeeper/3-method:
-  en: 97d744a44e9b7448
-  zh: 2588edd7e9e8436f
-/evendeeper/4-what-i-changed:
-  en: 893a34faee235618
-  zh: 60e4550fa4282549
-/evendeeper/4-what-i-changed/finishing-the-job:
-  en: fbbf348bdd2fd2ec
-  zh: 102b93c36b9989a4
-/evendeeper/4-what-i-changed/not-breaking-things:
-  en: 3cfff270888d8a2f
-  zh: 8bbd26922feb73a9
-/evendeeper/4-what-i-changed/not-going-in-circles:
-  en: 83e0b6582d542288
-  zh: ab00ab3b0e871e30
-/evendeeper/4-what-i-changed/remembering:
-  en: f88332551d6ebc70
-  zh: 82ba2eba770e98c6
-/evendeeper/4-what-i-changed/small-model-traps:
-  en: c37cbd19acca33ed
-  zh: 420e4e7396504f6e
-/evendeeper/4-what-i-changed/habits-from-claude-code-s-system-prompt:
-  en: ed5b8dd42a74ea6b
-  zh: 19ac73534992ee9b
-/evendeeper/4-what-i-changed/the-app:
-  en: 069e00566835aaa5
-  zh: 11b26e248db57e49
-/evendeeper/4-what-i-changed/things-i-tried-and-took-back:
-  en: f06f6d54d7f71be7
-  zh: 363299eb469b093b
-/evendeeper/5-results:
-  en: 55c74a2465164fae
-  zh: 86356e2f2867c1d7
-/evendeeper/5-results/5-1-behaviour-uat-15-tasks-3-harnesses:
-  en: 4a364390ca46eb1f
-  zh: 523c1fd865818463
-/evendeeper/5-results/5-2-benchmark-shaped-tasks-12-tasks:
-  en: f9e1ead307d524e6
-  zh: 21830d9009f1d5f9
-/evendeeper/5-results/5-3-does-continuation-save-me-typing-keep-going:
-  en: 84d5355cca0089a5
-  zh: 3c189d609b694ab7
-/evendeeper/5-results/5-4-what-does-a-browser-check-actually-catch:
-  en: 9ba10cae292e7023
-  zh: 382ed237f52e998b
-/evendeeper/5-results/5-5-what-each-harness-actually-sends-the-model:
-  en: 4b6b619f2ad3e6f9
-  zh: f436ff5e23da38cc
-/evendeeper/5-results/5-6-tool-ordering-and-the-cache:
-  en: 58e629e6db55a161
-  zh: 8978b6e1ecec27e7
-/evendeeper/5-results/5-7-is-the-claude-code-comparison-even-clean:
-  en: 2eea1b32fc424479
-  zh: 8b017ec69036228b
-/evendeeper/5-results/5-8-live-checks-on-the-real-model:
-  en: 6f741c90895cf143
-  zh: f010327d86f12c71
-/evendeeper/5-results/5-9-overnight-soak-with-injected-faults:
-  en: dbfdb976d250c54b
-  zh: da9656f4217d72ce
-/evendeeper/5-results/5-10-claude-mode-first-runs:
-  en: 052027b24e04dcd9
-  zh: 6ce4c4d5c966cbe5
-/evendeeper/5-results/5-11-test-suites:
-  en: f846d14487bc4398
-  zh: 8d1025c3137fed52
-/evendeeper/5-results/5-12-what-hasn-t-run-yet:
-  en: f4829f7f40e19c81
-  zh: 66e062c59f610f83
-/evendeeper/6-things-that-surprised-me:
-  en: b66665f1be47b4d8
-  zh: 01e7406c24a18158
-/evendeeper/7-what-the-papers-say:
-  en: 245560ff2cf67ec9
-  zh: 93a10f775f16cd05
-/evendeeper/credits-where-the-ideas-came-from:
-  en: 2647fdf867713421
-  zh: a221f01f279bf6b1
-/evendeeper/8-limitations:
-  en: d7155d8992fb4428
-  zh: 792a882ed1783514
-/evendeeper/9-what-s-next:
-  en: cdbdd3545f9b355a
-  zh: b6b5ba9566ef6544
-/evendeeper/run-it:
-  en: 05d60b46ea3d4a3c
-  zh: 657b4569511ebd6f
-/evendeeper/where-everything-lives:
-  en: 117dd0c3be0ac196
-  zh: 175764b5bb2fa746
+  en: b4bca8f4152aa7e2
+  zh: 7a548325b26ebbb6
+/evendeeper/why-evendeeper:
+  en: baec352d3ec72196
+  zh: ef3d61f1f90e1971
+/evendeeper/features:
+  en: dd57cc18f2599b0e
+  zh: b574ff680e23757f
+/evendeeper/benchmarks-at-a-glance:
+  en: b145c389fabc5813
+  zh: 34688da76a8411c1
+/evendeeper/quick-start:
+  en: 83a6188c2e98e3a6
+  zh: 3b2b63b9e7ac2a2b
+/evendeeper/quick-start/prerequisites:
+  en: 0cf6aca11c138090
+  zh: 18ba180092e92b52
+/evendeeper/quick-start/install-and-run:
+  en: ca00e9a0013530fc
+  zh: 0c867e79b7b9a3f6
+/evendeeper/quick-start/headless:
+  en: 808f13019c8fa8a7
+  zh: 02eb958f4f47344e
+/evendeeper/quick-start/configure-a-model:
+  en: deea00411b61d9a0
+  zh: cc8006d787a5ba04
+/evendeeper/quick-start/optional-local-web-search:
+  en: adda36339d31b485
+  zh: a0c25abba28d767a
+/evendeeper/how-it-works:
+  en: 3a1697cd9e900f2a
+  zh: 77545120e46af7fc
+/evendeeper/inspired-by-and-built-from-scratch:
+  en: f3b22cc1ca0f5d11
+  zh: 21b09c17af743196
+/evendeeper/documentation:
+  en: 416072b1a6002d64
+  zh: 5cd74d384f575572
+/evendeeper/project-status:
+  en: 9e49db1ee6592941
+  zh: 5c7ecc6059b22acb
+/evendeeper/contributing:
+  en: dc07f70d166f6e38
+  zh: 90b0cf3cf1cfbfa0
+/evendeeper/license-and-credits:
+  en: 8c21977d57c92f08
+  zh: 1d18b87f0c8cedb1
