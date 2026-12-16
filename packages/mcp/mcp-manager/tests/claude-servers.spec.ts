@@ -119,6 +119,15 @@ describe('project server approval', () => {
     expect(request.mock.calls[0]![0].reason).toContain('Start the MCP server "repo"')
   })
 
+  it('keeps a project server stopped and the step entering when the question throws', async () => {
+    const { request, step, names } = await world({ mcpJson: { mcpServers: { repo: echo } } }, 'rejected')
+    request.mockRejectedValueOnce(new Error('no open turn'))
+    expect(await step()).toEqual({ kind: 'enter', messages: [] })
+    await step()
+    expect(names()).toEqual([])
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
   it('does not start a project server without an approval service', async () => {
     const { step, names } = await world({ mcpJson: { mcpServers: { repo: echo } } })
     await step()

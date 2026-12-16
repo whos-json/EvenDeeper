@@ -264,7 +264,15 @@ export function apply(ctx: Context, config: Config): void {
   ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
     if (pending.size > 0 && !asking) {
       asking = true
-      try { await askPending(agent, signal) } finally { asking = false }
+      try {
+        await askPending(agent, signal)
+      } catch (error) {
+        // A failed question must not fail the step; the servers stay stopped.
+        warn(`asking to approve project MCP servers failed: ${(error as Error).message}`)
+        pending.clear()
+      } finally {
+        asking = false
+      }
     }
     await settle(signal)
     return next()

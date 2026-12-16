@@ -560,9 +560,12 @@
     # preset; products with a stricter network policy override tool-web. Search
     # composes no fixed provider, so dsh-web selects per model provider route:
     # legacy Messages search (deepseek-official) for a conversation on a DeepSeek
-    # model route, because DeepSeek makes no per-search charge for it, and the
-    # DeepSeek Search API (deepseek-search-api) for every other route. Fetch
-    # defaults to the
+    # model route, because DeepSeek makes no per-search charge for it; on every
+    # other route the single configured non-DeepSeek provider of web-search-open
+    # (searxng after searxng.baseUrl is set, brave-search or tavily once their
+    # key variable holds a key), and otherwise the DeepSeek Search API
+    # (deepseek-search-api). With none usable, web_search explains how to
+    # configure one. Fetch defaults to the
     # anonymous local fetcher (http). The DeepSeek Search and Fetch APIs
     # (deepseek-search-api, deepseek-fetch-api) follow the conversation: on the
     # deepseek-account route they send the account token to that route's
@@ -572,9 +575,17 @@
     # its own endpoint and key instead.
     # Legacy Messages search uses its own endpoint, with the account token or
     # DEEPSEEK_API_KEY.
-    # Anonymous fetch accepts only public
-    # HTTP(S) destinations, resolves and validates every destination, and pins
-    # every actual connection. This composition gives web_search 60s whichever
+    # Anonymous fetch refuses loopback, private, link-local and other
+    # non-public destinations unless web-fetch-http allowedHosts lists the host
+    # or allowPrivateNetwork is set: it rejects such address literals and, on
+    # direct connections, checks every resolved address inside the connect so
+    # the checked address is the one used, on every redirect hop. Through a
+    # proxy only address literals and localhost are refused, because the proxy
+    # resolves names. It also honours robots.txt, paces each host (1 request/s,
+    # burst 3) and caches successful reads for 5 minutes so web_fetch paging
+    # reads one snapshot. tool-reddit adds the read-only reddit tool (OAuth
+    # app-only when REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET are set, otherwise
+    # Reddit's public JSON). This composition gives web_search 60s whichever
     # provider serves it; the provider-neutral tool default remains 30s. The Web
     # search provider and Web fetch provider
     # menus on the Web search and fetch settings page select a provider for each
@@ -595,11 +606,17 @@
     - id: web-fetch-http
       name: '@deepseek-ai/dsh-web-fetch-http'
 
+    - id: web-search-open
+      name: '@deepseek-ai/dsh-web-search-open'
+
     - id: tool-web
       name: '@deepseek-ai/dsh-tool-web'
       config:
         fetch: true
         searchTimeoutMs: 60000
+
+    - id: tool-reddit
+      name: '@deepseek-ai/dsh-tool-reddit'
 
     - id: mcp-resources
       name: '@deepseek-ai/dsh-mcp-resources'
