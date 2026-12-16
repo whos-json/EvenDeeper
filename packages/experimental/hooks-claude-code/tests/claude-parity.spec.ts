@@ -173,6 +173,16 @@ describe('hooks-claude-code — Claude Code parity', () => {
     expect(warn).toHaveBeenCalledWith('hooks-claude-code: UserPromptSubmit hook: heads up')
   }, 30_000)
 
+  it('runs an identical hook command once when several groups list it', async () => {
+    const d = dir()
+    const log = join(d, 'once.jsonl')
+    const command = captureHook(d, log)
+    const group = { hooks: [{ type: 'command', command }] }
+    const ctx = await harness({ configPath: hooks(d, { UserPromptSubmit: [group, group] }) }, new MockAdapter([textResponse('ok')]))
+    await prompt(ctx, 'once')
+    expect(readLog(log).map(p => p.hook_event_name)).toEqual(['UserPromptSubmit'])
+  }, 30_000)
+
   it('runs PostToolUseFailure instead of PostToolUse for an error result', async () => {
     const d = dir()
     const log = join(d, 'post.jsonl')

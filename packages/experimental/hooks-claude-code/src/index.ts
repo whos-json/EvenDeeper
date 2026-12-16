@@ -393,8 +393,12 @@ export function apply(ctx: Context, config: Config): void {
       transcript_path: await transcriptPath(opts.agent, opts.signal),
       permission_mode: permissionMode(opts.agent),
     }
+    // Claude Code runs an identical hook command once, even when several matching groups or settings files list it.
+    const ran = new Set<string>()
     for (const group of groups) {
       for (const hook of group.hooks) {
+        if (ran.has(hook.command)) continue
+        ran.add(hook.command)
         const handlerId = nextHandlerId(point)
         const session = opts.agent?.session
         if (session && opts.turn !== undefined) {

@@ -12,7 +12,7 @@ import { uiuxCases } from './uiux-cases.mjs'
 import { breadthCases } from './breadth-cases.mjs'
 // UAT runner: drives `dsh headless` against a local OpenAI-compatible model in fresh
 // git workspaces and scores each case with a deterministic verifier.
-// Usage: node research/uat/run.mjs [--condition base|evendeeper|claude-code|opencode|hermes|codex|...] [--reps N] [--jobs N] [--only id,id] [--out file]
+// Usage: node research/uat/run.mjs [--condition base|evendeeper|claude-code|opencode|hermes|codex|aider|...] [--reps N] [--jobs N] [--only id,id] [--out file]
 import { spawn, execFileSync } from 'node:child_process'
 const cases = [...coreCases, ...benchCases, ...hardCases, ...complexCases, ...frontierCases, ...blenderCases, ...uiuxCases, ...breadthCases]
 /** Workspaces and homes live outside the user's profile: Claude Code walks parent folders for .claude/CLAUDE.md and would pick up the user's own rules. */
@@ -76,7 +76,7 @@ const claudeUserHome = join(uatRoot, 'claude-userhome')
 const claudeExe = process.env.CLAUDE_EXE ?? join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
 const model = 'qwen4-abliterated-nvfp4'
 /** Each harness's own instruction file: Claude Code reads CLAUDE*.md, upstream DeepSeek Harness AGENTS*.md. */
-const nativeName = { 'claude-code': 'CLAUDE', dsh: 'AGENTS', opencode: 'AGENTS', hermes: 'AGENTS', codex: 'AGENTS' }[condition]
+const nativeName = { 'claude-code': 'CLAUDE', dsh: 'AGENTS', opencode: 'AGENTS', hermes: 'AGENTS', codex: 'AGENTS', aider: 'AGENTS' }[condition]
 const toClaude = text => nativeName ? text.replace(/EVENDEEPER/g, nativeName) : text
 const fromClaude = text => nativeName ? text.replace(new RegExp(nativeName, 'g'), 'EVENDEEPER') : text
 /** Claude Code tool names mapped onto the names the verifiers check. */
@@ -213,6 +213,49 @@ const competitors = {
       return competitorEvents([...events, { type: 'final', text: events.findLast(e => e.type === 'text')?.text ?? stdout.trim(), reason: { kind: failed ? `failed: ${failed}` : 'completed' } }])
     },
   },
+  aider: {
+    exe: process.env.UAT_AIDER_EXE ?? 'C:/ed-competitors/aider/venv/Scripts/aider.exe',
+    // Git stays on (the repo map needs it and verifiers read git status) but aider never commits. --yes-always adds the files
+    // it asks for; aider still won't run shell commands unattended, so it has no shell tool here.
+    // Aider has no instruction file of its own; its documented setup loads one read-only with --read.
+    args: (prompt, home, cwd) => [
+      ...existsSync(join(cwd, 'AGENTS.md')) ? ['--read', 'AGENTS.md'] : [],
+      '--model', `openai/${model}`, '--openai-api-base', openaiBase, '--openai-api-key', 'local',
+      '--model-settings-file', join(home, 'model-settings.yml'), '--model-metadata-file', join(home, 'model-metadata.json'),
+      '--chat-history-file', join(home, 'chat.md'), '--input-history-file', join(home, 'input.history'), '--llm-history-file', join(home, 'llm.history'),
+      '--yes-always', '--no-auto-commits', '--no-dirty-commits', '--no-gitignore', '--no-restore-chat-history',
+      '--no-check-update', '--no-show-release-notes', '--analytics-disable', '--no-show-model-warnings', '--no-detect-urls',
+      '--no-pretty', '--no-fancy-input', '--encoding', 'utf-8', '--message', prompt,
+    ],
+    setup: home => {
+      // Unknown models default to whole-file edits and no repo map; give it aider's setup for a capable chat model.
+      writeFileSync(join(home, 'model-settings.yml'), [`- name: openai/${model}`, '  edit_format: diff', '  use_repo_map: true', '  reasoning_tag: think', ''].join('\n'))
+      writeFileSync(join(home, 'model-metadata.json'), JSON.stringify({ [`openai/${model}`]: { max_input_tokens: contextWindow, max_tokens: 32000, max_output_tokens: 32000, input_cost_per_token: 0, output_cost_per_token: 0, litellm_provider: 'openai', mode: 'chat' } }))
+      // litellm's bundled cost map instead of a GitHub fetch; any other outside request goes to a dead proxy.
+      return { LITELLM_LOCAL_MODEL_COST_MAP: 'True', AIDER_ANALYTICS: 'false', AIDER_CHECK_UPDATE: 'false', HTTP_PROXY: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
+    },
+    // The repo-map tag cache lands in the workspace root; keep it out of the git status the verifiers read.
+    prepare: cwd => writeFileSync(join(cwd, '.git', 'info', 'exclude'), '.aider*\n', { flag: 'a' }),
+    parse: (stdout, home) => {
+      const events = []
+      for (const line of stdout.split('\n')) {
+        let m
+        if ((m = /^Applied edit to (.+)/.exec(line))) events.push({ type: 'tool_call', tool: 'edit', input: { path: m[1].trim() } })
+        if ((m = /^Added (.+) to the chat/.exec(line))) events.push({ type: 'tool_call', tool: 'read', input: { path: m[1].trim() } })
+        // One "Tokens: 2.1k sent, 1.5k cache hit, 310 received." line per model call.
+        if ((m = /^Tokens: ([\d.]+k?) sent(?:, ([\d.]+k?) cache hit)?.*?, ([\d.]+k?) received/.exec(line))) {
+          const n = s => s ? Math.round(parseFloat(s) * (s.endsWith('k') ? 1000 : 1)) : 0
+          events.push({ type: 'status', phase: 'step_end', usage: { inputTokens: n(m[1]) - n(m[2]), outputTokens: n(m[3]), cacheReadTokens: n(m[2]) } })
+        }
+      }
+      // Chat history: user turns start "#### ", aider's own notes "> "; the model's lines after the last user turn are the answer, minus its thinking.
+      const lines = existsSync(join(home, 'chat.md')) ? readFileSync(join(home, 'chat.md'), 'utf8').split(/\r?\n/) : []
+      const reply = lines.slice(lines.findLastIndex(l => l.startsWith('#### ')) + 1).filter(l => !l.startsWith('>')).join('\n')
+      const text = reply.replace(/^[\s\S]*(<\/think>|► ANSWER)/, '').trim() || undefined
+      if (text) events.push({ type: 'text', text })
+      return competitorEvents([...events, { type: 'final', text: text ?? stdout.trim(), reason: { kind: 'completed' } }])
+    },
+  },
 }
 const competitor = competitors[condition]
 
@@ -221,7 +264,7 @@ function competitorEnv(home) {
   rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 })
   for (const d of ['AppData/Local', 'AppData/Roaming']) mkdirSync(join(home, d), { recursive: true })
   // No provider key or harness setting from the parent shell reaches the run; the dummy basalt key is the only one.
-  const scrubbed = Object.fromEntries(Object.entries(cleanEnv).filter(([k]) => !/(_API_KEY|_TOKEN|_SECRET)$|^(OPENAI|OPENROUTER|GEMINI|GOOGLE|AZURE|AWS|MISTRAL|GROQ|DEEPSEEK|XAI|NOUS|HERMES|OPENCODE|CODEX)_/i.test(k)))
+  const scrubbed = Object.fromEntries(Object.entries(cleanEnv).filter(([k]) => !/(_API_KEY|_TOKEN|_SECRET)$|^(OPENAI|OPENROUTER|GEMINI|GOOGLE|AZURE|AWS|MISTRAL|GROQ|DEEPSEEK|XAI|NOUS|HERMES|OPENCODE|CODEX|AIDER|LITELLM)_/i.test(k)))
   // Put <uatRoot>/bin first on PATH: an rg.exe there stops opencode from downloading ripgrep from GitHub on every fresh home.
   const pathKey = Object.keys(scrubbed).find(k => /^path$/i.test(k)) ?? 'PATH'
   scrubbed[pathKey] = [join(uatRoot, 'bin'), scrubbed[pathKey]].filter(Boolean).join(delimiter)
@@ -245,6 +288,7 @@ function runCompetitor(cwd, prompt, worker, limitMs) {
   const env = { ...competitorEnv(home), PWD: cwd }
   return new Promise((resolve) => {
     const started = Date.now()
+    competitor.prepare?.(cwd)
     // stdin closed: opencode and codex otherwise wait to read a piped prompt from it.
     const child = spawn(competitor.exe, competitor.args(prompt, home, cwd), { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
