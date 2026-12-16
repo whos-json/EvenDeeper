@@ -9,7 +9,7 @@
 <section><article><div class="row"><h2>Verification</h2><p class="r" id="progress"></p></div><progress max="5" id="bar"></progress><div id="checks"></div></article>
 <article><h2>Desktop milestones</h2><div id="road"></div></article></section>
 <article style="margin-top:18px"><h2>Recently changed files</h2><div id="latest"></div></article>
-<footer><a href="/capabilities">Capability study ↗</a> · Local workspace · Updates every 2.5 seconds · Only dashboard/check.mjs runs report live testing activity.</footer></main>
+<footer><a href="/capabilities">Capability study ↗</a> · Local workspace · Updates every 2.5 seconds · Only tools/dashboard/check.mjs runs report live testing activity.</footer></main>
 <script>
 const $=id=>document.getElementById(id),fmt=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}),names=['Requests, caching & goals','Task continuation','Sidebar branding','Browser verification','Project memory & instructions']
 function row(title,info,state,kind=''){
@@ -25,7 +25,7 @@ try{
  $('files').textContent=s.files;$('branch').textContent='⑂ '+s.branch
  const i=s.suites.findIndex(x=>x.status==='Running'),pass=x=>['Recorded','Passed'].includes(x.status),n=s.suites.filter(pass).length
  $('activity').textContent=i>=0?'Testing '+names[i].toLowerCase():n===s.suites.length?'Checks complete':'Checks need attention'
- $('summary').textContent=i>=0?'Results appear as each group finishes.':n===s.suites.length?'No checks running. Next milestone is a live desktop session with a model.':'Review the latest logs in dashboard/.runs.'
+ $('summary').textContent=i>=0?'Results appear as each group finishes.':n===s.suites.length?'No checks running. Next milestone is a live desktop session with a model.':'Review the latest logs in tools/dashboard/.runs.'
  $('total').textContent=s.suites.reduce((a,x)=>a+(x.count||0),0)
  $('progress').textContent=n+' of '+s.suites.length+' suites passed';$('bar').value=n
  $('checks').replaceChildren(...s.suites.map((x,i)=>row(names[i],fmt(x.time),(x.count?x.count+' · ':'')+x.status,pass(x)?'ok':'warn')))

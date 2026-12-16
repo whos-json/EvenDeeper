@@ -1,6 +1,6 @@
 # EvenDeeper capability study
 
-15 December 2026 · Windows desktop · [Project](../PROJECT.md) · [Ledger](LEDGER.md)
+15 December 2026 · Windows desktop · [Project](PROJECT.md) · [Ledger](LEDGER.md)
 
 ## A complete task
 

@@ -9,7 +9,7 @@ This unsigned development preview has no automatic updates. Your local profile s
 In a prepared Windows x64 source checkout, complete the development setup in the top-level README and close the development app. From the repository root run the following commands with a new destination.
 
 ```powershell
-node portable/build.mjs "$env:TEMP\EvenDeeper-stage"
+node tools/portable/build.mjs "$env:TEMP\EvenDeeper-stage"
 tar.exe -a -cf EvenDeeper-win-x64.zip -C "$env:TEMP\EvenDeeper-stage" .
 ```
 

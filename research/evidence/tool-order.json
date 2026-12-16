@@ -1,0 +1,7 @@
+{
+  "tools": 6,
+  "permutations": 720,
+  "distinctInRegistrationOrder": 720,
+  "distinctAfterStableTools": 1,
+  "distinctAcrossBothDescriptions": 2
+}

@@ -111,8 +111,35 @@ export async function check(scenario) {
   await writeFile(join(directory,'report.json'),JSON.stringify(report,null,2))
   return report
 }
-if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
-  const result=await check(JSON.parse(await readFile(process.argv[2],'utf8')))
-  console.log(JSON.stringify(result))
-  if(!result.passed) process.exitCode=1
+/**
+ * Read only the opt-out from the project's launch file. Never run launch commands.
+ * @param directory - Workspace root containing the optional .claude folder.
+ * @returns Whether the agent should run an automatic preview.
+ */
+export async function autoVerify(directory) {
+  let source
+  try {
+    source = await readFile(join(directory, '.claude', 'launch.json'), 'utf8')
+  } catch (error) {
+    if (error.code === 'ENOENT') return true
+    throw error
+  }
+  const config = JSON.parse(source)
+  if (!config || typeof config !== 'object' || Array.isArray(config)
+      || ('autoVerify' in config && typeof config.autoVerify !== 'boolean')) {
+    throw Error('Expected an optional boolean autoVerify in .claude/launch.json')
+  }
+  return config.autoVerify !== false
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const automatic = process.argv[2] === '--auto'
+  if (automatic && !await autoVerify(process.cwd())) {
+    console.log(JSON.stringify({ skipped: true, reason: 'autoVerify disabled by project' }))
+  } else {
+    const path = process.argv[automatic ? 3 : 2]
+    const result = await check(JSON.parse(await readFile(path, 'utf8')))
+    console.log(JSON.stringify(result))
+    if (!result.passed) process.exitCode = 1
+  }
 }

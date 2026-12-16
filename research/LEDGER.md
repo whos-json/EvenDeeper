@@ -1,6 +1,6 @@
 # Research ledger · 15 December 2026
 
-[Project and annotated literature](../PROJECT.md) · [Original field notes](README.md) · [Comparison](quality-gap.md)
+[Project and annotated literature](PROJECT.md) · [Original field notes](README.md) · [Comparison](quality-gap.md)
 
 The original transcript counts were supplied in the brief. They were not independently recounted. No transcripts or credentials were copied.
 
@@ -11,7 +11,7 @@ REA 6.7.0 on Windows x64 analyzed three selected files. See the comparison for s
     $archive = Join-Path (Get-AppxPackage Claude).InstallLocation 'app/resources/app.asar'
     npx -y rea-agents@6.7.0 analyze-javascript-application $archive --integrity-policy record-and-continue --source-path .vite/build/index.chunk-bu6NnN-3.js --source-path .vite/build/index.chunk-DEXKeE-h.js --source-path .vite/build/index.chunk-j5PhFnt_.js --format json
 
-The [coverage scan](coverage.csv) recorded 25,898 text files and 3,112,133 lines plus 107 binary or non-UTF-8 files. Categories overlap. This snapshot preceded later edits including the stop hook and final logo. Run python research/scan.py to refresh. Ignored dependencies and the report itself are excluded.
+The [coverage scan](inventory/coverage.csv) recorded 25,898 text files and 3,112,133 lines plus 107 binary or non-UTF-8 files. Categories overlap. This snapshot preceded later edits including the stop hook and final logo. Run python research/inventory/scan.py to refresh. Ignored dependencies and the report itself are excluded.
 
 ## Validation
 
@@ -22,7 +22,7 @@ The [coverage scan](coverage.csv) recorded 25,898 text files and 3,112,133 lines
 | [Sidebar tests](evidence/evbrand2.txt) | 7 passed in jsdom. The web-only configuration did not discover the suite. The normal Vitest configuration ran it. |
 | [Browser test](evidence/browser-test.txt) | Local Chrome with synthetic data. [Save](evidence/save/report.json) passed both widths. [Overflow](evidence/overflow/report.json) failed only on mobile. [Missing final assertion](evidence/missing-assertion/report.json) failed at both sizes. Each directory includes two screenshots. Early iterations exposed a missing action parameter and an overflow measurement bug. Both were fixed. |
 | [Libraries](evidence/evbuild.txt), [task plugin](evidence/evhost.txt), [desktop](evidence/evdesktop.txt) | Built with Node 24.22.3 and pnpm 11.28.5. Task plugin rebuilt after stop change. Compilation does not test installation or a live conversation. |
-| [Artwork](../evendeeper.png) | The client bundle and final fish PNG matched SHA-256 4F9163F1B92E2D1F149CFA55329F8DE8F70D838BF61694641F2A5751B6EE926C. |
+| [Artwork](../packages/client/ui-brand-official/src/client/assets/evendeeper.png) | The client bundle and final fish PNG matched SHA-256 4F9163F1B92E2D1F149CFA55329F8DE8F70D838BF61694641F2A5751B6EE926C. |
 
 ## Reproduction
 
@@ -49,3 +49,9 @@ Web frontend build passed. Prepared Electron 44.11.5 and the win-x64 primary run
 The desktop interface uses a quieter visual hierarchy informed by [Fluent 2 typography](https://fluent2.microsoft.design/typography) and keyboard cues informed by [WCAG focus visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html). These are design references. No formal accessibility audit was performed.
 
 An isolated .NET 10 SDK resolved the C# 14 animator compiler failure. Nine artifact stages and both aggregate compiler checks passed after correcting the Windows provider test cleanup callback. The portable runtime first passed CLI help, then exposed a missing shared native dependency during web startup. The portable launcher now links the shared package directory for native loaders.
+
+## 16 December 2026 · Reproducible checks
+
+Run `node research/benchmarks/tool-order.mjs` on Node 24.22.3. The [six-tool experiment](evidence/tool-order.json) serialized all 720 permutations before and after calling the production ordering helper. Registration order produced 720 strings, sorting produced one and a description edit produced a second distinct string across the two runs. This isolated input comparison measures neither the baseline application's end-to-end request order nor billed cache hits.
+
+The [preview tests](evidence/preview-tests.txt) used synthetic loopback servers. The cross-origin test recorded zero requests at its second server. The project opt-out test checked missing, enabled, disabled and invalid settings. The [workspace screenshot](evidence/workspace.png) came from a fresh headless session against the portable web host. Both 390 and 1440 pixel checks found no horizontal page overflow or uncaught page errors. This run exposed a host validator import warning. The packaging script now includes the shared workspace validator dependency.

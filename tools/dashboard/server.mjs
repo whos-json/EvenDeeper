@@ -3,9 +3,9 @@ import fs from 'node:fs'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {fileURLToPath} from 'node:url'
-process.chdir(fileURLToPath(new URL('../',import.meta.url)))
+process.chdir(fileURLToPath(new URL('../../',import.meta.url)))
 const run=promisify(execFile)
-const files={'/capabilities':['research/CAPABILITIES.md','text/plain'],'/':['dashboard/index.html','text/html'],'/fish.png':['evendeeper.png','image/png'],'/project':['PROJECT.md','text/plain'],'/research':['research/LEDGER.md','text/plain']}
+const files={'/capabilities':['research/CAPABILITIES.md','text/plain'],'/':['tools/dashboard/index.html','text/html'],'/fish.png':['packages/client/ui-brand-official/src/client/assets/evendeeper.png','image/png'],'/project':['research/PROJECT.md','text/plain'],'/research':['research/LEDGER.md','text/plain']}
 const stat=p=>fs.statSync(p,{throwIfNoEntry:false})?.mtimeMs
 let state={},busy=false
 async function refresh(){
@@ -15,7 +15,7 @@ async function refresh(){
  const git=async(...args)=>(await run('git',args,{windowsHide:true,maxBuffer:8e6})).stdout.trimEnd()
  const changes=(await git('status','--porcelain','-uall')).split('\n').filter(Boolean).map(x=>x.slice(3))
  const suites=['evtest2','evtodo','evbrand2','browser-test','memory'].map(id=>{
- const saved='research/evidence/'+id+'.txt',path='dashboard/.runs/'+id+'.json'
+ const saved='research/evidence/'+id+'.txt',path='tools/dashboard/.runs/'+id+'.json'
  const previous=fs.readFileSync(saved,'utf8').match(/(?:Tests\s+|pass )(\d+)/)?.[1]
  const summary=fs.readFileSync(saved,'utf8').split('\n').find(line=>/^\s*Tests\s/.test(line))||''
  let result={status:summary.match(/\d+ failed|\d+ skipped/g)?.join(' · ')||'Recorded',count:Number(summary.match(/(\d+) passed/)?.[1]||previous||0),time:stat(saved)}

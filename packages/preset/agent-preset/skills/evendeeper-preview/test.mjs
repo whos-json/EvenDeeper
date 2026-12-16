@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { check } from './check.mjs'
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { autoVerify, check } from './check.mjs'
 test('save survives a reload, regression and overflow fail', async t=>{
   const server=createServer((req,res)=>{
     res.setHeader('Content-Type','text/html')
@@ -47,4 +50,20 @@ test('blocks a second loopback server and refuses absent-only assertions', async
   }
   assert.equal(hits,0)
   await assert.rejects(check({url:'https://example.org',steps}),/local HTTP/)
+})
+
+test('automatic previews default on and honor a project opt-out', async t=>{
+  const root = await mkdtemp(join(tmpdir(), 'even-preview-config-'))
+  t.after(()=>rm(root, {recursive:true, force:true}))
+  await mkdir(join(root, '.claude'))
+  const path = join(root, '.claude', 'launch.json')
+  assert.equal(await autoVerify(root), true)
+  for (const value of [true, false, undefined]) {
+    await writeFile(path, JSON.stringify({ autoVerify:value, configurations:[] }))
+    assert.equal(await autoVerify(root), value !== false)
+  }
+  await writeFile(path, '{"autoVerify":"false"}')
+  await assert.rejects(autoVerify(root), /boolean autoVerify/)
+  await writeFile(path, '{')
+  await assert.rejects(autoVerify(root), SyntaxError)
 })

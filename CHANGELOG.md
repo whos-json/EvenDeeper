@@ -14,3 +14,9 @@ Baseline [5cbf6b8](https://github.com/deepseek-ai/deepseek-harness/commit/5cbf6b
 ### Verification limits
 
 The tests cover selected local workflows. Real provider calls, cross-machine installation, release signing and live updates require separate verification. Browser results depend on the supplied scenario. A passing scenario cannot establish that every task is finished.
+
+## 2026-12-16 · Case study and preview preferences
+
+- Rewrote the README as a first-person case study with the original observations, failure cases, local results and a controlled comparison plan.
+- Moved the project plan under research, grouped the source scanner and report under research/inventory, and added an exhaustive tool-order benchmark under research/benchmarks. The dashboard and portable builder now live in tools. The README and dashboard use the same fish image as the client.
+- Added a project-level automatic preview opt-out. The preview CLI reads the boolean autoVerify from .claude/launch.json only with --auto. It never executes commands from that file. Explicit checks still run. The preview remains agent-invoked.

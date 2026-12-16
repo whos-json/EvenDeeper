@@ -2,7 +2,7 @@ import { readdirSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync,
 import { basename, dirname, join, resolve, relative } from 'node:path'
 import { createRequire } from 'node:module'
 
-const root = resolve(import.meta.dirname, '..')
+const root = resolve(import.meta.dirname, '../..')
 const desktop = join(root, 'apps/desktop')
 const project = join(desktop, '.desktop-build/development/project')
 const out = resolve(process.argv[2])

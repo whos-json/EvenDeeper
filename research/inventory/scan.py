@@ -2,8 +2,8 @@
 from collections import Counter
 from pathlib import Path
 import csv, hashlib, re, subprocess
-root=Path(__file__).resolve().parents[1]
-out=root/'research'/'coverage.csv'
+root=Path(__file__).resolve().parents[2]
+out=Path(__file__).with_name('coverage.csv')
 paths=subprocess.check_output(['git','ls-files','-z','--cached','--others','--exclude-standard'],cwd=root).decode().split('\0')
 terms={'requests':r'cache[_A-Z]|prompt|prefixDigest|tokenUsage|systemUpdate','tools':r'tool[_A-Z]|workflow|subagent|todo_write','checks':r'assert|expect\(|verif|preview|browser','branding':r'deepseek|深度求索'}
 patterns={key:re.compile(value,re.I) for key,value in terms.items()}
