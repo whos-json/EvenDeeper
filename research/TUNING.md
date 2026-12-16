@@ -33,3 +33,24 @@ both failures are the same habit: it stops once its own tests pass, without goin
 - **change:** `stopGate.review` in tool-todo. on the first stop of a substantial change turn (2+ files changed, or a 300+ char request with a change), the gate sends one notice: re-read the request and any spec it names, list every requirement including empty, missing and invalid input, error messages, exit codes, aliases and performance targets, run each one, fix gaps, and say what was checked. at most once per turn. off by default. overlay: [review.patch.yml](uat/review.patch.yml), condition `review`.
 - **tests:** 2 new loop tests (fires once after a 2-file change, not when off, not for a short 1-file change). tool-todo 75/75.
 - **result:** pending.
+
+## T2: repo map (Aider-style)
+
+- **failure:** on complex tasks the model spends its first 5–15 steps on glob/read just to find its way around (taskq read 15 files before the first edit).
+- **guess:** a compact ranked outline of files and top-level symbols up front saves those steps and tokens.
+- **change:** being built (`packages/context/repo-map`, overlay `repomap`).
+- **result:** pending.
+
+## T3: sampling and thinking settings
+
+- **finding:** EvenDeeper sends no sampling fields, so the server's defaults apply. those defaults (temperature 1.0, top_p 0.95, top_k 20, thinking on at high) are exactly Qwen4-35B-A3B's official thinking-mode set, so the main loop was already right by accident. the session-title request also thinks at high, which is wasted work. full write-up: [SAMPLING.md](SAMPLING.md).
+- **change:** per-model `samplingParams` and `samplingParamsByThinkingLevel` in the model config (llm-pi-ai), unset by default. overlay [sampling.patch.yml](uat/sampling.patch.yml) tries the Qwen 3.5/3.6 precise-coding set (temperature 0.6, presence 0) and turns thinking off for the title request. condition `sampling`.
+- **open question:** is 0.6 better than 1.0 for coding on this model? needs the A/B.
+- **result:** pending.
+
+## T4: lean coordinator for Claude mode
+
+- **failure:** in coordinate mode the coordinator read 11 files itself before delegating, so its context wasn't lean, which is the whole point of coordinating with a small model.
+- **change:** four switches in claude-mode, all off by default: an exploration budget (4 root read/grep/glob calls, then delegate an explore agent), a refusal of thin worker briefs (< 200 chars) with a goal/files/constraints/done/verify checklist, a one-time hint to switch from direct to coordinate after 25 steps or 6 files, and worker reports capped at 2,500 chars with the full text saved to a file. overlay [claude-mode-lean.patch.yml](uat/claude-mode-lean.patch.yml), condition `claude-mode-lean`.
+- **first run (1 rep, hard-feature-chain):** root exploration 11 → 4 calls, root input tokens 16.8k → 2.0k, 90 s → 56 s, both passed.
+- **result:** A/B pending.

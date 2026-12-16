@@ -44,6 +44,7 @@ const overlays = {
   'claude-mode-lean': ['evendeeper', 'claude-mode', 'claude-mode-lean'],
   papers: ['evendeeper', 'papers'],
   review: ['evendeeper', 'review'],
+  sampling: ['evendeeper', 'sampling'],
 }[condition] ?? []
 const patches = [process.env.UAT_BASALT_PATCH ?? join(here, 'research', 'uat', 'basalt.patch.yml'), ...overlays.map(name => join(here, 'research', 'uat', `${name}.patch.yml`))]
 
