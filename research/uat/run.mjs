@@ -1,7 +1,3 @@
-// UAT runner: drives `dsh headless` against a local OpenAI-compatible model in fresh
-// git workspaces and scores each case with a deterministic verifier.
-// Usage: node research/uat/run.mjs [--reps N] [--jobs N] [--only id,id] [--out file]
-import { spawn, execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -9,7 +5,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { cases as coreCases } from './cases.mjs'
 import { benchCases } from './bench-cases.mjs'
 import { hardCases } from './hard-cases.mjs'
+// UAT runner: drives `dsh headless` against a local OpenAI-compatible model in fresh
+// git workspaces and scores each case with a deterministic verifier.
+// Usage: node research/uat/run.mjs [--reps N] [--jobs N] [--only id,id] [--out file]
+import { spawn, execFileSync } from 'node:child_process'
 const cases = [...coreCases, ...benchCases, ...hardCases]
+/** Workspaces and homes live outside the user's profile: Claude Code walks parent folders for .claude/CLAUDE.md and would pick up the user's own rules. */
+const uatRoot = process.env.UAT_ROOT ?? (process.platform === 'win32' ? 'C:/ed-uat' : join(tmpdir(), 'ed-uat'))
+/** The parent environment minus the host agent's own session variables (account, effort, child-session flags), so no condition inherits them. */
+const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC)/i.test(k)))
 
 const here = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const arg = (name, fallback) => {
@@ -28,14 +32,21 @@ const tsx = pathToFileURL(join(repo, 'node_modules', 'tsx', 'dist', 'esm', 'inde
 /** `full` matches Claude Code's --dangerously-skip-permissions; `workspace` keeps the write sandbox. */
 const access = arg('--access', 'full')
 const claudeModel = arg('--claude-model', 'claude-sonnet-4-5')
-const patches = [process.env.UAT_BASALT_PATCH ?? join(here, 'research', 'uat', 'basalt.patch.yml'), ...condition === 'evendeeper' ? [join(here, 'research', 'uat', 'evendeeper.patch.yml')] : []]
+/** Overlays after the model route: evendeeper adds the Standard persona; claude-mode conditions add Claude mode on top, then any A/B variant. */
+const overlays = {
+  evendeeper: ['evendeeper'],
+  'claude-mode': ['evendeeper', 'claude-mode'],
+  'claude-mode-ledger': ['evendeeper', 'claude-mode', 'claude-mode-ledger'],
+  'claude-mode-brainstorm': ['evendeeper', 'claude-mode', 'claude-mode-brainstorm'],
+}[condition] ?? []
+const patches = [process.env.UAT_BASALT_PATCH ?? join(here, 'research', 'uat', 'basalt.patch.yml'), ...overlays.map(name => join(here, 'research', 'uat', `${name}.patch.yml`))]
 
 function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
 }
 
 function workspace(files) {
-  const dir = mkdtempSync(join(tmpdir(), 'ed-uat-'))
+  const dir = (mkdirSync(uatRoot, { recursive: true }), mkdtempSync(join(uatRoot, 'ws-')))
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     writeFileSync(join(dir, path), text)
@@ -47,9 +58,9 @@ function workspace(files) {
   return dir
 }
 
-const claudeHome = join(tmpdir(), 'ed-uat-claude-home')
+const claudeHome = join(uatRoot, 'claude-home')
 /** Throwaway user home so Claude Code cannot pick up the real ~/.claude/CLAUDE.md. */
-const claudeUserHome = join(tmpdir(), 'ed-uat-claude-userhome')
+const claudeUserHome = join(uatRoot, 'claude-userhome')
 const claudeExe = process.env.CLAUDE_EXE ?? join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
 const model = 'qwen4-abliterated-nvfp4'
 /** Each harness's own instruction file: Claude Code reads CLAUDE*.md, upstream DeepSeek Harness AGENTS*.md. */
@@ -57,7 +68,8 @@ const nativeName = { 'claude-code': 'CLAUDE', dsh: 'AGENTS' }[condition]
 const toClaude = text => nativeName ? text.replace(/EVENDEEPER/g, nativeName) : text
 const fromClaude = text => nativeName ? text.replace(new RegExp(nativeName, 'g'), 'EVENDEEPER') : text
 /** Claude Code tool names mapped onto the names the verifiers check. */
-const CLAUDE_TOOLS = { TodoWrite: 'todo_write', Bash: 'bash', PowerShell: 'pwsh', Write: 'write', Edit: 'edit', MultiEdit: 'edit', Read: 'read', Grep: 'grep', Glob: 'glob', Task: 'task', Agent: 'task' }
+// Claude Code 2.1+ replaced TodoWrite with deferred TaskCreate/TaskUpdate (loaded through ToolSearch); both count as planning.
+const CLAUDE_TOOLS = { TodoWrite: 'todo_write', TaskCreate: 'todo_write', TaskUpdate: 'todo_write', TaskList: 'todo_read', Bash: 'bash', PowerShell: 'pwsh', Write: 'write', Edit: 'edit', MultiEdit: 'edit', Read: 'read', Grep: 'grep', Glob: 'glob', Task: 'task', Agent: 'task' }
 
 /** Rewrite Claude Code stream-json into the headless event shape summarize() reads. */
 function fromClaudeStream(stdout) {
@@ -81,14 +93,14 @@ function fromClaudeStream(stdout) {
 function runHeadless(cwd, prompt, worker) {
   if (condition === 'claude-code') return runClaude(cwd, prompt)
   // A throwaway home per condition and worker: no user settings leak in, and parallel starts never share a profile file.
-  const dshHome = join(tmpdir(), `ed-uat-dsh-home-${condition}-${worker}`)
+  const dshHome = join(uatRoot, `dsh-home-${condition}-${worker}`)
   mkdirSync(dshHome, { recursive: true })
   return new Promise((resolve) => {
     const started = Date.now()
     const child = spawn(process.execPath, [
       '--import', tsx, join(repo, 'apps', 'cli', 'src', 'bin.ts'), 'headless',
       ...patches.flatMap(p => ['--patch', p]), '--permission-mode', access === 'full' ? 'danger-full-access' : 'workspace-write', '--approval-policy', 'never', '--json', prompt,
-    ], { cwd, env: { ...process.env, BASALT_API_KEY: process.env.BASALT_API_KEY ?? 'local', TSX_TSCONFIG_PATH: join(repo, 'tsconfig.json'), DSH_HOME: dshHome } })
+    ], { cwd, env: { ...cleanEnv, BASALT_API_KEY: process.env.BASALT_API_KEY ?? 'local', TSX_TSCONFIG_PATH: join(repo, 'tsconfig.json'), DSH_HOME: dshHome } })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', d => { stdout += d })
@@ -144,7 +156,7 @@ function runClaude(cwd, prompt) {
     const child = spawn(claudeExe, ['-p', '--model', claudeModel, '--output-format', 'stream-json', '--verbose', '--dangerously-skip-permissions', prompt], {
       cwd,
       env: {
-        ...process.env, CLAUDE_CONFIG_DIR: claudeHome, ANTHROPIC_BASE_URL: process.env.UAT_ANTHROPIC_BASE_URL ?? 'http://127.0.0.1:8080', ANTHROPIC_API_KEY: 'local',
+        ...cleanEnv, CLAUDE_CONFIG_DIR: claudeHome, GIT_CONFIG_GLOBAL: join(claudeUserHome, '.gitconfig'), ANTHROPIC_BASE_URL: process.env.UAT_ANTHROPIC_BASE_URL ?? 'http://127.0.0.1:8080', ANTHROPIC_API_KEY: 'local',
         HOME: claudeUserHome, USERPROFILE: claudeUserHome,
         // The local server serves its one model under any name; a name Claude Code recognises gets its full prompt and tools.
         ANTHROPIC_MODEL: claudeModel, ANTHROPIC_SMALL_FAST_MODEL: claudeModel, ANTHROPIC_DEFAULT_HAIKU_MODEL: claudeModel,
