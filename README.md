@@ -403,7 +403,7 @@ that last one is why nothing from the papers ships on by default. each idea goes
 | status | item |
 | --- | --- |
 | built, A/B pending | Claude mode v2: route per task, explore/plan/worker subagents, `.claude/agents` loader, coordinator with evidence guard, GVS5H options behind switches |
-| building | paper mechanisms behind switches: stop gate, recovery rules, stall detector, compaction that keeps the original ask and open todos, stubbed old tool output |
+| built, A/B pending | paper mechanisms, each off by default (393 tests): **stop gate** (won't let a turn end when a change was asked for and no file changed, a changed file doesn't parse, or the last test run failed and nothing ran after it; live check: it gave the model one more step after a false "done"), **recovery rules** (refuses the exact command that just failed until something changes), **stall detector** (one nudge after 8 steps with no new edit or command), **compaction that carries the task** (keeps the original ask, open todos and goal, with a structured 9-heading summary), **stubbed old tool output** (big old results spill to disk as a one-line stub, call/result pairs kept) |
 | done | web toolkit: SSRF fix, paged main-content fetch with robots.txt and rate limits, search without a DeepSeek key (SearXNG / Brave / Tavily), read-only Reddit, a hardened Playwright browser (opt-in) |
 | done | overnight runs: 30-min outage budget with backoff, resume after a kill, soak test with injected faults |
 | next | A/B on the hard suite for every switch, then the clean 3-way benchmark |
