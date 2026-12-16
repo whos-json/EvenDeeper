@@ -10,8 +10,8 @@
         - button "Edit shortcut for Open keyboard shortcuts"
         - text: Open keyboard shortcuts Ctrl + /
       - listitem:
-        - button "Edit shortcut for New Session"
-        - text: New Session Ctrl + Alt + N
+        - button "Edit shortcut for New session"
+        - text: New session Ctrl + Alt + N
       - listitem:
         - button "Edit shortcut for Toggle left sidebar"
         - text: Toggle left sidebar Ctrl + Alt + B
@@ -60,20 +60,20 @@
   - region "Message input":
     - heading "Message input" [level=3]
     - list:
-      - listitem: Use the complementary Queue / Steer action Ctrl + Enter
+      - listitem: Use the complementary Queue / Send now action Ctrl + Enter
       - listitem: Open reference menu @
       - listitem: New line Shift + Enter
       - listitem: Send message Enter
       - listitem: Open command menu /
-      - listitem: Stop generating Esc Esc
+      - listitem: Interrupt Esc Esc
   - region "Menus and dialogs":
     - heading "Menus and dialogs" [level=3]
     - list:
       - listitem: Close menu or top dialog Esc
       - listitem: Move menu selection ↑ ↓
       - listitem: Select menu item Enter
-  - region "Approval area":
-    - heading "Approval area" [level=3]
+  - region "Permission prompts":
+    - heading "Permission prompts" [level=3]
     - list:
       - listitem: Allow Enter
       - listitem: Reject Esc

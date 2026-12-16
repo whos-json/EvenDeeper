@@ -25,9 +25,9 @@
 - button "Bad response"
 - button "Branch into a new conversation"
 - text: {{date}} {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Ask EvenDeeper to do something, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Full access"': Full access
+- 'button "Permission mode, current: Bypass permissions"': Bypass permissions
 - 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]

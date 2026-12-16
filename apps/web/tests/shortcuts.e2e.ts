@@ -50,7 +50,7 @@ describe('web e2e: shortcut reference', () => {
       const rows = dialog.getByRole('listitem')
       const stopRow = dialog.getByRole('region', { name: locale === 'zh-CN' ? '消息输入' : 'Message input', exact: true })
         .getByRole('listitem').last()
-      await stopRow.getByText(locale === 'zh-CN' ? '停止生成' : 'Stop generating', { exact: true }).waitFor()
+      await stopRow.getByText(locale === 'zh-CN' ? '中断' : 'Interrupt', { exact: true }).waitFor()
       const stopButtons = stopRow.getByRole('button')
       expect(await stopButtons.count()).toBe(0)
       expect(new Set(await rows.evaluateAll(items => items.map(row => row.getBoundingClientRect().height))))
@@ -326,19 +326,19 @@ describe('web e2e: shortcut reference', () => {
   it.each([
     { platform: 'Win32', primary: 'Control', keys: 'Ctrl + Alt + N' },
     { platform: 'MacIntel', primary: 'Meta', keys: '⌥ ⇧ ⌘ F12' },
-  ])('shows the shortcut inside New Session on hover and keyboard focus at wide and narrow widths on $platform', async ({ platform, primary, keys }) => {
+  ])('shows the shortcut inside New session on hover and keyboard focus at wide and narrow widths on $platform', async ({ platform, primary, keys }) => {
     const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 1000 } })
     try {
       await context.addInitScript((value) => { Object.defineProperty(navigator, 'platform', { value }) }, platform)
       const page = await context.newPage()
       await page.goto(scaffold.authenticatedUrl)
-      const newSession = page.getByRole('button', { name: 'New session', exact: true }).filter({ hasText: 'New Session' })
+      const newSession = page.getByRole('button', { name: 'New session', exact: true }).filter({ hasText: 'New session' })
       await newSession.waitFor()
       if (platform === 'MacIntel') await page.evaluate(() => { document.documentElement.dataset.platform = 'darwin' })
       await page.keyboard.press(`${primary}+/`)
-      await page.getByRole('button', { name: 'Edit shortcut for New Session', exact: true }).click()
+      await page.getByRole('button', { name: 'Edit shortcut for New session', exact: true }).click()
       await page.keyboard.press(platform === 'Win32' ? 'Control+Alt+N' : 'Meta+Alt+Shift+F12')
-      await page.getByRole('group', { name: 'New Session', exact: true }).waitFor({ state: 'hidden' })
+      await page.getByRole('group', { name: 'New session', exact: true }).waitFor({ state: 'hidden' })
       await page.keyboard.press('Escape')
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })

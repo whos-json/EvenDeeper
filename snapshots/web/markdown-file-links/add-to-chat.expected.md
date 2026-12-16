@@ -7,5 +7,5 @@
 
 ## Composer
 
-- textbox "Message or run a task, / commands, @ files or sessions":
+- textbox "Ask EvenDeeper to do something, / commands, @ files or sessions":
   - paragraph: "Review this file next: example.txt"

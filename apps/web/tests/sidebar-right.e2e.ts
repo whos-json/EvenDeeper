@@ -1121,7 +1121,7 @@ describe('web e2e: shipped right Sidebar', () => {
         })
         const before = await records()
 
-        // The real New Session action selects a distinct blank Session; its
+        // The real New session action selects a distinct blank Session; its
         // collapsed surface must not inherit the settled Session's tabs.
         await fx.getByRole('button', { name: 'New session', exact: true }).last().click()
         await expect.poll(async () => await settled.getAttribute('aria-selected')).toBe('false')

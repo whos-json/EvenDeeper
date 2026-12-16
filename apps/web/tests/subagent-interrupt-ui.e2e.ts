@@ -222,7 +222,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
       await page.getByRole('button', { name: /^Task message received/ })
         .waitFor({ timeout: 15_000 })
       expect(await input.isDisabled()).toBe(false)
-      const stop = page.getByRole('button', { name: 'Stop generating' })
+      const stop = page.getByRole('button', { name: 'Interrupt' })
       expect(await stop.count()).toBe(1)
       expect(await stop.isEnabled()).toBe(true)
       const promptResponse = page.waitForResponse(response =>
@@ -234,7 +234,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
       expect(((await (await promptResponse).json()) as { result: { ok: boolean } }).result).toMatchObject({ ok: true })
       await page.getByRole('button', { name: 'Edit queued message' }).waitFor({ timeout: 15_000 })
       expect(await page.getByRole('button', { name: 'Remove queued message' }).count()).toBe(1)
-      expect(await page.getByRole('button', { name: 'Steer queued message' }).count()).toBe(1)
+      expect(await page.getByRole('button', { name: 'Send queued message now' }).count()).toBe(1)
       await compareOrRefreshGolden(
         OFFLINE_COMPOSER_EXPECTED,
         await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd),
@@ -283,7 +283,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
     // that placeholder is the composer's accessible name in this window. It
     // changes back as the queue drains, so later interactions address the
     // stable composer node instead.
-    await page.getByRole('textbox', { name: 'Cmd/Ctrl+Enter steers all queued messages' })
+    await page.getByRole('textbox', { name: 'Cmd/Ctrl+Enter sends all queued messages now' })
       .waitFor({ timeout: 15_000 })
     const input = page.locator('[data-composer-input]').first()
     expect(await input.isDisabled()).toBe(false)
@@ -336,7 +336,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
     )
 
     const aborted = waitForAbortedTurn(scaffold, childId)
-    const stop = page.getByRole('button', { name: 'Stop generating' })
+    const stop = page.getByRole('button', { name: 'Interrupt' })
     expect(await stop.count()).toBe(1)
     const interruptResponse = page.waitForResponse(response =>
       new URL(response.url()).pathname === '/api/subagents/interruptByUser')

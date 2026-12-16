@@ -29,9 +29,9 @@
 - button "Bad response"
 - button "Branch into a new conversation"
 - text: {{clock}}
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Ask EvenDeeper to do something, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Read Only"': Read Only
+- 'button "Permission mode, current: Ask permissions"': Ask permissions
 - button "Select model, current github-webhook-review-test/reply": github-webhook-review-test/reply
 - button "Send message" [disabled]
 - button "1 turns 1 steps"

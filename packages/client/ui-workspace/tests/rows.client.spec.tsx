@@ -329,7 +329,7 @@ describe('workspace browser rows', () => {
   })
 
   it.each([
-    ['approval', '等待审批'],
+    ['approval', '等待授权'],
     ['plan-review', '计划待审'],
     ['question', '等待回答'],
   ] as const)('shows %s ahead of running in search results', (pendingInteraction, label) => {
@@ -1086,7 +1086,7 @@ describe('workspace browser rows', () => {
   })
 
   it.each([
-    ['approval', '等待审批', '待审批'],
+    ['approval', '等待授权', '待授权'],
     ['plan-review', '计划待审', '计划待审'],
     ['question', '等待回答', '待回答'],
   ] as const)('shows %s as warning and replaces the row time', (pendingInteraction, label, compactLabel) => {
@@ -1124,7 +1124,7 @@ describe('workspace browser rows', () => {
   })
 
   it.each([
-    ['approval', 'Approval'],
+    ['approval', 'Permission'],
     ['plan-review', 'Plan review'],
     ['question', 'Answer'],
   ] as const)('uses the compact English %s row label', (pendingInteraction, compactLabel) => {

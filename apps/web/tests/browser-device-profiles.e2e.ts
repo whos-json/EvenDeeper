@@ -46,15 +46,15 @@ it.skipIf(webSnapshotMode() === 'record').each(['Token', 'QR'] as const)('acknow
     first.goto(initialUrl),
   ])
   await connectFreshWorkspace(first, scaffold.workspaceCwd)
-  await first.locator('[aria-label^="Access mode"]').click()
-  await first.getByRole('menuitem', { name: 'Read Only' }).click()
-  await first.locator('[aria-label="Access mode, current: Read Only"]').waitFor()
+  await first.locator('[aria-label^="Permission mode"]').click()
+  await first.getByRole('menuitem', { name: 'Ask permissions' }).click()
+  await first.locator('[aria-label="Permission mode, current: Ask permissions"]').waitFor()
   const [prompt] = fixtureUserPrompts(await readFile(fixture, 'utf8'))
   if (prompt === undefined) throw new Error('Approval fixture has no user prompt')
   const composer = first.locator('[data-composer-input]').first()
   await composer.fill(prompt)
   await composer.press('Enter')
-  const reject = first.locator('[data-approval-key]').getByRole('button', { name: 'Reject', exact: true })
+  const reject = first.locator('[data-approval-key]').getByRole('button', { name: 'Deny', exact: true })
   await reject.waitFor()
 
   const cookiePrefix = method === 'QR' ? 'dsh-remote-' : 'dsh-auth-'

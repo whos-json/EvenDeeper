@@ -509,11 +509,11 @@ describe('web e2e: resident question composer round trip', () => {
       const originalRow = page.locator('[role="treeitem"]')
         .filter({ hasText: 'Use the ask_user_question tool' }).first()
       await page.getByRole('button', { name: 'New session', exact: true }).last().click()
-      // Scope to the tree: the wide sidebar's New Session button carries the
+      // Scope to the tree: the wide sidebar's New session button carries the
       // same visible label, and an unscoped match would either settle on the
       // button before the row exists or trip strict mode once it does.
       await page.getByRole('tree', { name: 'Sessions' })
-        .getByText('New Session', { exact: true }).waitFor({ timeout: 15_000 })
+        .getByText('New session', { exact: true }).waitFor({ timeout: 15_000 })
       await expect.poll(() => composer.count(), { timeout: 10_000 }).toBe(0)
       await originalRow.click()
       await composer.waitFor({ timeout: 15_000 })

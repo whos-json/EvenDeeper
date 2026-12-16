@@ -261,7 +261,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     expect(await readFile(join(scaffold.workspaceCwd, 'workspace', 'a.txt'), 'utf8')).toBe('alpha\n')
     await stat(seededLogPath)
 
-    // The attachment stream can lag the Host commit while New Session is
+    // The attachment stream can lag the Host commit while New session is
     // already visible. A row count or position cannot identify the seed.
     const groupRow = page.locator('[role="treeitem"]').filter({ hasText: workspace.title }).first()
     await groupRow.waitFor({ timeout: 10_000 })
@@ -269,11 +269,11 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     // is the nearest groupSection ancestor, not the immediate parent.
     const groupSection = groupRow.locator('xpath=ancestor::*[contains(@class, "groupSection")][1]')
     if (await groupRow.getAttribute('aria-expanded') !== 'true') await groupRow.click()
-    const blankRow = groupSection.getByRole('treeitem', { name: 'New Session', exact: true })
+    const blankRow = groupSection.getByRole('treeitem', { name: 'New session', exact: true })
     await expect.poll(() => blankRow.getAttribute('aria-selected'), { timeout: 10_000 }).toBe('true')
     // The seed is this account's only non-blank Session; its title changes on resume.
     const seededRow = groupSection.locator('[role="treeitem"][aria-selected]')
-      .filter({ hasNot: page.getByText('New Session', { exact: true }) })
+      .filter({ hasNot: page.getByText('New session', { exact: true }) })
     await expect.poll(() => releaseAttachment, { timeout: 10_000 }).toBeDefined()
     expect(await seededRow.count()).toBe(0)
     const deliverAttachment = releaseAttachment!
@@ -310,7 +310,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
 
     // Re-registering the exact deleted path immediately, without a reload, is
     // a supported reversible flow. It creates a fresh Workspace id and does
-    // NOT re-adopt the retained (non-blank) Session; the New Session flow
+    // NOT re-adopt the retained (non-blank) Session; the New session flow
     // mints a fresh blank session and attaches it to the new registration
     // (no cwd-based blank reuse exists, so the account is never empty).
     await adoptDirectory(scaffold.workspaceCwd)
@@ -1023,7 +1023,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     const createdBody = await createdResponse.json() as { result: { ok: boolean; value: { sessionId: string } } }
     expect(createdBody.result.ok).toBe(true)
     const createdSessionId = createdBody.result.value.sessionId
-    // The parent Workspace's only member is the blank adopting it created, so New Session returns to it.
+    // The parent Workspace's only member is the blank adopting it created, so New session returns to it.
     expect(previousParentSessionIds).toEqual([createdSessionId])
     expect(createdResponse.request().postDataJSON()).toHaveProperty('payload.args.request.sessionId', createdSessionId)
     await page.locator(`[data-conversation-session="${createdSessionId}"]`).waitFor()
@@ -1043,7 +1043,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
   })
 })
 
-describe('web e2e: New Session after an outdated blank cache', () => {
+describe('web e2e: New session after an outdated blank cache', () => {
   it('returns to the startup blank instead of reusing the recorded conversation', async () => {
     const scaffold = await launchWebScaffold({})
     let browser: Browser | undefined
@@ -1074,31 +1074,31 @@ describe('web e2e: New Session after an outdated blank cache', () => {
       const selected = page.locator('[role="treeitem"][aria-selected="true"]')
       // Startup asks for a new conversation with the stale blank as its reuse
       // candidate; the Host declines the started Session and creates a blank one.
-      await expect.poll(() => selected.innerText()).toBe('New Session')
+      await expect.poll(() => selected.innerText()).toBe('New session')
       await expect.poll(() => workspace.sessionIds.length).toBe(2)
       const startupBlank = workspace.sessionIds.find(member => member !== id)
       expect(startupBlank).toBeDefined()
       // The declined Session's projections are reloaded, so its stale blank row reappears.
       await page.getByRole('treeitem', { name: /^Use the read tool twice/ }).click()
       await page.getByRole('tab', { name: 'Chat', exact: true }).waitFor()
-      await expect.poll(() => selected.innerText()).not.toBe('New Session')
+      await expect.poll(() => selected.innerText()).not.toBe('New session')
       const previous = (await selected.innerText()).split('\n')[0]!
       const before = await captureStableAria(page, '[role="tree"]', scaffold.workspaceCwd)
 
       const creation = page.waitForResponse('**/api/session/create')
       await page.getByRole('button', { name: 'New session', exact: true }).last().click()
       const created = await creation
-      // New Session names the blank startup created, not the recorded conversation, and the Host reuses it.
+      // New session names the blank startup created, not the recorded conversation, and the Host reuses it.
       expect(created.request().postDataJSON()).toHaveProperty('payload.args.request.sessionId', startupBlank)
       expect(await created.json()).toMatchObject({ result: { ok: true, value: { sessionId: startupBlank } } })
-      await expect.poll(() => selected.innerText()).toBe('New Session')
+      await expect.poll(() => selected.innerText()).toBe('New session')
       await page.getByRole('tab', { name: 'Chat', exact: true }).waitFor({ state: 'hidden' })
       expect(workspace.sessionIds).toHaveLength(2)
       expect(workspace.sessionIds).toContain(id)
       await page.getByRole('treeitem').filter({ hasText: previous }).waitFor()
       const after = await captureStableAria(page, '[role="tree"]', scaffold.workspaceCwd)
       await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'new-session.expected.md'),
-        `Before New Session\n${before}\nAfter New Session\n${after}`, MODE)
+        `Before New session\n${before}\nAfter New session\n${after}`, MODE)
       expect(tripwire.pageErrors).toEqual([])
       expect(tripwire.warnings).toEqual([])
     } finally {

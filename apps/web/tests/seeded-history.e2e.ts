@@ -393,7 +393,7 @@ describe('web e2e: seeded history renders through cold resume', () => {
       element.getBoundingClientRect().top)
     // Hidden process rows separate the folded control from the answer, so it keeps the 12px reply gap.
     expect(answerTop).toBe(processBottom + 12)
-    expect(await page.getByText('Context compacted', { exact: true }).count()).toBe(0)
+    expect(await page.getByText('Conversation compacted', { exact: true }).count()).toBe(0)
     // Tool cards render from logged tool/call + tool/result alone (views are
     // host-recomputed per page; the generic card is the documented default).
     const toolRows = page.locator('[data-variant], [data-sample]')
@@ -610,9 +610,9 @@ describe('web e2e: seeded history renders through cold resume', () => {
 
   it.skipIf(MODE === 'record')('an Access-chip switch persists its command without adding a Chat row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-command-row'))
-    await page.getByRole('button', { name: 'Access mode, current: Workspace Write' }).click()
-    await page.getByRole('menuitem', { name: 'Read Only' }).click()
-    const access = page.getByRole('button', { name: 'Access mode, current: Read Only' })
+    await page.getByRole('button', { name: 'Permission mode, current: Auto-accept in workspace' }).click()
+    await page.getByRole('menuitem', { name: 'Ask permissions' }).click()
+    const access = page.getByRole('button', { name: 'Permission mode, current: Ask permissions' })
     await expect.poll(() => access.isEnabled(), { timeout: 10_000 }).toBe(true)
     const row = page.locator('[data-variant="others"]').filter({ hasText: 'preset read-only' })
     expect(await row.count()).toBe(0)
@@ -840,7 +840,7 @@ describe('web e2e: seeded history renders through cold resume', () => {
     await scaffold.ctx.sessions.flush(session)
     const selector = `[data-chat-turn="${turn}"][data-chat-flow-kind="compaction"]`
     const row = page.locator(selector)
-    await row.getByText('Compacting context…', { exact: true }).waitFor()
+    await row.getByText('Compacting conversation…', { exact: true }).waitFor()
     expect(await row.locator('[data-shimmer="true"]').count()).toBe(1)
     expect(await row.getByRole('button').count()).toBe(0)
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'automatic-compaction-running.expected.md'),
@@ -872,7 +872,7 @@ describe('web e2e: seeded history renders through cold resume', () => {
     const button = row.getByRole('button', { name: /Compacted/ })
     await button.waitFor()
     expect(await row.locator('[data-shimmer]').count()).toBe(0)
-    expect(await row.getByText('Compacting context…', { exact: true }).count()).toBe(0)
+    expect(await row.getByText('Compacting conversation…', { exact: true }).count()).toBe(0)
     await button.click()
     await page.locator('[data-document-markdown]').getByRole('heading', { name: 'Cold resume compact summary' }).waitFor()
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'automatic-compaction-completed.expected.md'),

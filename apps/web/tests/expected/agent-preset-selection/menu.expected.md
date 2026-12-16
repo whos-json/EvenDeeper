@@ -1,6 +1,6 @@
 - menu:
   - menuitem "Standard mode Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed."
-  - menuitem "Claude mode Works like Claude Code: calls tools directly, reads files before editing them, and hands bulk file transformations to a PTC subagent."
+  - menuitem "Claude mode Works like Claude Code: answers questions and makes small changes directly, and runs large tasks as a plan whose steps go to disposable subagents that report back with evidence."
   - menuitem "Chat mode A conversation close to DeepSeek Chat on the web. It searches the web and reads links as needed, and does not read or change files or run commands."
   - menuitem "PTC mode Includes all Standard mode capabilities. Better suited to tasks that call tools in batches and then filter, organize, deduplicate, count, or summarize the results."
   - menuitem "Minimal mode The agent uses a terminal and image reading, with context compaction. Useful for testing and comparing its basic performance."

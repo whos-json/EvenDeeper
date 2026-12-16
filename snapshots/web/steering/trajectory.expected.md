@@ -48,9 +48,9 @@
         - 'button "Request #2"'
         - text: ASSISTANT
       - cell "Great, let's move forward. BANANA!"
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Ask EvenDeeper to do something, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
+- 'button "Permission mode, current: Auto-accept in workspace"': Auto-accept in workspace
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
 - button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s

@@ -31,7 +31,7 @@ const PROMPTS = [
   'Create the relative path policy-neutral.txt in the current workspace containing exactly POLICY_NEUTRAL_OK, verify its contents, then report completion.',
 ] as const
 
-const PRESET_LABELS = ['Read Only', 'Full access', 'Workspace Write'] as const
+const PRESET_LABELS = ['Ask permissions', 'Bypass permissions', 'Auto-accept in workspace'] as const
 
 function systemPrompts(events: readonly SessionEvent[]): string[] {
   return events.flatMap((event) => {
@@ -146,7 +146,7 @@ describe('web e2e: current sandbox policy reaches the model before tools', () =>
     for (const [index, preset] of ['read-only', 'danger-full-access', 'workspace-write'].entries()) {
       await writeComposerDraft(page, input, `/permission ${preset}`)
       await input.press('Enter')
-      await page.getByRole('button', { name: `Access mode, current: ${PRESET_LABELS[index]}` })
+      await page.getByRole('button', { name: `Permission mode, current: ${PRESET_LABELS[index]}` })
         .waitFor({ timeout: 10_000 })
 
       const settled = scaffold.whenTurnSettled()
@@ -159,7 +159,7 @@ describe('web e2e: current sandbox policy reaches the model before tools', () =>
 
     await writeComposerDraft(page, input, '/permission read-only')
     await input.press('Enter')
-    await page.getByRole('button', { name: 'Access mode, current: Read Only' }).waitFor({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Permission mode, current: Ask permissions' }).waitFor({ timeout: 10_000 })
     await verifyUserTerminal('read-only')
     const settled = scaffold.whenTurnSettled()
     await writeComposerDraft(page, input, PROMPTS[3])

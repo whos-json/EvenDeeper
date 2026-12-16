@@ -364,7 +364,7 @@ describe('web e2e: agent-preset selection', () => {
     await writeComposerDraft(page, composer, '')
   }, 90_000)
 
-  it('preserves the current mode until New Session reuses its blank under the reset Standard default', async () => {
+  it('preserves the current mode until New session reuses its blank under the reset Standard default', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-agent-preset-disabled'))
     await expect.poll(() => livePreset(scaffold), { timeout: 15_000 }).toBe('standard')
 
@@ -388,7 +388,7 @@ describe('web e2e: agent-preset selection', () => {
     await page.keyboard.press('Escape')
     await expect.poll(async () => (await scaffold.ctx.agentPresets.remoteExportList()).presets.find(preset => preset.isDefault)?.id).toBe('standard')
 
-    // The current Session is still the Workspace's only blank, so New Session names it for
+    // The current Session is still the Workspace's only blank, so New session names it for
     // reuse and the Host runs it under the reset default instead of its kept Minimal mode.
     const currentSessionId = await page.evaluate(() =>
       (JSON.parse(localStorage.getItem('dsh.sessions.current') ?? '{}') as { sessionId?: string }).sessionId)
@@ -723,15 +723,15 @@ it.each([false, true])('starts Creator from Plugins with Coding Tools=%s without
     creator.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     await scaffold.ctx.sessions.flush(creator.session)
     await page.getByText('Creator fixture completed without a model call.', { exact: true }).waitFor()
-    // New Session returns to the Standard blank and its unsent draft.
-    const newSession = page.getByRole('button', { name: 'New session', exact: true }).filter({ hasText: 'New Session' })
+    // New session returns to the Standard blank and its unsent draft.
+    const newSession = page.getByRole('button', { name: 'New session', exact: true }).filter({ hasText: 'New session' })
     const [reopening] = await Promise.all([page.waitForResponse('**/api/session/create'), newSession.click()])
     expect(reopening.request().postDataJSON()).toHaveProperty('payload.args.request.sessionId', standard.id)
     expect(await reopening.json()).toMatchObject({ result: { ok: true, value: { sessionId: standard.id, agentPreset: 'standard' } } })
     await composerOf(standard.id).filter({ hasText: draft }).waitFor()
     expect(await composerOf(standard.id).innerText()).toBe(draft)
     const reopened = scaffold.ctx.agents.get(standard.id)
-    if (reopened === undefined) throw new Error('New Session did not keep the Standard blank live')
+    if (reopened === undefined) throw new Error('New session did not keep the Standard blank live')
     expect(reopened.session.header.agentPreset).toBe('standard')
     expect(reopened.session.readonlyView().getState('agentPreset')?.value).toBe('standard')
     expect(scaffold.ctx.agentPresets.composedPreset(reopened.ctx)).toBe('standard')

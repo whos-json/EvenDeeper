@@ -392,8 +392,8 @@ describe('PlanReviewPanel', () => {
     render(<QuestionComposer matched={carrier} {...kit} t={seatOver(en, commonEn)} />)
 
     expect(screen.getByText('Plan review')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Approve plan' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Refuse' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Request changes' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Keep planning' })).toBeTruthy()
   })
 })

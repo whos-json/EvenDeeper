@@ -135,7 +135,7 @@ describe('web e2e: workspace recency', () => {
       .filter({ has: page.getByText(workspaceTitle, { exact: true }) }).hover()
     await page.getByRole('button', { name: `New session in ${workspaceTitle}` }).click()
     await pick('In one list')
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New session', ...TITLES])
     await expect.poll(() => page.evaluate(() => {
       const { sessionId } = JSON.parse(localStorage.getItem('dsh.sessions.current')!) as { sessionId: string }
       const { sessionOrderByAccount } = JSON.parse(localStorage.getItem('dsh.workspace.view.v5')!) as {
@@ -147,12 +147,12 @@ describe('web e2e: workspace recency', () => {
     releaseWorkspace!()
     await pick('WorkSpace')
     acknowledgeReloadConnectionLoss(tripwire, reconnectWarningStart)
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New session', ...TITLES])
     await compareOrRefreshGolden(
       join(SNAPSHOT_DIR, 'manual-blank.expected.md'),
       await captureSidebar(), MODE,
     )
-    const blank = page.getByRole('treeitem').filter({ has: page.getByText('New Session', { exact: true }) })
+    const blank = page.getByRole('treeitem').filter({ has: page.getByText('New session', { exact: true }) })
     await expect.poll(() => blank.getAttribute('draggable')).toBe('false')
     const blankWarningStart = tripwire.warnings.length
     const selectedRowKey = await blank.getAttribute('data-row-key')
@@ -179,12 +179,12 @@ describe('web e2e: workspace recency', () => {
     }
     await page.locator(`[data-row-key="${selectedRowKey}"][aria-selected="true"]`)
       .waitFor({ state: 'visible', timeout: 30_000 })
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New session', ...TITLES])
     acknowledgeReloadConnectionLoss(tripwire, blankWarningStart)
     await pick('Last updated')
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New session', ...TITLES])
     await pick('Manual')
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New session', ...TITLES])
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   })
@@ -192,12 +192,12 @@ describe('web e2e: workspace recency', () => {
   it('places a Manual fork directly above its source', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-workspace-recency-fork'))
     const titles = () => page.locator('[role="treeitem"]:not([aria-expanded]) [class*="title"]').allTextContents()
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New session', ...TITLES])
     const source = page.getByRole('treeitem').filter({ has: page.getByText(TITLES[1]!, { exact: true }) })
     await source.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Fork session' }).click()
     const forked = `${TITLES[1]!} (1)`
-    await expect.poll(titles).toEqual(['New Session', TITLES[0], forked, TITLES[1], TITLES[2]])
+    await expect.poll(titles).toEqual(['New session', TITLES[0], forked, TITLES[1], TITLES[2]])
     await page.getByRole('button', { name: 'View options' }).hover()
     await expect.poll(() => page.getByRole('button', { name: /^Session actions for / }).count()).toBe(0)
     await compareOrRefreshGolden(

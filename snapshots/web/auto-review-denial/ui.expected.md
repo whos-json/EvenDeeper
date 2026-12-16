@@ -20,9 +20,9 @@
 - button "Source code"
 - text: Failed
 - button "Bash Rejected by Auto review"
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Ask EvenDeeper to do something, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Auto review"': Auto review
+- 'button "Permission mode, current: Auto review"': Auto review
 - 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
@@ -54,9 +54,9 @@
 - button "Bash Rejected by Auto review" [expanded]
 - text: "OUT Tool was not executed. Reason: ptc raw reason"
 - button "Inspect"
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Ask EvenDeeper to do something, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Auto review"': Auto review
+- 'button "Permission mode, current: Auto review"': Auto review
 - 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
@@ -121,9 +121,9 @@
     - region "Rendered result":
       - heading "Rendered result" [level=3]
       - text: "Error: Auto review rejected tool \"bash\"; its body was not executed"
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Ask EvenDeeper to do something, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Auto review"': Auto review
+- 'button "Permission mode, current: Auto review"': Auto review
 - 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]

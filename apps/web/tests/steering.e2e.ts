@@ -135,7 +135,7 @@ describe('web e2e: mid-turn steering lands durably and visibly', () => {
     await input.press('Enter')
     const queuedRow = page.getByRole('listitem').filter({ hasText: STEER })
     await queuedRow.waitFor({ timeout: 10_000 })
-    const steerButton = queuedRow.getByRole('button', { name: 'Steer queued message' })
+    const steerButton = queuedRow.getByRole('button', { name: 'Send queued message now' })
     await expect.poll(() => steerButton.isEnabled(), { timeout: 10_000 }).toBe(true)
     await steerButton.click({ timeout: 10_000 })
     const pendingSteering = page.locator('[data-pending-steering]').filter({ hasText: STEER })
@@ -305,7 +305,7 @@ describe.skipIf(MODE === 'record')('web e2e: retained steering and a post-stop m
     await input.fill(STEER)
     await input.press('Meta+Enter')
     await page.locator('[data-pending-steering]').filter({ hasText: STEER }).waitFor({ timeout: 10_000 })
-    await page.getByRole('button', { name: 'Stop generating', exact: true }).click()
+    await page.getByRole('button', { name: 'Interrupt', exact: true }).click()
     await expect.poll(() => firstRequestSignal?.aborted).toBe(true)
     releaseQuestion.resolve(undefined)
     await expect.poll(() => sessionEvents.filter(event => event.type === 'turn/end').length, { timeout: 10_000 }).toBe(1)
@@ -422,7 +422,7 @@ describe.each(['reconnect', 'delayed-inbox'] as const)('web e2e: composer shortc
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(PROMPT)
     await input.press('Enter')
-    await page.getByRole('button', { name: 'Stop generating' }).waitFor({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Interrupt' }).waitFor({ timeout: 10_000 })
     await expect.poll(() => sessionEvents.some(event => event.type === 'request/context'), { timeout: 10_000 }).toBe(true)
 
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
@@ -516,8 +516,8 @@ describe('web e2e: composer shortcut follows the swapped busy behavior', () => {
     await openSettings(page, 'en')
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     await dialog.getByRole('button', { name: 'Queue' }).click()
-    await page.getByRole('menuitem', { name: 'Steer' }).click()
-    await dialog.getByRole('button', { name: 'Steer' }).waitFor({ timeout: 10_000 })
+    await page.getByRole('menuitem', { name: 'Send now' }).click()
+    await dialog.getByRole('button', { name: 'Send now' }).waitFor({ timeout: 10_000 })
     await page.keyboard.press('Escape')
 
     const input = page.locator('[data-composer-input]').first()
@@ -525,7 +525,7 @@ describe('web e2e: composer shortcut follows the swapped busy behavior', () => {
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(PROMPT)
     await input.press('Enter')
-    await page.getByRole('button', { name: 'Stop generating' }).waitFor({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Interrupt' }).waitFor({ timeout: 10_000 })
 
     const queuedText = 'Queued by the complementary Cmd+Enter shortcut.'
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
@@ -613,7 +613,7 @@ describe('web e2e: empty-draft Cmd+Enter steers the whole queue', () => {
     // The turn must report busy before the next two sends: Enter's queue gesture
     // resolved against a not-yet-running agent admits the message into the turn
     // instead of publishing a Queue row.
-    await page.getByRole('button', { name: 'Stop generating' }).waitFor({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Interrupt' }).waitFor({ timeout: 10_000 })
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(STEER_ONE)
     await input.press('Enter')
@@ -636,10 +636,10 @@ describe('web e2e: empty-draft Cmd+Enter steers the whole queue', () => {
 
     // Submission echoes carry the same text before the Host queue publishes.
     await expect.poll(
-      () => dock.getByRole('button', { name: 'Steer queued message', disabled: false }).count(),
+      () => dock.getByRole('button', { name: 'Send queued message now', disabled: false }).count(),
       { timeout: 10_000 },
     ).toBe(2)
-    await page.getByRole('textbox', { name: 'Cmd/Ctrl+Enter steers all queued messages', exact: true })
+    await page.getByRole('textbox', { name: 'Cmd/Ctrl+Enter sends all queued messages now', exact: true })
       .waitFor({ timeout: 10_000 })
 
     // Empty draft + Cmd+Enter: both queued rows steer in FIFO order, the dock

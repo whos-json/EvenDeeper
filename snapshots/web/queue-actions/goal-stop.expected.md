@@ -18,7 +18,7 @@
   - text: Continuing goal
   - time: {{clock}}
 - status: Stopped
-- button "Stopped" [disabled] [expanded]
+- button "Interrupted" [disabled] [expanded]
 - button "Injected context"
 - paragraph: partial
 - text: Stopped
@@ -29,7 +29,7 @@
 - text: {{clock}} Queue item to remove {{clock}}
 - button "Copy"
 - status: Stopped
-- button "Stopped" [disabled]
+- button "Interrupted" [disabled]
 - paragraph: partial
 - text: Stopped
 - button "Copy"
@@ -49,9 +49,9 @@
 - button "Edit goal"
 - button "Clear goal"
 - button "Resume goal"
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Ask EvenDeeper to do something, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
+- 'button "Permission mode, current: Auto-accept in workspace"': Auto-accept in workspace
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
 - button "3 turns 3 steps · {{throughput}} tok/s": 3 turns 3 steps{{throughput}} tok/s

@@ -1,3 +1,3 @@
 - listitem:
-  - button "Edit shortcut for New Session"
-  - text: New Session Ctrl + C
+  - button "Edit shortcut for New session"
+  - text: New session Ctrl + C

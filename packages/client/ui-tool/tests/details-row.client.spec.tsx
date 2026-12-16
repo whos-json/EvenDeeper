@@ -148,7 +148,7 @@ describe('todosDetail', () => {
     for (const todos of [[{ content: 'x', status: 'unknown' }], [{ content: '', status: 'pending' }], [null], [{ content: 'x', status: 'pending' }, { content: ' x ', status: 'completed' }]]) {
       expect(todosDetail({ todos }, t)).toBeNull()
     }
-    expect(todosDetail({ todos: [] }, t)?.empty).toBe('The to-do list is empty')
+    expect(todosDetail({ todos: [] }, t)?.empty).toBe('No tasks')
   })
 })
 

@@ -22,8 +22,8 @@
     - button "More font settings"
   - region "Chat experience":
     - heading "Chat experience" [level=3]
-    - text: Default session permission Choose the default permission mode for new sessions
-    - button "Workspace Write"
+    - text: Default permission mode Choose the default permission mode for new sessions
+    - button "Auto-accept in workspace"
     - text: Work details Choose how much detail to show for tool calls
     - button "Standard"
     - text: When to Collapse Work Details Choose when to automatically collapse work details

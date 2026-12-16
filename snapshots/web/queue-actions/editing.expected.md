@@ -22,13 +22,13 @@
     - text: Queue item to remove
     - button "Edit queued message"
     - button "Remove queued message"
-    - button "Steer queued message"
+    - button "Send queued message now"
   - listitem:
     - textbox "Edit queued message": Edited queue item
     - button "Save queued message"
     - button "Cancel editing"
-- textbox "Cmd/Ctrl+Enter steers all queued messages"
+- textbox "Cmd/Ctrl+Enter sends all queued messages now"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
+- 'button "Permission mode, current: Auto-accept in workspace"': Auto-accept in workspace
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
-- button "Stop generating"
+- button "Interrupt"

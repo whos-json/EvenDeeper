@@ -57,7 +57,7 @@ function setup(options: {
 }
 
 function trigger(): HTMLButtonElement {
-  return screen.getByRole('button', { name: /^访问模式/ }) as HTMLButtonElement
+  return screen.getByRole('button', { name: /^权限模式/ }) as HTMLButtonElement
 }
 
 describe('PermissionSelect', () => {
@@ -75,17 +75,17 @@ describe('PermissionSelect', () => {
       selection: { currentValue: 'read-only' },
       select: () => submitted.promise,
     })
-    expect(trigger().textContent).toBe('仅可查看')
+    expect(trigger().textContent).toBe('询问权限')
     expect([...trigger().querySelectorAll('svg')]
       .every(icon => icon.closest('[aria-hidden="true"]') !== null)).toBe(true)
 
     fireEvent.click(trigger())
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['仅可查看', '工作区内修改', '完全权限', '自动审查EXP'])
-    fireEvent.click(screen.getByRole('menuitem', { name: '工作区内修改' }))
+      .toEqual(['询问权限', '工作区内自动接受', '绕过权限', '自动审查EXP'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '工作区内自动接受' }))
 
     expect(select).toHaveBeenCalledExactlyOnceWith('workspace-write')
-    expect(trigger().textContent).toBe('工作区内修改')
+    expect(trigger().textContent).toBe('工作区内自动接受')
     expect(trigger().disabled).toBe(true)
     submitted.resolve(true)
     await act(async () => { await submitted.promise })
@@ -123,10 +123,10 @@ describe('PermissionSelect', () => {
     const { select } = setup()
     const open = () => {
       fireEvent.click(trigger())
-      fireEvent.click(screen.getByRole('menuitem', { name: '完全权限' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: '绕过权限' }))
     }
     open()
-    const enable = screen.getByRole<HTMLButtonElement>('button', { name: '启用完全权限' })
+    const enable = screen.getByRole<HTMLButtonElement>('button', { name: '启用绕过权限' })
     expect(enable.disabled).toBe(true)
     fireEvent.click(screen.getByRole('checkbox', { name: '我已了解风险，并愿意继续' }))
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
@@ -135,7 +135,7 @@ describe('PermissionSelect', () => {
     open()
     expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(false)
     fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: '启用完全权限' }))
+    fireEvent.click(screen.getByRole('button', { name: '启用绕过权限' }))
     expect(select).toHaveBeenCalledExactlyOnceWith('danger-full-access')
     await act(async () => {})
   })
@@ -147,7 +147,7 @@ describe('PermissionSelect', () => {
     const autoGlyph = autoOption.querySelector('svg[aria-hidden="true"]')
     expect(autoGlyph).not.toBeNull()
     expect(autoGlyph!.innerHTML)
-      .not.toBe(screen.getByRole('menuitem', { name: '完全权限' }).querySelector('svg')!.innerHTML)
+      .not.toBe(screen.getByRole('menuitem', { name: '绕过权限' }).querySelector('svg')!.innerHTML)
     fireEvent.click(autoOption)
 
     const dialog = screen.getByRole('dialog', { name: '确认启用自动审查（实验）？' })
@@ -159,7 +159,7 @@ describe('PermissionSelect', () => {
     act(() => { selection.set({ value: { currentValue: 'auto' } }) })
     await act(async () => {})
 
-    expect(trigger().getAttribute('aria-label')).toBe('访问模式，当前：自动审查')
+    expect(trigger().getAttribute('aria-label')).toBe('权限模式，当前：自动审查')
     expect(trigger().textContent).toBe('自动审查')
     expect(trigger().querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2)
     expect(trigger().getAttribute('title')).toBe('无沙箱运行；每次原生工具调用和 PTC 内层调用前由同一模型进行实验性审查。')
@@ -168,7 +168,7 @@ describe('PermissionSelect', () => {
   it('revokes open UI when locked or either source disappears', () => {
     const locked = setup()
     fireEvent.click(trigger())
-    fireEvent.click(screen.getByRole('menuitem', { name: '完全权限' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '绕过权限' }))
     locked.view.rerender(<PermissionSelect {...locked.props} locked />)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(trigger().disabled).toBe(true)
@@ -215,7 +215,7 @@ describe('PermissionSelect', () => {
         selection.set({ value: { currentValue: 'danger-full-access' } })
         catalog.set({ value: withoutAuto })
       })
-      expect(trigger().textContent).toBe('完全权限')
+      expect(trigger().textContent).toBe('绕过权限')
       expect(trigger().disabled).toBe(true)
     } finally {
       submitted.resolve(false)
@@ -231,11 +231,11 @@ describe('PermissionSelect', () => {
     expect(trigger().querySelectorAll('svg')).toHaveLength(1)
 
     fireEvent.click(trigger())
-    fireEvent.click(screen.getByRole('menuitem', { name: '工作区内修改' }))
-    expect(trigger().textContent).toBe('工作区内修改')
+    fireEvent.click(screen.getByRole('menuitem', { name: '工作区内自动接受' }))
+    expect(trigger().textContent).toBe('工作区内自动接受')
     await act(async () => {})
     expect(trigger().textContent).toBe('Custom')
     act(() => { selection.set({ value: { currentValue: 'workspace-write' } }) })
-    expect(trigger().textContent).toBe('工作区内修改')
+    expect(trigger().textContent).toBe('工作区内自动接受')
   })
 })

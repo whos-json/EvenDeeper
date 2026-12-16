@@ -196,7 +196,7 @@ it('keeps core actions in product order across registration, remount and label c
     { ...stop, id: 'fixed.newline' as ShortcutCommandId, label: 'Newline', keys: ['Shift', 'Enter'], bindings: [{ code: 'Enter', modifiers: ['shift'] }], group: 'input' },
     { ...stop, id: 'fixed.select' as ShortcutCommandId, label: 'Select', keys: ['Enter'], bindings: [{ code: 'Enter', modifiers: [] }], group: 'menus' },
     { ...stop, id: 'fixed.dismiss' as ShortcutCommandId, label: 'Dismiss', group: 'menus' },
-    { ...stop, id: 'approval.accept' as ShortcutCommandId, label: 'Approve', keys: ['Enter'], bindings: [{ code: 'Enter', modifiers: [] }], group: 'approval' },
+    { ...stop, id: 'approval.accept' as ShortcutCommandId, label: 'Approve plan', keys: ['Enter'], bindings: [{ code: 'Enter', modifiers: [] }], group: 'approval' },
     { ...stop, id: 'fontSize.increase' as ShortcutCommandId, label: 'Increase font size', keys: ['⌘', '='], bindings: [{ code: 'Equal', modifiers: ['meta'] }], group: 'application' },
     { ...stop, id: 'fontSize.decrease' as ShortcutCommandId, label: 'Decrease font size', keys: ['⌘', '-'], bindings: [{ code: 'Minus', modifiers: ['meta'] }], group: 'application' },
     stop,
@@ -213,7 +213,7 @@ it('keeps core actions in product order across registration, remount and label c
     expect(labels(en.application)).toEqual(expected)
     expect(labels(en.input)).toEqual(['Newline', 'Send', 'Stop reply'])
     expect(labels(en.menus)).toEqual(['Dismiss', 'Select'])
-    expect(labels(en.approval)).toEqual(['Approve'])
+    expect(labels(en.approval)).toEqual(['Approve plan'])
   }
   const stopRow = screen.getByText('Stop reply').closest('li')!
   expect(within(stopRow).queryByRole('button')).toBeNull()
@@ -272,11 +272,11 @@ it('shows mounted fixed actions as searchable read-only rows and follows their l
   const { fixedCatalog, store } = referenceFixture()
   const send = { id: 'fixed.send' as ShortcutCommandId, label: 'Send from catalog', keys: ['Enter'], bindings: [{ code: 'Enter', modifiers: [] }], group: 'input' as const }
   const stop = { id: 'response.stop' as ShortcutCommandId, label: 'Stop reply', keys: ['Esc', 'Esc'], bindings: [{ code: 'Escape', modifiers: [] }], group: 'application' as const }
-  const approve = { id: 'approval.accept' as ShortcutCommandId, label: 'Approve', keys: ['Enter'], bindings: [{ code: 'Enter', modifiers: [] }], group: 'approval' as const }
+  const approve = { id: 'approval.accept' as ShortcutCommandId, label: 'Approve plan', keys: ['Enter'], bindings: [{ code: 'Enter', modifiers: [] }], group: 'approval' as const }
   expect(screen.queryByText(send.label)).toBeNull()
   act(() => { fixedCatalog.set([send, stop, approve]) })
   expect(within(screen.getByText(send.label).closest('li')!).queryByRole('button')).toBeNull()
-  expect(screen.getByRole('region', { name: 'Approval area' }).textContent).toContain('Approve')
+  expect(screen.getByRole('region', { name: 'Permission prompts' }).textContent).toContain('Approve plan')
   expect(within(screen.getByText(stop.label).closest('li')!).queryByRole('button')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Edit shortcut for Stop reply' })).toBeNull()
   act(() => { store.actions.search('response.stop') })

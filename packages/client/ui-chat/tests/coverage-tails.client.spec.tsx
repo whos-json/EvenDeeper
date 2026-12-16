@@ -63,7 +63,7 @@ describe('tails', () => {
         loadImage={unusedImageLoader}
       />,
     )
-    expect(stopped.getByText('已停止')).toBeTruthy()
+    expect(stopped.getByText('已中断')).toBeTruthy()
   })
 
   it('AssistantMarkdown skips the root shell when only tool-call heads remain', () => {

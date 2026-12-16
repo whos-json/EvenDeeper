@@ -262,7 +262,7 @@ it('shares settings card materials and control sizes in both palettes', async ()
     expect(unselectedChoice.fill).not.toBe('rgba(0, 0, 0, 0)')
     expect(selectedChoice.fill).not.toBe(unselectedChoice.fill)
     expect(selectedChoice.stroke).not.toBe(unselectedChoice.stroke)
-    const selector = await appearance(dialog.getByRole('button', { name: '工作区内修改', exact: true }))
+    const selector = await appearance(dialog.getByRole('button', { name: '工作区内自动接受', exact: true }))
     expect(selector.radius).toBe('12px')
     expect((await appearance(dialog)).radius).toBe('28px')
 

@@ -210,7 +210,7 @@
       {
         "definitionId": "@deepseek-ai/dsh-permission-presets",
         "name": "permission",
-        "description": "Switch the permission preset (sandbox mode + approval policy)",
+        "description": "Switch the permission mode (sandbox + approval policy)",
         "input": {
           "hint": "<preset>"
         }

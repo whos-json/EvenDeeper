@@ -20,11 +20,11 @@ it.each(['light', 'dark'] as const)('renders a 16px permission trigger and 14px 
   await page.goto(scaffold.authenticatedUrl)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   await page.evaluate(() => document.fonts.ready)
-  const trigger = page.getByRole('button', { name: /^Access mode, current:/ })
+  const trigger = page.getByRole('button', { name: /^Permission mode, current:/ })
   const triggerBox = await trigger.locator('svg').first().boundingBox()
   expect(triggerBox && [triggerBox.width, triggerBox.height]).toEqual([16, 16])
   await trigger.click()
-  const icon = page.getByRole('menuitem', { name: 'Workspace Write', exact: true }).locator('svg').first()
+  const icon = page.getByRole('menuitem', { name: 'Auto-accept in workspace', exact: true }).locator('svg').first()
   // Isolate edge coverage from the menu's translucent material without changing placement.
   await icon.evaluate((svg, dark) => {
     svg.style.color = dark ? 'white' : 'black'

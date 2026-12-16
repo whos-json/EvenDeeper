@@ -504,7 +504,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     await expandOwningTurnProcess(page, readTool)
     await page.getByRole('button', { name: 'PREVIEW.md', exact: true }).waitFor()
     await page.getByRole('button', { name: 'src/preview.ts', exact: true }).waitFor()
-    await page.getByText('Update to-do list', { exact: true }).waitFor()
+    await page.getByText('Update tasks', { exact: true }).waitFor()
     await page.getByText('Error: ENOENT: no such file, open missing.txt', { exact: true }).waitFor()
 
     const reasoning = page.locator('[data-variant="think"]')

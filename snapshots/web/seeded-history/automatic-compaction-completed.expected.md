@@ -1,1 +1,1 @@
-- button "Context compacted Compacted 1 history items (~{{tokens}} tokens) View compaction summary in the sidebar"
+- button "Conversation compacted Compacted 1 history items (~{{tokens}} tokens) View compaction summary in the sidebar"

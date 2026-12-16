@@ -582,7 +582,7 @@ function after(base: string, seconds: number): string {
   return new Date(Date.parse(base) + seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z')
 }
 
-/** A Web scaffold with the bundle, a GitHub checkout of `main` and `release`, and the New Session screen of that workspace. */
+/** A Web scaffold with the bundle, a GitHub checkout of `main` and `release`, and the New session screen of that workspace. */
 interface PanelLaunch {
   readonly scaffold: WebScaffold
   readonly page: Page
@@ -642,7 +642,7 @@ process.exit(1)
 `
 
 /**
- * Launch the bundle against a GitHub checkout of `main` and `release` and open the New Session screen of that workspace.
+ * Launch the bundle against a GitHub checkout of `main` and `release` and open the New session screen of that workspace.
  * @param failureShot - name of the screenshot saved when the test fails.
  * @param scenario - normal conversation, a restoration follow-up, or a numbered PR lookup through `bash` or a PTC program.
  * @param options - desktop transport, checkout branch, browser input, sandbox runner availability, diff output limit,
@@ -906,12 +906,12 @@ it.skipIf(MODE === 'record')('reads local Git with full access when the sandbox 
   await reason.click()
   await expect.poll(() => page.getByRole('tooltip').count()).toBe(0)
 
-  const permission = page.locator('button[aria-label^="访问模式"]').first()
+  const permission = page.locator('button[aria-label^="权限模式"]').first()
   await permission.click()
-  await page.getByRole('menuitem', { name: '完全权限', exact: true }).click()
-  const confirmation = page.getByRole('dialog', { name: '确认启用完全权限？' })
+  await page.getByRole('menuitem', { name: '绕过权限', exact: true }).click()
+  const confirmation = page.getByRole('dialog', { name: '确认启用绕过权限？' })
   await confirmation.getByRole('checkbox', { name: '我已了解风险，并愿意继续' }).check()
-  await confirmation.getByRole('button', { name: '启用完全权限' }).click()
+  await confirmation.getByRole('button', { name: '启用绕过权限' }).click()
   await showSessionPanel(page)
   const local = page.locator('[data-forge-local]')
   await local.getByRole('button', { name: '本地变更 · 1 个文件，新增 1 行，删除 0 行', exact: true }).waitFor({ timeout: 20_000 })
@@ -926,7 +926,7 @@ it.skipIf(MODE === 'record')('reads local Git with full access when the sandbox 
   await page.locator('[data-forge-diff-file="README.md"]').getByText('changed', { exact: true }).waitFor()
 
   await permission.click()
-  await page.getByRole('menuitem', { name: '工作区内修改', exact: true }).click()
+  await page.getByRole('menuitem', { name: '工作区内自动接受', exact: true }).click()
   await showSessionPanel(page)
   await failed.getByText('无法读取 Git 信息', { exact: true }).waitFor({ timeout: 20_000 })
   await expect.poll(async () => (await readPersistedEvents(scaffold, sessionId))
@@ -1771,12 +1771,12 @@ it.skipIf(MODE === 'record')('starts a Session in a worktree before its first me
 
 it.skipIf(MODE === 'record')('creates the requested worktree for the first message, not for the notice an access mode change queues before it', async () => {
   const { scaffold, page, project, tripwire } = await requestReleaseWorktree('web-e2e-forge-panel-access-mode')
-  await page.locator('button[aria-label^="访问模式"]').first().click()
-  await page.getByRole('menuitem', { name: '完全权限', exact: true }).click()
-  const confirmation = page.getByRole('dialog', { name: '确认启用完全权限？' })
+  await page.locator('button[aria-label^="权限模式"]').first().click()
+  await page.getByRole('menuitem', { name: '绕过权限', exact: true }).click()
+  const confirmation = page.getByRole('dialog', { name: '确认启用绕过权限？' })
   await confirmation.getByRole('checkbox', { name: '我已了解风险，并愿意继续' }).check()
-  await confirmation.getByRole('button', { name: '启用完全权限' }).click()
-  await page.locator('button[aria-label="访问模式，当前：完全权限"]').waitFor()
+  await confirmation.getByRole('button', { name: '启用绕过权限' }).click()
+  await page.locator('button[aria-label="权限模式，当前：绕过权限"]').waitFor()
   // The switch queues its approval notice for the next step, which opens no turn. A hold would run as maintenance of
   // the Agent until the worktree exists, and the Session would then work in it.
   const noticed = () => scaffold.ctx.agents.list()
@@ -1916,7 +1916,7 @@ it.skipIf(MODE === 'record')('shows the local changes of the Session by scope an
   await page.getByText('LIGHTHOUSE', { exact: true }).waitFor()
   const session = scaffold.ctx.sessions.get(sessionId)
   if (session === undefined) throw new Error('The Session must stay loaded')
-  // The New Session screen inspected the checkout before these changes, which came from outside the Session;
+  // The New session screen inspected the checkout before these changes, which came from outside the Session;
   // opening the panel inspects it again.
   await showSessionPanel(page)
   const card = page.locator('[data-forge-local]')

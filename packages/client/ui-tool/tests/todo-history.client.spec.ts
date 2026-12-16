@@ -63,7 +63,7 @@ describe('recorded todo history', () => {
     ])
     expect(diff?.details.unchanged?.items.map(item => item.title)).toEqual(['Review'])
     expect(todoDiffModel(call(second), { todos: second }, false, t)?.summary).toBe('No changes to the list')
-    expect(todoDiffModel(call([]), { todos: undefined }, false, t)?.details.empty).toBe('The to-do list is empty')
+    expect(todoDiffModel(call([]), { todos: undefined }, false, t)?.details.empty).toBe('No tasks')
     expect(todoDiffModel({ ...call(first), isError: true }, { todos: undefined }, false, t)).toBeNull()
     expect(todoDiffModel(call(first), undefined, false, t)?.details.caption).toBe('Previous list unavailable')
   })

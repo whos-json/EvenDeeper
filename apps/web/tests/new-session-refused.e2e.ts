@@ -1,4 +1,4 @@
-/** An explicit New Session the Host refuses reports through the Workspace notice in the shipped Web composition. */
+/** An explicit New session the Host refuses reports through the Workspace notice in the shipped Web composition. */
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -18,7 +18,7 @@ const BROKEN_PRESET = {
   plugins: [{ id: 'ghost', name: '@deepseek-ai/dsh-no-such-plugin' }],
 }
 
-describe.skipIf(MODE === 'record')('web e2e: refused New Session', () => {
+describe.skipIf(MODE === 'record')('web e2e: refused New session', () => {
   it('shows the Host refusal as a notice and leaves the Workspace without a Session', async () => {
     const scaffold = await launchWebScaffold({
       firstUse: true,

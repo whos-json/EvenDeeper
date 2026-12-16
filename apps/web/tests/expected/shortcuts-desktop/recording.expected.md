@@ -1,4 +1,4 @@
-- group "New Session":
+- group "New session":
   - button "Restore default"
   - button "Remove"
   - button "Press a shortcut"

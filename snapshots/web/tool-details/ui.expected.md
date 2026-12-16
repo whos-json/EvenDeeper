@@ -7,7 +7,7 @@
     - term: Rounds
     - definition: 0 / 8
 - button "Inspect"
-- button "Update to-do list 1/3 completed · Render compact fields and lists 3 added" [expanded]
+- button "Update tasks 1/3 completed · Render compact fields and lists 3 added" [expanded]
 - text: Initial list
 - list:
   - listitem:
@@ -169,7 +169,7 @@
     - term: Status
     - definition: Deleted
 - button "Inspect"
-- button "Update to-do list 2/3 completed 1 added · 1 updated · 1 removed" [expanded]
+- button "Update tasks 2/3 completed 1 added · 1 updated · 1 removed" [expanded]
 - text: Changes since the previous list
 - list:
   - listitem:
@@ -371,7 +371,7 @@
       - text: Surrounding events
       - list:
         - listitem:
-          - paragraph: "Before: - seq 4 | assistant/message | {{timestamp}} 更新任务清单。 After: - seq 6 | tool/result | {{timestamp}} Updated todo list: 0 completed, 1 in progress, 0 pending."
+          - paragraph: "Before: - seq 4 | assistant/message | {{timestamp}} 更新任务。 After: - seq 6 | tool/result | {{timestamp}} Updated todo list: 0 completed, 1 in progress, 0 pending."
 - button "Inspect"
 - button "Search events 2 matches" [expanded]
 - text: Recorded result

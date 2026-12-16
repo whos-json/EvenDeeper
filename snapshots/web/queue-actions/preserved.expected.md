@@ -11,7 +11,7 @@
 - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
 - button "Copy"
 - status: Stopped
-- button "Stopped" [disabled] [expanded]
+- button "Interrupted" [disabled] [expanded]
 - button "Injected context"
 - paragraph: partial
 - text: Stopped
@@ -26,15 +26,15 @@
     - text: Edited queue item
     - button "Edit queued message"
     - button "Remove queued message"
-    - button "Steer queued message" [disabled]
+    - button "Send queued message now" [disabled]
   - listitem:
     - text: Queue item preserved after stop
     - button "Edit queued message"
     - button "Remove queued message"
-    - button "Steer queued message" [disabled]
-- textbox "Message or run a task, / commands, @ files or sessions"
+    - button "Send queued message now" [disabled]
+- textbox "Ask EvenDeeper to do something, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
+- 'button "Permission mode, current: Auto-accept in workspace"': Auto-accept in workspace
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
 - button "1 turns 1 steps"

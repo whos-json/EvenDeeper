@@ -1,3 +1,3 @@
 - listitem:
-  - button "Edit shortcut for New Session"
-  - text: New Session A B
+  - button "Edit shortcut for New session"
+  - text: New session A B

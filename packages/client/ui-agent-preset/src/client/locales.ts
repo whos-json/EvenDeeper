@@ -71,7 +71,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
     'Includes all Standard mode capabilities. Better suited to tasks that call tools in batches and then filter, organize, deduplicate, count, or summarize the results.',
   presetClaudeName: 'Claude mode',
   presetClaudeDescription:
-    'Works like Claude Code: calls tools directly, reads files before editing them, and hands bulk file transformations to a PTC subagent.',
+    'Works like Claude Code: answers questions and makes small changes directly, and runs large tasks as a plan whose steps go to disposable subagents that report back with evidence.',
   presetMinimalName: 'Minimal mode',
   presetMinimalDescription:
     'The agent uses a terminal and image reading, with context compaction. Useful for testing and comparing its basic performance.',
@@ -124,7 +124,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   presetPtcDescription: '包含标准模式的所有能力，更适合批量调用工具，并对结果进行筛选、整理、去重、统计或汇总的任务。',
   presetClaudeName: 'Claude 模式',
   presetClaudeDescription:
-    '以 Claude Code 的方式工作：直接调用工具，编辑前先读取文件，并把批量文件转换交给 PTC 子 Agent。',
+    '以 Claude Code 的方式工作：直接回答问题和完成小改动，大任务则先制定计划，把每一步交给一次性子 Agent，并由其附带证据汇报。',
   presetMinimalName: '极简模式',
   presetMinimalDescription: 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',
   presetCordisName: '创造模式',
@@ -179,7 +179,7 @@ export const ja = {
   'presetPtcName': 'PTC モード',
   'presetPtcDescription': '標準モードのすべての機能を含みます。ツールを一括で呼び出し、その結果を絞り込み、整理、重複排除、集計、要約するタスクに適しています。',
   'presetClaudeName': 'Claude モード',
-  'presetClaudeDescription': 'Claude Code と同じように動作します。ツールを直接呼び出し、編集前にファイルを読み取り、ファイルの一括変換は PTC サブエージェントに任せます。',
+  'presetClaudeDescription': 'Claude Code と同じように動作します。質問への回答や小さな変更は直接行い、大きなタスクは計画を立てて各ステップを使い捨てのサブエージェントに任せ、根拠付きで報告させます。',
   'presetMinimalName': '最小モード',
   'presetMinimalDescription': 'エージェントはターミナルと画像読み取りを使用し、コンテキスト圧縮にも対応します。基本的な性能のテストや比較に役立ちます。',
   'presetCordisName': 'クリエイターモード',
@@ -227,7 +227,7 @@ export const es = {
     'Incluye todas las capacidades del modo Estándar. Más adecuado para tareas que llaman a herramientas en lotes y luego filtran, organizan, deduplican, cuentan o resumen los resultados.',
   presetClaudeName: 'Modo Claude',
   presetClaudeDescription:
-    'Funciona como Claude Code: llama a las herramientas directamente, lee los archivos antes de editarlos y delega las transformaciones masivas de archivos a un subagente PTC.',
+    'Funciona como Claude Code: responde preguntas y hace cambios pequeños directamente, y ejecuta las tareas grandes como un plan cuyos pasos van a subagentes desechables que informan con evidencias.',
   presetMinimalName: 'modo mínimo',
   presetMinimalDescription:
     'El agente utiliza un terminal y lectura de imágenes, con compactación de contexto. Útil para probar y comparar su rendimiento básico.',
@@ -283,7 +283,7 @@ export const fr = {
     'Inclut toutes les fonctionnalités du mode Standard. Mieux adapté aux tâches qui appellent des outils par lots, puis filtrent, organisent, dédupliquent, comptent ou résument les résultats.',
   presetClaudeName: 'Mode Claude',
   presetClaudeDescription:
-    'Fonctionne comme Claude Code : appelle directement les outils, lit les fichiers avant de les modifier et confie les transformations de fichiers en masse à un sous-agent PTC.',
+    'Fonctionne comme Claude Code : répond aux questions et fait les petites modifications directement, et mène les grandes tâches comme un plan dont les étapes vont à des sous-agents jetables qui rendent compte avec des preuves.',
   presetMinimalName: 'Mode minimal',
   presetMinimalDescription:
     "L'agent utilise un terminal et une lecture d'image, avec compactage du contexte. Utile pour tester et comparer ses performances de base.",
@@ -339,7 +339,7 @@ export const de = {
     'Beinhaltet alle Funktionen des Standardmodus. Besser geeignet für Aufgaben, bei denen Tools stapelweise aufgerufen und die Ergebnisse dann gefiltert, organisiert, dedupliziert, gezählt oder zusammengefasst werden.',
   presetClaudeName: 'Claude-Modus',
   presetClaudeDescription:
-    'Arbeitet wie Claude Code: ruft Tools direkt auf, liest Dateien vor dem Bearbeiten und übergibt Massenänderungen an Dateien an einen PTC-Subagenten.',
+    'Arbeitet wie Claude Code: beantwortet Fragen und erledigt kleine Änderungen direkt und führt große Aufgaben als Plan aus, dessen Schritte an kurzlebige Subagenten gehen, die mit Belegen berichten.',
   presetMinimalName: 'Minimalmodus',
   presetMinimalDescription:
     'Der Agent verwendet ein Terminal und das Lesen von Bildern mit Kontextkomprimierung. Nützlich zum Testen und Vergleichen der Grundleistung.',
@@ -395,7 +395,7 @@ export const ru = {
     'Включает все возможности стандартного режима. Лучше подходит для задач, которые вызывают инструменты в пакетном режиме, а затем фильтруют, организуют, дедуплицируют, подсчитывают или суммируют результаты.',
   presetClaudeName: 'Режим Claude',
   presetClaudeDescription:
-    'Работает как Claude Code: вызывает инструменты напрямую, читает файлы перед правкой и передаёт массовые преобразования файлов субагенту PTC.',
+    'Работает как Claude Code: отвечает на вопросы и вносит небольшие правки напрямую, а большие задачи выполняет по плану, отдавая шаги одноразовым субагентам, которые отчитываются с доказательствами.',
   presetMinimalName: 'Минимальный режим',
   presetMinimalDescription:
     'Агент использует терминал и чтение изображений со сжатием контекста. Полезно для тестирования и сравнения его базовой производительности.',
@@ -451,7 +451,7 @@ export const pt = {
     'Inclui todos os recursos do modo Padrão. Mais adequado para tarefas que chamam ferramentas em lotes e depois filtram, organizam, desduplicam, contam ou resumem os resultados.',
   presetClaudeName: 'Modo Claude',
   presetClaudeDescription:
-    'Funciona como o Claude Code: chama ferramentas diretamente, lê os arquivos antes de editá-los e entrega transformações de arquivos em lote a um subagente PTC.',
+    'Funciona como o Claude Code: responde perguntas e faz pequenas alterações diretamente, e executa tarefas grandes como um plano cujos passos vão para subagentes descartáveis que relatam com evidências.',
   presetMinimalName: 'Modo mínimo',
   presetMinimalDescription:
     'O agente utiliza terminal e leitura de imagens, com compactação de contexto. Útil para testar e comparar seu desempenho básico.',

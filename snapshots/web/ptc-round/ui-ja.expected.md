@@ -33,9 +33,9 @@
 - button "悪い回答"
 - button "新しい会話に分岐"
 - text: {{clock}}
-- textbox "メッセージを送信するかタスクを実行、/ コマンド、@ ファイルやセッション"
+- textbox "EvenDeeper に依頼、/ コマンド、@ ファイルやセッション"
 - button "ファイルを追加またはコマンドを実行"
-- 'button "アクセスモード、現在: ワークスペース書き込み"': ワークスペース書き込み
+- 'button "権限モード、現在: ワークスペース内で自動承認"': ワークスペース内で自動承認
 - button "モデルを選択、現在 DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "メッセージを送信" [disabled]
 - button "1ターン 2ステップ · {{throughput}} tok/s": 1ターン 2ステップ{{throughput}} tok/s

@@ -18,7 +18,7 @@
   - text: Task message received
   - time: {{clock}}
 - status: Stopped
-- button "Stopped" [disabled] [expanded]
+- button "Interrupted" [disabled] [expanded]
 - button "Injected context"
 - paragraph: partial
 - text: Stopped
@@ -37,20 +37,20 @@
     - text: Start that queued work now.
     - button "Edit queued message"
     - button "Remove queued message"
-    - button "Steer queued message"
+    - button "Send queued message now"
   - listitem:
     - text: Explain the same idea for a human reader.
     - button "Edit queued message"
     - button "Remove queued message"
-    - button "Steer queued message"
+    - button "Send queued message now"
   - listitem:
     - img "Queued message image"
     - button "Edit queued message" [disabled]
     - button "Remove queued message"
-    - button "Steer queued message"
-- textbox "Cmd/Ctrl+Enter steers all queued messages"
+    - button "Send queued message now"
+- textbox "Cmd/Ctrl+Enter sends all queued messages now"
 - button "Add files or run commands"
-- 'button "Access mode, current: Custom"': Custom
+- 'button "Permission mode, current: Custom"': Custom
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
-- button "Stop generating"
+- button "Interrupt"
 - button "1 turns 1 steps"

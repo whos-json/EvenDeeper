@@ -25,9 +25,9 @@
     - text: Keep working until I stop you again.
     - button "Edit queued message"
     - button "Remove queued message"
-    - button "Steer queued message"
-- textbox "Cmd/Ctrl+Enter steers all queued messages"
+    - button "Send queued message now"
+- textbox "Cmd/Ctrl+Enter sends all queued messages now"
 - button "Add files or run commands"
-- 'button "Access mode, current: Custom"': Custom
+- 'button "Permission mode, current: Custom"': Custom
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
-- button "Stop generating"
+- button "Interrupt"

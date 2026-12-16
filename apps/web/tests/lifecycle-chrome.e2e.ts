@@ -238,7 +238,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
         const reference = getComputedStyle(probe)
         // The sibling access-mode trigger: the chip shares its corner
         // curvature (the theme's superellipse, not a circular capsule).
-        const accessMode = document.querySelector('button[aria-label^="Access mode"]')
+        const accessMode = document.querySelector('button[aria-label^="Permission mode"]')
         const result = {
           color: actual.color,
           backgroundColor: actual.backgroundColor,

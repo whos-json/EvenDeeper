@@ -103,7 +103,7 @@ it.each(['light', 'dark'] as const)('assembled app (%s): pointer keys stay silen
   await page.goto(scaffold.authenticatedUrl)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).toBe(theme === 'dark' ? '' : null)
-  const trigger = page.getByRole('button', { name: /^Access mode, current:/ })
+  const trigger = page.getByRole('button', { name: /^Permission mode, current:/ })
   expect((await paint(trigger)).focusColor).toBe(theme === 'dark' ? 'rgb(122, 170, 255)' : 'rgb(65, 118, 230)')
 
   await trigger.click()

@@ -108,7 +108,7 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   }
   const allowOnce = await screen.findByRole('button', { name: 'Allow once' })
   await waitFor(() => {
-    within(waitingRow).getByText('Waiting for approval')
+    within(waitingRow).getByText('Waiting for permission')
     within(waitingRow).getByText('Approval')
   })
   fireEvent.click(allowOnce)

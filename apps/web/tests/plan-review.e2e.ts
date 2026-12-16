@@ -119,7 +119,7 @@ describe('web e2e: plan review takeover round trip', () => {
     expect(await planCard.count()).toBe(0)
     const preview = page.locator('[data-plan-preview]')
     await preview.waitFor({ state: 'visible' })
-    expect(await card.getByRole('button', { name: 'Approve' }).isVisible()).toBe(true)
+    expect(await card.getByRole('button', { name: 'Approve plan' }).isVisible()).toBe(true)
     expect(await preview.getByRole('heading', { level: 1 }).textContent()).toContain('--greeting')
     await card.getByRole('button', { name: 'Open plan in sidebar' }).click()
     expect(await page.locator('[data-plan-preview]').count()).toBe(1)
@@ -131,7 +131,7 @@ describe('web e2e: plan review takeover round trip', () => {
     await card.getByRole('button', { name: 'Open plan in sidebar' }).click()
     await preview.waitFor({ state: 'visible' })
 
-    await card.getByRole('button', { name: 'Approve' }).click()
+    await card.getByRole('button', { name: 'Approve plan' }).click()
     // Park the pointer: the card unmounts and the ContextMeter ring lands
     // under the click position, whose 200ms hover delay would arm a tooltip
     // into the aria captures below.
@@ -206,7 +206,7 @@ describe('web e2e: plan review takeover round trip', () => {
         .filter(key => key.startsWith('dsh.sidebar-right.v1.')).map(key => localStorage.getItem(key)).join('\n'))
       expect(saved).toContain('dsh-resource://plan-review/')
       expect(saved).not.toContain('Ask before implementation.')
-      await card.getByRole('button', { name: 'Approve', exact: true }).click()
+      await card.getByRole('button', { name: 'Approve plan', exact: true }).click()
       expect(await outcome).toEqual({ answers: [{ id: 'temporary', selected: ['Approve'] }] })
       await card.waitFor({ state: 'detached' })
       expect(await preview.getByText('Ask before implementation.').isVisible()).toBe(true)
@@ -423,7 +423,7 @@ describe('web e2e: dismissed plan history', () => {
       await review.waitFor({ state: 'visible' })
       await page.locator('[data-plan-preview]').waitFor({ state: 'visible' })
       await page.locator('[data-sidebar-right-toggle]').click()
-      await review.getByRole('button', { name: 'Request changes', exact: true }).click()
+      await review.getByRole('button', { name: 'Keep planning', exact: true }).click()
       await settled
       const call = events.find((event): event is SessionEvent<'tool/call'> =>
         event.type === 'tool/call' && event.data.name === 'exit_plan_mode')

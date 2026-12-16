@@ -1,5 +1,5 @@
 /**
- * The New Session execution-host option alongside the adaptive directory picker. The scaffold makes the
+ * The New session execution-host option alongside the adaptive directory picker. The scaffold makes the
  * adaptive row resolve browse through a test-only trusted host, so no OS chooser can open on any host. Both picking
  * surfaces are always-registered Factory providers in this architecture; only the browse backend is mounted. The
  * option loads, and choosing an execution host opens its own directory browser through the reusable
@@ -120,7 +120,7 @@ describe('web e2e: exec-host option alongside the adaptive directory picker', ()
     })
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
 
-    // The option renders in the New Session row, still on the local machine.
+    // The option renders in the New session row, still on the local machine.
     const option = page.locator('[data-exec-host] button')
     // A boot failure ends the race first; the pending wait then rejects after teardown, which this test has already failed.
     await Promise.race([option.waitFor({ timeout: 30_000 }).catch(() => {}), bootFailed])

@@ -64,8 +64,8 @@ it.skipIf(process.platform !== 'darwin')('keeps system requests pending until fr
   expect(await approval.getByText('Fixture', { exact: true }).count()).toBe(1)
   expect(await approval.getByRole('textbox').count()).toBe(0)
   expect(await approval.locator('[data-approval-scroll]').evaluate(element => getComputedStyle(element).textAlign)).toBe('left')
-  const rememberCheckbox = approval.getByRole('checkbox', { name: 'Remember my choice for this app', exact: true })
-  const rejectButton = approval.getByRole('button', { name: 'Reject', exact: true })
+  const rememberCheckbox = approval.getByRole('checkbox', { name: "Don't ask again for this app", exact: true })
+  const rejectButton = approval.getByRole('button', { name: 'Deny', exact: true })
   const allowButton = approval.getByRole('button', { name: 'Allow', exact: true })
   expect(await rememberCheckbox.isChecked()).toBe(false)
   expect(await allowButton.evaluate(button => getComputedStyle(button.parentElement!).flexWrap)).toBe('wrap')
@@ -89,7 +89,7 @@ it.skipIf(process.platform !== 'darwin')('keeps system requests pending until fr
   await warning.waitFor({ state: 'hidden' })
   await risks.hover()
   await warning.waitFor()
-  await approval.getByRole('button', { name: 'Reject', exact: true }).focus()
+  await approval.getByRole('button', { name: 'Deny', exact: true }).focus()
   await warning.waitFor({ state: 'hidden' })
   await approval.locator('p').hover()
   await risks.hover()
@@ -151,12 +151,12 @@ it.skipIf(process.platform !== 'darwin')('keeps system requests pending until fr
   }
   await page.emulateMedia({ colorScheme: null })
   await page.setViewportSize({ width: 1680, height: 1000 })
-  // Denying without checking "Remember my choice for this app" denies once only; the next request prompts again.
+  // Denying without checking "Don't ask again for this app" denies once only; the next request prompts again.
   await rejectButton.click()
   expect((await grant).results).toMatchObject([{ result: { isError: true } }])
   await approval.waitFor({ state: 'hidden' })
   expect((await scaffold.ctx.cuaAccess.applications()).blockedApps).toEqual([])
-  // Checking "Remember my choice for this app" and rejecting adds the app to the deny list and denies future requests automatically.
+  // Checking "Don't ask again for this app" and rejecting adds the app to the deny list and denies future requests automatically.
   grant = requestApp('cua-app-approval-always-deny')
   await approval.waitFor()
   await rememberCheckbox.click()
@@ -170,7 +170,7 @@ it.skipIf(process.platform !== 'darwin')('keeps system requests pending until fr
   expect(await approval.count()).toBe(0)
   await scaffold.ctx.cuaAccess.retryApproval(deniedApps[0]!.id)
   expect((await scaffold.ctx.cuaAccess.applications()).blockedApps).toEqual([])
-  // Checking "Remember my choice for this app" and allowing adds the app to the allow list.
+  // Checking "Don't ask again for this app" and allowing adds the app to the allow list.
   grant = requestApp('cua-app-approval-always-allow')
   await approval.waitFor()
   expect(await rememberCheckbox.isChecked()).toBe(false)

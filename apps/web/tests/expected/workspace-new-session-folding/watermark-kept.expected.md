@@ -3,7 +3,7 @@
     - text: {{workspace}}
     - button "Workspace actions for {{workspace}}"
     - button "New session in {{workspace}}"
-  - treeitem "New Session" [selected]
+  - treeitem "New session" [selected]
   - treeitem "Untitled 1min"
   - treeitem "Untitled 1min"
   - treeitem "Untitled 1min"

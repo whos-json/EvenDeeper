@@ -1,4 +1,4 @@
-/** Blank New Session folding and the session watermark through the shipped Web composition. */
+/** Blank New session folding and the session watermark through the shipped Web composition. */
 
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -24,7 +24,7 @@ const SEED = fileURLToPath(new URL('../../../snapshots/web/message-feedback-prot
 const MODE = webSnapshotMode()
 const EXISTING_SESSION_COUNT = 16
 
-describe('web e2e: blank New Session folding quota', () => {
+describe('web e2e: blank New session folding quota', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page
@@ -58,7 +58,7 @@ describe('web e2e: blank New Session folding quota', () => {
     await workspaceRow.hover()
     await page.getByRole('button', { name: `New session in ${workspaceTitle}` }).click()
     await page.getByRole('tree', { name: 'Sessions' })
-      .getByText('New Session', { exact: true }).waitFor({ timeout: 15_000 })
+      .getByText('New session', { exact: true }).waitFor({ timeout: 15_000 })
   }, 120_000)
 
   afterAll(async () => {
@@ -70,14 +70,14 @@ describe('web e2e: blank New Session folding quota', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-workspace-new-session-folding'))
     const sidebar = page.getByRole('tree', { name: 'Sessions' })
     await expect.poll(() => sidebar.getByRole('treeitem').count(), { timeout: 15_000 }).toBe(7)
-    expect(await sidebar.getByText('New Session', { exact: true }).count()).toBe(1)
+    expect(await sidebar.getByText('New session', { exact: true }).count()).toBe(1)
     expect(await sidebar.getByText('Untitled', { exact: true }).count()).toBe(5)
     const showMore = sidebar.getByRole('button', { name: 'Show 11 more sessions' })
     await showMore.waitFor({ timeout: 15_000 })
     // The sidebar golden records its workspace row hovered, which reveals the
     // row actions `.projectRow:hover` otherwise hides. Chromium does not
     // recompute `:hover` when a re-render moves rows under a pointer that does
-    // not move, so the state is set rather than inherited from the New Session
+    // not move, so the state is set rather than inherited from the New session
     // click above.
     await sidebar.getByRole('treeitem').first().hover()
     await compareOrRefreshGolden(
@@ -129,7 +129,7 @@ describe('web e2e: blank New Session folding quota', () => {
     const workspaceRow = sidebar.getByRole('treeitem').first()
     await workspaceRow.hover()
     await page.getByRole('button', { name: `New session in ${workspaceTitle}` }).click()
-    await sidebar.getByText('New Session', { exact: true }).waitFor()
+    await sidebar.getByText('New session', { exact: true }).waitFor()
     expect(await sessions()).toBe(9)
     await workspaceRow.hover()
     await compareOrRefreshGolden(

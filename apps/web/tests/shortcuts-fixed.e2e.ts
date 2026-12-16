@@ -33,9 +33,9 @@ describe('web e2e: fixed approval rejection keys', () => {
       const tripwire = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
       await connectFreshWorkspace(page, scaffold.workspaceCwd)
-      await page.locator('[aria-label^="Access mode"]').click()
-      await page.getByRole('menuitem', { name: 'Read Only' }).click()
-      await page.locator('[aria-label="Access mode, current: Read Only"]').waitFor()
+      await page.locator('[aria-label^="Permission mode"]').click()
+      await page.getByRole('menuitem', { name: 'Ask permissions' }).click()
+      await page.locator('[aria-label="Permission mode, current: Ask permissions"]').waitFor()
       const input = page.locator('[data-composer-input]').first()
       const prompts = fixtureUserPrompts(await readFile(FIXTURE, 'utf8'))
       expect(prompts).toHaveLength(1)
@@ -45,7 +45,7 @@ describe('web e2e: fixed approval rejection keys', () => {
       const panel = page.locator('[data-approval-key]')
       await panel.waitFor()
       if (method === 'reject-button-enter') {
-        await panel.getByRole('button', { name: 'Reject', exact: true }).focus()
+        await panel.getByRole('button', { name: 'Deny', exact: true }).focus()
         await page.keyboard.press('Enter')
       } else {
         await panel.locator('[data-approval-scroll]').focus()

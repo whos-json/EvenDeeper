@@ -1,6 +1,6 @@
 - button "New session"
 - button "Collapse sidebar"
-- button "New session": New Session
+- button "New session": New session
 - navigation "Global panels":
   - button "Plugins"
   - button "Automation tasks"
@@ -13,7 +13,7 @@
 - button "Add workspace"
 - tree "Sessions":
   - treeitem "workspace" [expanded]
-  - treeitem "New Session" [selected]
+  - treeitem "New session" [selected]
 - button "Account menu": More
 - banner:
   - button "Open right sidebar"
@@ -22,7 +22,7 @@
 - button "Standard mode"
 - textbox "Describe what you want to build, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
+- 'button "Permission mode, current: Auto-accept in workspace"': Auto-accept in workspace
 - button "Plan mode on, press to turn off": Plan
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]

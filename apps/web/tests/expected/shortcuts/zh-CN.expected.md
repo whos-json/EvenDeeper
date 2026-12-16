@@ -60,20 +60,20 @@
   - region "消息输入":
     - heading "消息输入" [level=3]
     - list:
-      - listitem: 使用互补的 Queue／Steer 方式 ⌘ Enter
+      - listitem: 使用互补的排队／立即发送方式 ⌘ Enter
       - listitem: 打开引用菜单 @
       - listitem: 换行 ⇧ Enter
       - listitem: 发送消息 Enter
       - listitem: 打开命令菜单 /
-      - listitem: 停止生成 Esc Esc
+      - listitem: 中断 Esc Esc
   - region "菜单与弹层":
     - heading "菜单与弹层" [level=3]
     - list:
       - listitem: 关闭菜单或顶层弹窗 Esc
       - listitem: 移动菜单选择 ↑ ↓
       - listitem: 选择菜单项 Enter
-  - region "审批区域":
-    - heading "审批区域" [level=3]
+  - region "权限请求":
+    - heading "权限请求" [level=3]
     - list:
       - listitem: 允许 Enter
       - listitem: 拒绝 Esc

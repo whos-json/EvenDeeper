@@ -3807,7 +3807,7 @@ describe('ChatView', () => {
     }) })
     const view = render(<h.ChatView {...h.props} />)
     const control = turnProcessControl(view.container)
-    expect(control?.textContent).toBe('已停止')
+    expect(control?.textContent).toBe('已中断')
     expect(control?.disabled).toBe(true)
     expect(view.getByText('任务已停止')).toBeTruthy()
   })
@@ -4073,7 +4073,7 @@ describe('ChatView', () => {
         ],
       })
     })
-    expect(view.getByText('已停止')).toBeTruthy()
+    expect(view.getByText('已中断')).toBeTruthy()
     expect(view.container.querySelectorAll('h1')).toHaveLength(2)
   })
 
@@ -5078,7 +5078,7 @@ describe('ChatView', () => {
     })
     const h = makeHarness({ nodes: [running] })
     const view = render(<h.ChatView {...h.props} />)
-    expect(view.getByText('正在压缩…')).toBeTruthy()
+    expect(view.getByText('正在压缩对话…')).toBeTruthy()
     expect(view.container.querySelector('[data-state="running"]')).not.toBeNull()
 
     act(() => {
@@ -5094,8 +5094,8 @@ describe('ChatView', () => {
       })
     })
 
-    expect(view.queryByText('正在压缩…')).toBeNull()
-    expect(view.queryByText('上下文已压缩')).toBeNull()
+    expect(view.queryByText('正在压缩对话…')).toBeNull()
+    expect(view.queryByText('对话已压缩')).toBeNull()
     expect(view.getByText('已压缩 16 条历史记录（约 11309 tokens）')).toBeTruthy()
     const row = view.getByRole('button', { name: /compact.*在侧栏查看压缩摘要/ })
     expect(row.getAttribute('aria-expanded')).toBeNull()
@@ -5111,7 +5111,7 @@ describe('ChatView', () => {
     const h = makeHarness({ nodes: [compaction({ seq: 12, summaryEventSeq: 11 })] })
     h.setCompactionPreview(false)
     const view = render(<h.ChatView {...h.props} />)
-    const row = view.getByRole('button', { name: /上下文已压缩/ })
+    const row = view.getByRole('button', { name: /对话已压缩/ })
     expect(row).toHaveProperty('disabled', true)
     expect(row.textContent).not.toContain('在侧栏查看压缩摘要')
     fireEvent.click(row)
