@@ -12,6 +12,7 @@ import type { GenericCallView, ToolResult, WebSearchResultView, WebSource } from
 import { truncateWithoutSplittingSurrogatePair } from '@deepseek-ai/dsh-output-retention'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { WebSearchResult, WebSearchSource } from '@deepseek-ai/dsh-web'
+import { WebError } from '@deepseek-ai/dsh-web'
 import { EXTERNAL_WEB_CONTENT_NOTICE } from './trust.ts'
 import { addWhenRouteReady } from './readiness.ts'
 
@@ -293,6 +294,21 @@ async function runSearchQueries(
   return mergeSearchResults(queries, results, maxResults)
 }
 
+/** How an operator gives `web_search` a provider; appended when none is usable. */
+export const SEARCH_SETUP_GUIDANCE = 'No web search provider is configured. Tell the user that web_search needs one of: '
+  + 'a SearXNG instance (web-search-open searxng.baseUrl), a Brave Search API key (the environment variable named by web-search-open brave.apiKeyEnv, default BRAVE_API_KEY), '
+  + 'a Tavily API key (tavily.apiKeyEnv, default TAVILY_API_KEY), or a DeepSeek API key or sign-in. Do not retry web_search until one is configured.'
+
+/**
+ * Add setup guidance to the seam's "no usable provider" failure; other failures pass through.
+ * @param error - the search failure.
+ * @returns the error to throw.
+ */
+function withSetupGuidance(error: unknown): unknown {
+  if (!(error instanceof WebError) || error.code !== 'WEB_PROVIDER_UNAVAILABLE') return error
+  return new WebError(`${error.message}. ${SEARCH_SETUP_GUIDANCE}`, 'WEB_PROVIDER_UNAVAILABLE', { cause: error })
+}
+
 /** Merge per-query results into one deduplicated, round-robin, capped result. */
 function mergeSearchResults(
   queries: string[],
@@ -402,7 +418,9 @@ export function applyWebSearchTool(
       const queries = parseSearchArgs(args, maxQueries)
       // The latest request context names the route that served the model request which called this tool.
       const llmProvider = exec.agent.session.requestContext()?.provider
-      const result = await runSearchQueries(ctx, queries, maxResults, llmProvider, exec.signal)
+      const result = await runSearchQueries(ctx, queries, maxResults, llmProvider, exec.signal).catch((error: unknown) => {
+        throw withSetupGuidance(error)
+      })
       return {
         ...result.content !== undefined ? { content: result.content } : {},
         sources: result.sources.map(source => modelSource(source, summaryMaxChars)),

@@ -74,3 +74,12 @@ export interface DesktopChannelBridge {
    */
   subscribe(listener: (state: DesktopChannelState) => void): () => void
 }
+
+/** Desktop power request; a carrier without it cannot keep the computer awake. */
+export interface DesktopPowerBridge {
+  /**
+   * Hold or release this window's request that the operating system not suspend the application.
+   * @param active - Whether the request is held; repeating the current value changes nothing.
+   */
+  keepAwake(active: boolean): void
+}

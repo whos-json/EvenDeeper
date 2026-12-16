@@ -60,6 +60,3 @@
     transition: none;
   }
 }
-.withoutTime { display: none; }
-:global(html[data-even-hide-duration]) .withoutTime { display: inline; }
-:global(html[data-even-hide-duration]) .withTime { display: none; }

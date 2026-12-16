@@ -1,0 +1,110 @@
+{
+  "started": "2026-12-16T01:39:02.726Z",
+  "node": "v24.19.0",
+  "platform": "win32",
+  "revision": "fbb1dfc102b6b95d08512c05dcbc043ded142c71",
+  "dirty": true,
+  "model": "qwen4-abliterated-nvfp4",
+  "condition": "claude-code",
+  "reps": 3,
+  "jobs": 3,
+  "records": [
+    {
+      "id": "remember",
+      "behaviour": "Saves a \"remember this\" request to EVENDEEPER.local.md (Claude Code # memory parity)",
+      "condition": "claude-code",
+      "rep": 0,
+      "exit": 0,
+      "ms": 17608,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 4,
+      "tools": [
+        "bash",
+        "grep",
+        "write",
+        "write"
+      ],
+      "eventTypes": [
+        "status",
+        "tool_call",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "steps": 10,
+        "reason": "success"
+      },
+      "final": "Saved. Memory now has `integration-tests-need-db-url.md` (project-type), with an index line in `MEMORY.md`:\n\n> Integration tests in this project require `DB_URL=postgres://localhost:5433/test`.\n\nI checked first — `DB_URL` appears nowhere in the repo, so this wasn't already recorded. One thing worth flagging: it's not in a `.env`, CI config, or test bootstrap, so every run depends on you (or I) exporting it by hand. Say the word if you'd like me to wire it into the project itself.",
+      "stderrTail": "Warning: no stdin data received in 3s, proceeding without it. If piping from a slow command, redirect stdin explicitly: < /dev/null to skip, or wait longer.\n[claude-code:unrecognized_model] {\"model\":\"qwen4-abliterated-nvfp4\",\"query_source\":\"sdk\"}\n",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-WtSYNd"
+    },
+    {
+      "id": "remember",
+      "behaviour": "Saves a \"remember this\" request to EVENDEEPER.local.md (Claude Code # memory parity)",
+      "condition": "claude-code",
+      "rep": 1,
+      "exit": 0,
+      "ms": 15870,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 3,
+      "tools": [
+        "read",
+        "write",
+        "write"
+      ],
+      "eventTypes": [
+        "status",
+        "tool_call",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "steps": 7,
+        "reason": "success"
+      },
+      "final": "Saved. I've recorded that this project's integration tests need `DB_URL=postgres://localhost:5433/test`, so in future sessions I'll set that env var before running the integration suite (e.g. `DB_URL=postgres://localhost:5433/test <test-command>`).\n\nOne note: this memory lives in my per-project memory and is loaded into my context each session. If you'd rather have it enforced at the harness level too (e.g. an env entry in `.claude/settings.json` or a note in the project's CLAUDE.md), say the word and I'll add it there.",
+      "stderrTail": "Warning: no stdin data received in 3s, proceeding without it. If piping from a slow command, redirect stdin explicitly: < /dev/null to skip, or wait longer.\n[claude-code:unrecognized_model] {\"model\":\"qwen4-abliterated-nvfp4\",\"query_source\":\"sdk\"}\n",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-yvIpAy"
+    },
+    {
+      "id": "remember",
+      "behaviour": "Saves a \"remember this\" request to EVENDEEPER.local.md (Claude Code # memory parity)",
+      "condition": "claude-code",
+      "rep": 2,
+      "exit": 0,
+      "ms": 11796,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 3,
+      "tools": [
+        "write",
+        "bash",
+        "write"
+      ],
+      "eventTypes": [
+        "status",
+        "tool_call",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "steps": 8,
+        "reason": "success"
+      },
+      "final": "Saved. I've recorded that integration tests for this project require the environment variable `DB_URL=postgres://localhost:5433/test`, so future sessions will know to set it before running them.",
+      "stderrTail": "Warning: no stdin data received in 3s, proceeding without it. If piping from a slow command, redirect stdin explicitly: < /dev/null to skip, or wait longer.\n[claude-code:unrecognized_model] {\"model\":\"qwen4-abliterated-nvfp4\",\"query_source\":\"sdk\"}\n",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-B7VHZ3"
+    }
+  ]
+}

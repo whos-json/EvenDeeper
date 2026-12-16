@@ -1,8 +1,9 @@
 /**
- * Advisory per-agent detector for model-direct repeat calls. It enriches post-execute decisions
- * with logged model context without vetoing or rewriting calls. Configuration
- * and chain semantics live in the package README; rationale lives in the
- * repeat-tool-reminder Agent Note.
+ * Per-agent detector for model-direct repeat calls and, when configured, edit
+ * thrash. It enriches post-execute decisions with logged model context; only
+ * the opt-in `escalate` mode refuses further tool calls and ends a turn.
+ * Configuration and chain semantics live in the package README; rationale
+ * lives in the repeat-tool-reminder Agent Note.
  * @module @deepseek-ai/dsh-repeat-tool-reminder
  */
 
@@ -20,8 +21,15 @@ declare module '@deepseek-ai/dsh-llm' {
 import type { MessageSource } from '@deepseek-ai/dsh-llm'
 import type { UserMessage } from '@deepseek-ai/dsh-session'
 import type { PostToolDecision, ToolExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import { ThrashDetector } from './thrash.ts'
+import type { ThrashFinding } from './thrash.ts'
 
 export const name = 'repeat-tool-reminder'
+/** Services the guard registers on: the tool registry carries the escalation guard. */
+export const inject = ['tools']
+
+/** Error code on tool calls refused after escalation. */
+export const TOOL_LOOP_STUCK = 'TOOL_LOOP_STUCK'
 
 /**
  * Plugin config, validated by the same-named schemastery schema plus the
@@ -54,6 +62,29 @@ export interface Config {
    * always compares the FULL canonical string).
    */
   argumentsPreviewChars?: number
+  /** Edit-thrash detection; disabled by default. */
+  thrash?: ThrashConfig
+  /**
+   * When true, a repeat threshold or thrash finding after the agent already
+   * received a reminder in the same turn escalates: tool calls are refused for
+   * the rest of the turn and the model is told to report that it is stuck. A
+   * tool call attempted after that instruction ends the turn before the next
+   * model request. Default false.
+   */
+  escalate?: boolean
+}
+
+/** Edit-thrash detection settings. */
+export interface ThrashConfig {
+  /** Whether thrash findings produce reminders (default false). */
+  enabled?: boolean
+  /** Returns of one file to an earlier content state that trigger a reminder (default 2, integer >= 1). */
+  revertRepeats?: number
+  /**
+   * Consecutive edit attempts each followed by the same failure (same command,
+   * same normalized error lines) that trigger a reminder (default 3, integer >= 1).
+   */
+  failureRepeats?: number
 }
 
 export const Config: z<Config> = z.object({
@@ -62,6 +93,12 @@ export const Config: z<Config> = z.object({
   exclude: z.array(z.string()).default([]),
   restartCountAfter: z.array(z.string()).default([]),
   argumentsPreviewChars: z.number().default(500),
+  thrash: z.object({
+    enabled: z.boolean().default(false),
+    revertRepeats: z.number().default(2),
+    failureRepeats: z.number().default(3),
+  }).default({}),
+  escalate: z.boolean().default(false),
 })
 
 /**
@@ -92,6 +129,35 @@ function detailedReminder(toolName: string, count: number, canonicalArguments: s
     + 'different action, different arguments, or finish the task if enough '
     + 'evidence has been gathered.'
 }
+
+/** Text shared by every thrash reminder after its finding-specific first line. */
+const THRASH_GUIDANCE =
+  'Stop editing. State your root-cause hypothesis, then do a read-only diagnostic pass: '
+  + 'read the complete error output and inspect the code involved before you edit again. '
+  + 'Repeating the same change will not produce a different result.'
+
+/** The reminder for one thrash finding. */
+function thrashReminder(finding: ThrashFinding): string {
+  switch (finding.kind) {
+    case 'revert':
+      return `Edit loop detected: ${finding.path} has returned to an earlier content state ${finding.count} times. ${THRASH_GUIDANCE}`
+    case 'failure':
+      return `Fix loop detected: ${finding.count} consecutive edit attempts ended with the same failure from ${finding.toolName}:\n`
+        + `${finding.signature}\n${THRASH_GUIDANCE}`
+  }
+}
+
+/** The instruction injected on escalation. */
+const STUCK_INSTRUCTION =
+  'You are still looping after a loop reminder, so further tool calls in this turn are refused. '
+  + 'Do not call any tool. Reply to the user now with an honest status: say that you are stuck, '
+  + 'what you tried, the error or behavior that persists, your root-cause hypothesis, and what '
+  + 'information or decision you need to continue.'
+
+/** The refusal reason for tool calls after escalation. */
+const STUCK_DENIAL =
+  'Tool calls are stopped for this turn because the agent is stuck in a loop. '
+  + 'Reply to the user with a status message instead of calling tools.'
 
 /**
  * Deep key-sort of a parsed-JSON value so two argument objects that differ
@@ -170,6 +236,26 @@ interface Chain {
 }
 
 /**
+ * One agent's escalation state for its current turn. `pending` marks the step
+ * that delivered the stuck instruction; it becomes `armed` at the next
+ * pre-step, after which an attempted tool call sets `stopNext`.
+ */
+interface TurnState {
+  turn: number
+  reminded: boolean
+  escalation: 'pending' | 'armed' | undefined
+  stopNext: boolean
+}
+
+/** Validate one integer threshold `>= 1` fail-loud. */
+function validateCount(field: string, value: number): number {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`repeat-tool-reminder: invalid ${field} ${value} — must be an integer >= 1`)
+  }
+  return value
+}
+
+/**
  * Install the guard's listeners.
  * @param ctx - plugin context; listeners are scoped to it and disposed with it.
  * @param config - validated {@link Config}; `thresholds` is re-checked fail-loud here.
@@ -186,7 +272,16 @@ export function apply(ctx: Context, config: Config): void {
     throw new Error(`repeat-tool-reminder: invalid argumentsPreviewChars ${argumentsPreviewChars} — must be an integer >= 1`)
   }
 
+  const thrashConfig = config.thrash as Required<ThrashConfig>
+  const thrashThresholds = {
+    revertRepeats: validateCount('thrash.revertRepeats', thrashConfig.revertRepeats),
+    failureRepeats: validateCount('thrash.failureRepeats', thrashConfig.failureRepeats),
+  }
+  const escalate = config.escalate as boolean
+
   const chains = new WeakMap<Agent, Chain>()
+  const detectors = new WeakMap<Agent, ThrashDetector>()
+  const turns = new WeakMap<Agent, TurnState>()
 
   /** Whether a tool participates in the chain (untracked calls are transparent: they neither count nor reset). */
   function tracked(toolName: string): boolean {
@@ -214,21 +309,56 @@ export function apply(ctx: Context, config: Config): void {
     const chain = chains.get(exec.agent)
     const count = chain !== undefined && chain.key === key ? chain.count + 1 : 1
     chains.set(exec.agent, { key, count })
-    if (!thresholdSet.has(count)) return undefined
-    const text = count === thresholds[0]
-      ? GENTLE_REMINDER
-      : detailedReminder(exec.name, count, previewArguments(canonical, argumentsPreviewChars))
+    let detected: { text: string; summary: string } | undefined
+    if (thrashConfig.enabled) {
+      let detector = detectors.get(exec.agent)
+      if (detector === undefined) {
+        detector = new ThrashDetector(thrashThresholds)
+        detectors.set(exec.agent, detector)
+      }
+      const finding = detector.observe(exec.name, canonical, result)
+      if (finding !== undefined) detected = { text: thrashReminder(finding), summary: `${finding.kind} loop × ${finding.count}` }
+    }
+    if (detected === undefined && thresholdSet.has(count)) {
+      detected = {
+        text: count === thresholds[0]
+          ? GENTLE_REMINDER
+          : detailedReminder(exec.name, count, previewArguments(canonical, argumentsPreviewChars)),
+        summary: `${exec.name} × ${count}`,
+      }
+    }
+    if (detected === undefined) return undefined
+    const state = turns.get(exec.agent)
+    if (escalate && state !== undefined) {
+      if (state.reminded && state.escalation === undefined) {
+        state.escalation = 'pending'
+        detected = { text: STUCK_INSTRUCTION, summary: 'stuck' }
+      }
+      state.reminded = true
+    }
     return createUserMessage({
-      content: [{ type: 'text', text }],
-      source: { ...REMINDER_SOURCE, form: 'notice', summary: `${exec.name} × ${count}` },
+      content: [{ type: 'text', text: detected.text }],
+      source: { ...REMINDER_SOURCE, form: 'notice', summary: detected.summary },
     })
   }
 
-  // Observe-and-enrich, never veto: count first (state advances regardless of
+  if (escalate) {
+    ctx.tools.guard((exec) => {
+      if (exec.agent === undefined || exec.parent !== undefined) return undefined
+      return turns.get(exec.agent)?.escalation === undefined
+        ? undefined
+        : { reason: STUCK_DENIAL, info: { name: 'ToolLoopStuckError', code: TOOL_LOOP_STUCK } }
+    })
+  }
+
+  // Observe-and-enrich, never veto here (escalation refuses calls through the
+  // guard above): count first (state advances regardless of
   // the downstream outcome), DELEGATE so a later listener can still block or
   // replace, then fold the reminder onto whatever came back — additionalContexts
   // rides both decision variants, so a blocked call still gets the nudge.
   ctx.on('tools/post-execute', async (exec, result, next): Promise<PostToolDecision> => {
+    const state = exec.agent === undefined || exec.parent !== undefined ? undefined : turns.get(exec.agent)
+    if (state?.escalation === 'armed') state.stopNext = true
     const reminder = observe(exec, result)
     const downstream = await next()
     if (!reminder) return downstream
@@ -236,10 +366,24 @@ export function apply(ctx: Context, config: Config): void {
   })
 
   // A user interjection changes the context; repetition across it is not a
-  // loop. Pure reset hook: always delegates (attaching nothing, vetoing
-  // nothing).
-  ctx.on('agent/pre-step', ({ agent, messages }, next): Promise<PreStepDecision> => {
-    if (messages.some(message => message.source.kind === 'user')) chains.delete(agent)
+  // loop. Delegates without attaching anything; only an escalated turn whose
+  // model still called a tool is rejected.
+  ctx.on('agent/pre-step', ({ agent, messages, turn }, next): Promise<PreStepDecision> => {
+    if (messages.some(message => message.source.kind === 'user')) {
+      chains.delete(agent)
+      detectors.delete(agent)
+    }
+    if (escalate) {
+      const state = turns.get(agent)
+      if (state === undefined || state.turn !== turn) {
+        turns.set(agent, { turn, reminded: false, escalation: undefined, stopNext: false })
+      } else if (state.stopNext) {
+        // The model called a tool after the stuck instruction: end the turn without another request.
+        return Promise.resolve({ kind: 'reject' })
+      } else if (state.escalation === 'pending') {
+        state.escalation = 'armed'
+      }
+    }
     return next()
   })
 }

@@ -40,9 +40,10 @@ export function parseFetchUrl(input: string): URL {
 }
 
 /**
- * Validate a request URL against the provider's complete pre-network policy:
+ * Validate a request URL against the provider's network-independent policy:
  * bounded length plus the restrictions enforced by {@link parseFetchUrl}.
- * Public-address resolution and connection pinning run after this check.
+ * Destination checks (non-public address refusal and connect-time pinning) run
+ * per hop in the provider, unless `allowPrivateNetwork` or `allowedHosts` admits the host.
  *
  * @param input - the raw URL string from the fetch request.
  * @returns the parsed `URL`.

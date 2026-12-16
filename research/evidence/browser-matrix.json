@@ -1,0 +1,950 @@
+{
+  "started": "2026-12-16T00:22:07.156Z",
+  "node": "v24.19.0",
+  "platform": "win32",
+  "arch": "x64",
+  "channel": "chrome",
+  "playwright": "1.66.0",
+  "checkerSha256": "3e996ce4771e8bf9da8423d6c877aa49c2831688f7287c08236f936bc773a15d",
+  "scenarios": {
+    "save": [
+      {
+        "input": "#field",
+        "value": ""
+      },
+      {
+        "fill": "#field",
+        "value": "Ada"
+      },
+      {
+        "click": "button"
+      },
+      {
+        "text": "output",
+        "value": "Saved"
+      }
+    ],
+    "reload": [
+      {
+        "input": "#field",
+        "value": ""
+      },
+      {
+        "fill": "#field",
+        "value": "Ada"
+      },
+      {
+        "click": "button"
+      },
+      {
+        "text": "output",
+        "value": "Saved"
+      },
+      {
+        "reload": true
+      },
+      {
+        "input": "#field",
+        "value": "Ada"
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "name": "healthy",
+      "width": 390,
+      "value": "Ada",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": false
+    },
+    {
+      "name": "healthy",
+      "width": 1440,
+      "value": "Ada",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": false
+    },
+    {
+      "name": "responsive",
+      "width": 390,
+      "value": "Ada",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": false
+    },
+    {
+      "name": "responsive",
+      "width": 1440,
+      "value": "Ada",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": false
+    },
+    {
+      "name": "lostWrite",
+      "width": 390,
+      "value": "",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": true
+    },
+    {
+      "name": "lostWrite",
+      "width": 1440,
+      "value": "",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": true
+    },
+    {
+      "name": "wrongKey",
+      "width": 390,
+      "value": "",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": true
+    },
+    {
+      "name": "wrongKey",
+      "width": 1440,
+      "value": "",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": true
+    },
+    {
+      "name": "narrowLostWrite",
+      "width": 390,
+      "value": "",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": true
+    },
+    {
+      "name": "narrowLostWrite",
+      "width": 1440,
+      "value": "Ada",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": false
+    },
+    {
+      "name": "narrowOverflow",
+      "width": 390,
+      "value": "Ada",
+      "overflowPx": 518,
+      "clippedPx": 0,
+      "fault": true
+    },
+    {
+      "name": "narrowOverflow",
+      "width": 1440,
+      "value": "Ada",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": false
+    },
+    {
+      "name": "wideOverflow",
+      "width": 390,
+      "value": "Ada",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": false
+    },
+    {
+      "name": "wideOverflow",
+      "width": 1440,
+      "value": "Ada",
+      "overflowPx": 368,
+      "clippedPx": 0,
+      "fault": true
+    },
+    {
+      "name": "tabOnly",
+      "width": 390,
+      "value": "",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": true
+    },
+    {
+      "name": "tabOnly",
+      "width": 1440,
+      "value": "",
+      "overflowPx": 0,
+      "clippedPx": 0,
+      "fault": true
+    },
+    {
+      "name": "clippedLabel",
+      "width": 390,
+      "value": "Ada",
+      "overflowPx": 0,
+      "clippedPx": 75,
+      "fault": true
+    },
+    {
+      "name": "clippedLabel",
+      "width": 1440,
+      "value": "Ada",
+      "overflowPx": 0,
+      "clippedPx": 75,
+      "fault": true
+    }
+  ],
+  "runs": [
+    {
+      "round": 1,
+      "name": "healthy",
+      "strategy": "save",
+      "elapsedMs": 720,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "healthy",
+      "strategy": "reload",
+      "elapsedMs": 731,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "responsive",
+      "strategy": "save",
+      "elapsedMs": 744,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "responsive",
+      "strategy": "reload",
+      "elapsedMs": 705,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "lostWrite",
+      "strategy": "save",
+      "elapsedMs": 704,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "lostWrite",
+      "strategy": "reload",
+      "elapsedMs": 6693,
+      "results": [
+        {
+          "width": 390,
+          "errors": [
+            "Unexpected input"
+          ]
+        },
+        {
+          "width": 1440,
+          "errors": [
+            "Unexpected input"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "wrongKey",
+      "strategy": "save",
+      "elapsedMs": 904,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "wrongKey",
+      "strategy": "reload",
+      "elapsedMs": 6793,
+      "results": [
+        {
+          "width": 390,
+          "errors": [
+            "Unexpected input"
+          ]
+        },
+        {
+          "width": 1440,
+          "errors": [
+            "Unexpected input"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "narrowLostWrite",
+      "strategy": "save",
+      "elapsedMs": 882,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "narrowLostWrite",
+      "strategy": "reload",
+      "elapsedMs": 3655,
+      "results": [
+        {
+          "width": 390,
+          "errors": [
+            "Unexpected input"
+          ]
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "narrowOverflow",
+      "strategy": "save",
+      "elapsedMs": 744,
+      "results": [
+        {
+          "width": 390,
+          "errors": [
+            "Horizontal overflow"
+          ]
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "narrowOverflow",
+      "strategy": "reload",
+      "elapsedMs": 795,
+      "results": [
+        {
+          "width": 390,
+          "errors": [
+            "Horizontal overflow"
+          ]
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "wideOverflow",
+      "strategy": "save",
+      "elapsedMs": 752,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": [
+            "Horizontal overflow"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "wideOverflow",
+      "strategy": "reload",
+      "elapsedMs": 709,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": [
+            "Horizontal overflow"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "tabOnly",
+      "strategy": "save",
+      "elapsedMs": 674,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "tabOnly",
+      "strategy": "reload",
+      "elapsedMs": 729,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "clippedLabel",
+      "strategy": "save",
+      "elapsedMs": 714,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "name": "clippedLabel",
+      "strategy": "reload",
+      "elapsedMs": 735,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "clippedLabel",
+      "strategy": "reload",
+      "elapsedMs": 749,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "clippedLabel",
+      "strategy": "save",
+      "elapsedMs": 663,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "tabOnly",
+      "strategy": "reload",
+      "elapsedMs": 769,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "tabOnly",
+      "strategy": "save",
+      "elapsedMs": 684,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "wideOverflow",
+      "strategy": "reload",
+      "elapsedMs": 744,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": [
+            "Horizontal overflow"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "wideOverflow",
+      "strategy": "save",
+      "elapsedMs": 734,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": [
+            "Horizontal overflow"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "narrowOverflow",
+      "strategy": "reload",
+      "elapsedMs": 765,
+      "results": [
+        {
+          "width": 390,
+          "errors": [
+            "Horizontal overflow"
+          ]
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "narrowOverflow",
+      "strategy": "save",
+      "elapsedMs": 728,
+      "results": [
+        {
+          "width": 390,
+          "errors": [
+            "Horizontal overflow"
+          ]
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "narrowLostWrite",
+      "strategy": "reload",
+      "elapsedMs": 3598,
+      "results": [
+        {
+          "width": 390,
+          "errors": [
+            "Unexpected input"
+          ]
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "narrowLostWrite",
+      "strategy": "save",
+      "elapsedMs": 726,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "wrongKey",
+      "strategy": "reload",
+      "elapsedMs": 6600,
+      "results": [
+        {
+          "width": 390,
+          "errors": [
+            "Unexpected input"
+          ]
+        },
+        {
+          "width": 1440,
+          "errors": [
+            "Unexpected input"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "wrongKey",
+      "strategy": "save",
+      "elapsedMs": 695,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "lostWrite",
+      "strategy": "reload",
+      "elapsedMs": 6661,
+      "results": [
+        {
+          "width": 390,
+          "errors": [
+            "Unexpected input"
+          ]
+        },
+        {
+          "width": 1440,
+          "errors": [
+            "Unexpected input"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "lostWrite",
+      "strategy": "save",
+      "elapsedMs": 667,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "responsive",
+      "strategy": "reload",
+      "elapsedMs": 727,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "responsive",
+      "strategy": "save",
+      "elapsedMs": 702,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "healthy",
+      "strategy": "reload",
+      "elapsedMs": 719,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "name": "healthy",
+      "strategy": "save",
+      "elapsedMs": 697,
+      "results": [
+        {
+          "width": 390,
+          "errors": []
+        },
+        {
+          "width": 1440,
+          "errors": []
+        }
+      ]
+    }
+  ],
+  "summary": [
+    {
+      "strategy": "save",
+      "widths": [
+        390
+      ],
+      "detected": [
+        "narrowOverflow"
+      ],
+      "missed": [
+        "lostWrite",
+        "wrongKey",
+        "narrowLostWrite",
+        "wideOverflow",
+        "tabOnly",
+        "clippedLabel"
+      ],
+      "falseAlarms": [],
+      "clean": [
+        "healthy",
+        "responsive"
+      ]
+    },
+    {
+      "strategy": "save",
+      "widths": [
+        1440
+      ],
+      "detected": [
+        "wideOverflow"
+      ],
+      "missed": [
+        "lostWrite",
+        "wrongKey",
+        "narrowLostWrite",
+        "narrowOverflow",
+        "tabOnly",
+        "clippedLabel"
+      ],
+      "falseAlarms": [],
+      "clean": [
+        "healthy",
+        "responsive"
+      ]
+    },
+    {
+      "strategy": "save",
+      "widths": [
+        390,
+        1440
+      ],
+      "detected": [
+        "narrowOverflow",
+        "wideOverflow"
+      ],
+      "missed": [
+        "lostWrite",
+        "wrongKey",
+        "narrowLostWrite",
+        "tabOnly",
+        "clippedLabel"
+      ],
+      "falseAlarms": [],
+      "clean": [
+        "healthy",
+        "responsive"
+      ]
+    },
+    {
+      "strategy": "reload",
+      "widths": [
+        390
+      ],
+      "detected": [
+        "lostWrite",
+        "wrongKey",
+        "narrowLostWrite",
+        "narrowOverflow"
+      ],
+      "missed": [
+        "wideOverflow",
+        "tabOnly",
+        "clippedLabel"
+      ],
+      "falseAlarms": [],
+      "clean": [
+        "healthy",
+        "responsive"
+      ]
+    },
+    {
+      "strategy": "reload",
+      "widths": [
+        1440
+      ],
+      "detected": [
+        "lostWrite",
+        "wrongKey",
+        "wideOverflow"
+      ],
+      "missed": [
+        "narrowLostWrite",
+        "narrowOverflow",
+        "tabOnly",
+        "clippedLabel"
+      ],
+      "falseAlarms": [],
+      "clean": [
+        "healthy",
+        "responsive"
+      ]
+    },
+    {
+      "strategy": "reload",
+      "widths": [
+        390,
+        1440
+      ],
+      "detected": [
+        "lostWrite",
+        "wrongKey",
+        "narrowLostWrite",
+        "narrowOverflow",
+        "wideOverflow"
+      ],
+      "missed": [
+        "tabOnly",
+        "clippedLabel"
+      ],
+      "falseAlarms": [],
+      "clean": [
+        "healthy",
+        "responsive"
+      ]
+    }
+  ],
+  "browser": "159.0.8154.107",
+  "finished": "2026-12-16T00:23:06.986Z"
+}

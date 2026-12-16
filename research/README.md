@@ -1,9 +1,20 @@
 # How Claude Code Desktop coordinates work
 
+English | [中文](README.zh.md)
+
 **Research brief · 15 December 2026**
 Windows · Claude Desktop 19.9903.1 · Claude Code 2.1.345 · DeepSeek Harness 0.3.0-rc.2
 
 The strongest finding is how closely Desktop connects the model's decisions to application state. A model can start a task and update its visible plan together, inspect the effect of an edit in a browser, and propose a next action that Desktop checks against the current workspace. DeepSeek Harness (DSH) already ships many of the same building blocks.
+
+## Where this research went
+
+This brief predates the fork's Claude Code parity work. Current state:
+
+- Every change, its default, files and verification: [docs/CHANGES-FROM-DSH.md](../docs/CHANGES-FROM-DSH.md).
+- Behavior UAT: 15 scripted cases in fresh git repositories, same local model for all conditions, 5 runs per case (3 for Claude Code) ([cases](uat/cases.mjs), [runner](uat/run.mjs), [report](uat/report-ab.md)). Pass rate: base 73% (95% Wilson 62–82%), EvenDeeper 92% (84–96%), Claude Code CLI on the same model 93% (82–98%). These runs predate read-before-edit, permission rules, thrash detection and the compaction manifest.
+- Request-level comparison with Claude Code on the same tasks: [forensics/request-audit.md](forensics/request-audit.md). Long-project comparison and harness factors: [forensics/claude-vs-dsh.md](forensics/claude-vs-dsh.md).
+- [Evidence ledger](LEDGER.md) · [capability study](CAPABILITIES.md) · [settings parity](SETTINGS-PARITY.md)
 
 ## Follow one request through the system
 

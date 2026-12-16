@@ -7,6 +7,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { z as zod } from 'zod'
 import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type { TodoItem } from './types.ts'
 
@@ -36,6 +37,47 @@ const REMINDER_PREFIX = [
   'Current todo list:',
 ].join('\n')
 const REMINDER_SUFFIX = '</system-reminder>'
+
+/** Nudge injected when work continues without an unfinished task list. */
+export const EMPTY_LIST_REMINDER = [
+  '<system-reminder>',
+  'No open task list is recorded for this work. If the task has three or more distinct steps or the user '
+    + 'asked for several things, call `' + TODO_WRITE_TOOL_NAME + '` now with one todo per step and keep it '
+    + 'updated as you go. Skip it for questions and single small edits. Keep this maintenance note out of '
+    + 'the response to the user.',
+  REMINDER_SUFFIX,
+].join('\n')
+/** One-time nudge injected before the first model step of a request that looks multi-deliverable. */
+export const MULTI_DELIVERABLE_REMINDER = [
+  '<system-reminder>',
+  'This request lists several deliverables. Before your first other tool call, call `' + TODO_WRITE_TOOL_NAME
+    + '` with one todo per deliverable, then keep it updated as you go. Keep this maintenance note out of the '
+    + 'response to the user.',
+  REMINDER_SUFFIX,
+].join('\n')
+
+const LIST_ITEM = /^\s*(?:\d+[.)]|[-*•])\s+\S/gm
+// A path-like token with an extension of 2+ characters, so `e.g.` and `i.e.` do not count.
+const FILE_TOKEN = /(?:[\w.-]+\/)*[\w-]+\.[A-Za-z][A-Za-z0-9]{1,4}\b/g
+const SEQUENCE_WORD = /\b(?:then|after that|afterwards|finally)\b/gi
+
+/**
+ * Whether user text plausibly asks for several deliverables: three or more list items, three or more distinct
+ * file-like names, or two or more sequencing words.
+ * @param text - the user's request text.
+ * @returns true when a task list is likely useful before the first step.
+ */
+export function looksMultiDeliverable(text: string): boolean {
+  if ((text.match(LIST_ITEM)?.length ?? 0) >= 3) return true
+  if (new Set(text.match(FILE_TOKEN)).size >= 3) return true
+  return (text.match(SEQUENCE_WORD)?.length ?? 0) >= 2
+}
+
+function userText(message: UserMessage): string {
+  if (message.source.kind !== 'user') return ''
+  return message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
+}
+
 const TRUNCATION_NOTICE =
   '[todo items outside this excerpt omitted; rebuild or clear the list instead of guessing their contents]'
 
@@ -55,12 +97,24 @@ export const todoItemSchema = zod.object({
 const todoReminderStateSchema = zod.object({
   unfinishedTodos: zod.array(todoItemSchema).nullable(),
   assistantMessagesSinceAnchor: zod.number(),
+  assistantMessagesWithoutList: zod.number(),
+  /** Reminders injected in the open turn while no unfinished list existed. */
+  emptyRemindersThisTurn: zod.number(),
 })
 
 /** Resolved reminder configuration consumed when reminders are enabled. */
 export interface ResolvedReminderConfig {
   intervalSteps: number
   maxReminderChars: number
+  /**
+   * Steps without an unfinished list before {@link EMPTY_LIST_REMINDER}; 0 disables it. Each later empty-list
+   * reminder in the same turn waits twice as long as the previous one.
+   */
+  emptyListIntervalSteps: number
+  /** Maximum reminders per turn while no unfinished list exists, counting {@link MULTI_DELIVERABLE_REMINDER}. */
+  emptyListMaxPerTurn: number
+  /** Inject {@link MULTI_DELIVERABLE_REMINDER} on a step whose entering user text {@link looksMultiDeliverable}. */
+  promptNudge: boolean
 }
 
 function renderReminder(todos: readonly TodoItem[], maxChars: number): string {
@@ -109,35 +163,50 @@ export async function installTodoReminder(
   ctx: Context,
   config: ResolvedReminderConfig,
 ): Promise<void> {
-  const { intervalSteps: interval, maxReminderChars } = config
+  const {
+    intervalSteps: interval,
+    maxReminderChars,
+    emptyListIntervalSteps: emptyInterval,
+    emptyListMaxPerTurn,
+    promptNudge,
+  } = config
 
   const projectionReady = ctx.sessionProjections.register({
     key: 'todoReminder',
-    stateVersion: 1,
+    stateVersion: 3,
     stateSchema: todoReminderStateSchema,
     init: () => ({
       unfinishedTodos: null,
       assistantMessagesSinceAnchor: 0,
+      assistantMessagesWithoutList: 0,
+      emptyRemindersThisTurn: 0,
     }),
     apply: (state, event) => {
+      if (event.type === 'turn/start') {
+        return state.emptyRemindersThisTurn === 0 ? state : { ...state, emptyRemindersThisTurn: 0 }
+      }
       if (event.type === 'todo/write') {
         const todos = event.data.todos
         const unfinishedTodos = todos.some(todo => todo.status !== 'completed') ? todos : null
         return {
+          ...state,
           unfinishedTodos,
           assistantMessagesSinceAnchor: 0,
+          assistantMessagesWithoutList: 0,
         }
       }
       if (event.type === 'user/message' && event.data.source.kind === REMINDER_SOURCE_NAME) {
-        return state.assistantMessagesSinceAnchor === 0
-          ? state
-          : { ...state, assistantMessagesSinceAnchor: 0 }
-      }
-      if (event.type === 'assistant/message' && state.unfinishedTodos !== null) {
         return {
           ...state,
-          assistantMessagesSinceAnchor: state.assistantMessagesSinceAnchor + 1,
+          assistantMessagesSinceAnchor: 0,
+          assistantMessagesWithoutList: 0,
+          emptyRemindersThisTurn: state.emptyRemindersThisTurn + (state.unfinishedTodos === null ? 1 : 0),
         }
+      }
+      if (event.type === 'assistant/message') {
+        return state.unfinishedTodos === null
+          ? { ...state, assistantMessagesWithoutList: state.assistantMessagesWithoutList + 1 }
+          : { ...state, assistantMessagesSinceAnchor: state.assistantMessagesSinceAnchor + 1 }
       }
       return state
     },
@@ -157,9 +226,20 @@ export async function installTodoReminder(
 
     const schedule = projectionHandle.stateOf(agent.session)
     const todos = schedule.unfinishedTodos
-    if (todos === null || schedule.assistantMessagesSinceAnchor < interval) return decision
-
-    const text = renderReminder(todos, maxReminderChars)
+    let text: string
+    if (todos === null) {
+      const sent = schedule.emptyRemindersThisTurn
+      if (sent >= emptyListMaxPerTurn) return decision
+      if (promptNudge && decision.messages.some(message => looksMultiDeliverable(userText(message)))) {
+        text = MULTI_DELIVERABLE_REMINDER
+      } else {
+        if (emptyInterval === 0 || schedule.assistantMessagesWithoutList < emptyInterval * 2 ** sent) return decision
+        text = EMPTY_LIST_REMINDER
+      }
+    } else {
+      if (schedule.assistantMessagesSinceAnchor < interval) return decision
+      text = renderReminder(todos, maxReminderChars)
+    }
     return {
       ...decision,
       messages: [

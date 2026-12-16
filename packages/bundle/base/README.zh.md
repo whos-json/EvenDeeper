@@ -67,6 +67,10 @@ kind: "package-bundle"
 
 本 bundle 统一挂载 [MCP 资源](../../mcp/mcp-resources/README.zh.md)一次。只需为所需服务器配置 [MCP 客户端条目](../../mcp/mcp-client/README.zh.md)。其他提供方挂载的客户端在所属作用域中也属于已配置状态。调用方作用域中没有已配置服务器时，不会获得 MCP 工具或提示词文本。
 
+它还挂载 [MCP 服务器管理器](../../mcp/mcp-manager/README.zh.md)及其 [Claude Code 服务器行](../../mcp/mcp-manager/README.zh.md#servers-from-claude-code-files)：`$DSH_HOME/settings.json` 的 `mcpServers` 键中的服务器在加载时启动，工作目录 `.mcp.json` 中的服务器只在批准后启动，因此审批策略为 `never` 的运行不会启动它们，除非该设置文件中的 `enabledMcpjsonServers` 或 `enableAllProjectMcpServers` 允许。
+
+[Claude Code 钩子桥接](../../experimental/hooks-claude-code/README.zh.md)运行 `$DSH_HOME/settings.json` 中 `hooks` key 下的 command 钩子，格式与 `~/.claude/settings.json` 相同，当该文件的 `trustedProjects` 列出项目根目录时，随后运行项目 `.claude/` 与 `.evendeeper/` 下 `settings.json` 与 `settings.local.json` 中的钩子。这些文件都不存在时不运行任何钩子，也不会记录 debug 级以上的日志。[工具权限规则](../../guard/tool-permission-rules/README.zh.md)从同样的文件读取 `permissions`，任一层的拒绝优先，其次是询问，最后是允许，项目的允许规则需要同样的信任。本 bundle 在破坏性和外部命令（例如 `git push`、`git reset --hard`、递归删除、发布包和部署）前询问；审批为 `never` 时此类调用会被拒绝并提示报告后停止，在 `danger-full-access` 下则直接运行。
+
 ### 各平台的 shell 工具
 
 在 macOS 与 Linux 上你获得 bash shell 工具；在 Windows 上则获得对应的 PowerShell 孪生工具，因此每台机器恰好有一套 shell 栈。各平台的安全行为完全一致。偏好不受沙盒约束的 PowerShell 执行器的 Windows 主机可以在其 profile patch 中切换 shell 行——切换必须同时禁用两个 PowerShell 行并重新启用两个 bash 行，否则 profile 无法加载。

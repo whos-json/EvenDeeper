@@ -65,6 +65,12 @@ export interface CuaConfig {
     /** Unbranded digest at the profile configuration boundary; admitted by the Config schema. */
     id: string
   }>
+  /**
+   * Opt-in applications granted for each requesting Session without a prompt, for autonomous runs; empty keeps asking.
+   * Entries match, case-insensitively, an application's display name, full executable path, or executable file name
+   * with or without its extension (for example `acs.exe`). Saved and session denials still win. Prefer full paths.
+   */
+  preGrantedApps: string[]
   /** Absolute executable inside the signed macOS helper .app; omission prepares the package-owned application. */
   helperPath?: string
   /** Maximum time in milliseconds for native component preparation. */
@@ -262,6 +268,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       : preference ? undefined : ctx.fiber.entry,
     native, createChannel: backend.createChannel,
     permissionParameters: backend.permissionParameters,
+    preGrantedApps: config.preGrantedApps,
     store: new CuaPermissionStore(ctx, config.allowedApps.map(grant => ({ ...grant, id: grant.id as CuaApplicationId })), config.timeoutMs),
   })
   ctx.effect(function* () {

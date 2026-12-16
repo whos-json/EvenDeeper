@@ -48,6 +48,10 @@ The tool returns the child's name immediately. The parent receives a completion 
 
 The limits section on the **Plugins → Subagent** page edits the Host’s `subagent` settings section. User values override this plugin's composition; reset removes the user override. `maxDepth` defaults to `1` and supplies the delegation tools' depth when their own configuration omits it. An explicit tool depth, including `provider-managed`, takes precedence. Depth `0` disables delegation through tools inheriting this setting; depth `1` permits direct children only. Changes apply on the next delegation attempt. Direct service callers continue to supply their own optional request depth.
 
+### Step budget
+
+Set `maxSteps` on the host plugin to cap model steps in each turn of an in-process child. It defaults to `15`; `0` disables the cap. The step that reaches the budget receives a `subagent-step-budget` notice asking for a partial report under "Done", "Remaining", and "Findings"; from then on the child's tool calls, except `structured_output`, are denied. The next reply becomes the activation's ordinary final answer with stop reason `completed`, so the parent can resume the child with `send_message` or reassign the remaining work. A child that still calls tools in that report step is stopped before another step, with stop reason `refusal`. Every turn, including a follow-up, starts a fresh budget; changes apply to children created afterwards. Out-of-process backends keep their own turn limits.
+
 ### Activation capacity
 
 Set `maxActiveSubagents` on the host plugin to limit live and materializing children in each subagent tree. It defaults to `8` and accepts positive safe integers. A top-level parent starts a pool shared by its local and external descendants; the root parent consumes no slot. Creation and cold resume reserve before yielding, and disposal returns the slot only after cleanup. A model-selection maintenance restoration reserves none. Instances with pending inbox work and stopping activations remain counted. Sending to a resident child reuses its slot. Delegation depth is a separate policy.
@@ -119,6 +123,7 @@ This section explains how the service is built and where the observable behavior
 | [`src/manager.ts`](src/manager.ts) | Unified startup, message admission, cold resume, runtime ownership, settlement, and disposal |
 | [`src/activation.ts`](src/activation.ts) | Execution records, capacity slots, child locks, and local output capture |
 | [`src/continuation-messages.ts`](src/continuation-messages.ts) | Agent messages, return guidance, and settlement notices |
+| [`src/step-budget.ts`](src/step-budget.ts) | Per-turn child step budget, partial-report notice, and the generic `attachReportBudget` that headless run budgets reuse |
 | [`src/structured.ts`](src/structured.ts) | Activation-scoped structured capture and guards |
 | [`src/types.ts`](src/types.ts) | Public request, result, and provider contracts |
 | [`src/descriptor.ts`](src/descriptor.ts) | Versioned `subagent/descriptor` session-event vocabulary |

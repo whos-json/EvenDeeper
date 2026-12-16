@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-每个宿主挂载一次管理器。它自己创建 MCP 客户端宿主，只通过它校验、挂载、探测和授权服务器。Web 与 Desktop profile 将它作为 [`dsh-web-app`](../../bundle/web-app/README.zh.md) 的 `mcp-manager` 行挂载，SDK profile 通过 [`dsh-sdk-app`](../../bundle/sdk-app/README.zh.md) 挂载同一行。其 volatile `config.servers` 存放配置条目；Settings 以所属条目 id 作为命名空间（下例为 `mcp`）。服务器也可以改为管理器行旁边[独立的一行](#declaring-a-server-as-its-own-row)。凭据模板与 OAuth 授权经凭据提供方解析，因此只要条目可能用到它们，就为该行加上 `inject: [credentials]`。
+每个宿主挂载一次管理器。它自己创建 MCP 客户端宿主，只通过它校验、挂载、探测和授权服务器。所有基于 [`dsh-base`](../../bundle/base/README.zh.md) 的 profile——CLI、headless、ACP、Web、Desktop 与 SDK——都把它作为 `mcp-manager` 行挂载；[`dsh-web-app`](../../bundle/web-app/README.zh.md) 与 [`dsh-sdk-app`](../../bundle/sdk-app/README.zh.md) 让这一行排在凭据提供方之后。其 volatile `config.servers` 存放配置条目；Settings 以所属条目 id 作为命名空间（下例为 `mcp`）。服务器也可以改为管理器行旁边[独立的一行](#declaring-a-server-as-its-own-row)。凭据模板与 OAuth 授权经凭据提供方解析，因此只要条目可能用到它们，就为该行加上 `inject: [credentials]`。
 
 ### 何时选择它
 
@@ -117,6 +117,13 @@ profile 的 `cordis.patch.yml` 会替换条目的完整 `servers` 映射。需�
 
 行与 `servers` 条目共用同一个服务器名的命名空间。行指名的服务器若已由某个 `servers` 条目持有，该行失败，条目照常提供服务，`enabled: false` 的条目也算在内；`servers` 的写入若指名了运行中的行所持有的服务器，会被拒绝。某一层在同一次编辑中删除一个 `servers` 条目并添加同名的行，服务器就移到这一行。行不接受 `enabled` 字段，config 带有它时该行失败，因此从 `servers` 条目照抄来的 `enabled: false` 不会让服务器被启动；行自己的 `disabled` 才是它的开关。Settings 不列出服务器行：行没有 volatile 字段，所以对行的每次编辑都会重启它。
 
+<a id="servers-from-claude-code-files"></a>
+### 来自 Claude Code 文件的服务器
+
+`@deepseek-ai/dsh-mcp-manager/claude-servers` 行注册 Claude Code 配置声明的服务器。`dsh-base` 将它挂载为 `mcp-claude-servers`，`projectRoot` 设为进程工作目录，`settingsPath` 设为 `$DSH_HOME/settings.json`。它在加载时读取一次 `settingsPath` 的 `mcpServers` 键（用户服务器），以及 `<projectRoot>/.mcp.json`、`.claude/settings.json` 与 `.claude/settings.local.json` 的 `mcpServers` 键（项目服务器；同名时后读的文件优先，项目服务器优先于用户服务器）。`{ "command", "args", "env" }` 成为 stdio 条目，`{ "type": "http", "url", "headers" }` 成为 streamable-http 条目；`${VAR}` 与 `${VAR:-default}` 从环境变量展开。变量未设置且无默认值、`"type": "sse"`、条目格式错误，或名字已被某个 `servers` 条目持有的服务器会被跳过并给出警告。
+
+用户服务器在加载时启动。项目服务器运行由仓库选择的命令或访问由仓库选择的 URL，因此只在批准后启动：`settingsPath` 中的 `enableAllProjectMcpServers: true` 或 `enabledMcpjsonServers` 列出其名字时直接启动，`disabledMcpjsonServers` 则拒绝它。否则该行在下一个 agent step 向[审批服务](../../interaction/user-approval/README.zh.md)询问一次：`allowed-once` 注册该服务器；`rejected`（无人值守运行的 `never` 策略）与 `unavailable`（没有应答方）让它保持停止并给出警告。项目文件不能批准自己的服务器，项目服务器也不能使用 `${credential:REF}` 模板。step 的工具列表在询问之前已经确定，所以获批的服务器从下一个 step 起提供工具；agent 创建会等待加载时注册的服务器完成第一次连接尝试。
+
 ### 管理配置的服务器
 
 Settings 写入经 ConfigEditor 持久化并检查 revision；Loader 更新 volatile 配置，无需重新挂载管理器。每次提交的配置变更都会对账编队：新的启用条目挂载，被移除的条目卸载，`enabled: false` 卸载实例但保留条目在列表中，其余任何字段变化只重建那一个实例、未变的同级继续运行。通过 Settings 可以覆盖或停用继承的服务器；删除继承的服务器会恢复其基层配置。只有用户层新增的服务器才可移除。坏条目——缺 `command`、带跨传输字段、模板写错，或使用了插件已注册的名字——在写入处被拒绝，因此文档绝不会存下管理器无法执行的服务器。
@@ -194,6 +201,7 @@ export function apply(ctx: Context): void {
 | [`src/index.ts`](src/index.ts) | 服务本体：schema、校验、注册、对账、restart、probe、watch、状态注册表 |
 | [`src/entry.ts`](src/entry.ts) | 单个条目的字段，以及服务与服务器行共用的 schema |
 | [`src/server-row.ts`](src/server-row.ts) | 服务器行插件（`./server`）：一行注册一台服务器 |
+| [`src/claude-servers.ts`](src/claude-servers.ts) | Claude Code 服务器行（`./claude-servers`）：读取 `mcpServers` 文件，并以审批把关项目服务器 |
 | [`src/types.ts`](src/types.ts) | 状态联合、列表视图与 `mcp-manager/status` 事件声明（`./types`） |
 
 ### 生命周期要点
@@ -234,6 +242,7 @@ export function apply(ctx: Context): void {
 
 - **OAuth 登录界面只随插件账号提供**——[`dsh-mcp-account`](../mcp-account/README.zh.md) 为向它注册的插件服务器在**插件**页面显示账号，实验性的[“连接器”标签](../../experimental/client-ui-connectors/README.zh.md)会注册每个已开启的 OAuth 服务器行；其他服务器没有浏览器界面可以授权，因为授权只经由宿主上的调用方执行。
 - **只治理全局面**——agent preset 或静态 `cordis.yml` 行挂载的实例既不被列出也不受治理；静态实例只在受管条目试图复用其名字时以 `serverName` 冲突现身。
+- **Claude Code 文件只读取一次**——对 `.mcp.json` 或 `settings.json` 的修改在 `mcp-claude-servers` 行重新加载时生效；批准在该行的生命周期内有效，不会写回文件。mcp-client 没有 SSE 传输，因此 SSE 服务器会被跳过。
 - **重建存在工具空窗**——变更的条目先销毁再重挂，其工具会从模型工具集消失直到新实例完成初次同步；没有旧代继续服务到换代完成的交接。
 - **注册条目由其插件固定**——Settings 无法覆盖注册条目的预算；注册插件需要的可调参数放在它自己的配置中。
 - **只有实验性的“连接器”标签可以编辑服务器行**——[“连接器”标签](../../experimental/client-ui-connectors/README.zh.md)（随附的 profile 默认不启用）可以新增、编辑、开关和移除 profile 的服务器行；没有它时，行在组合文件中编辑。Settings 只编辑 `servers` 字典，管理器的 Remote 也没有写入行的方法。

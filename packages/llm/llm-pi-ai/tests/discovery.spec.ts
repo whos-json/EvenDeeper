@@ -550,10 +550,11 @@ const RECORDED_LISTINGS = [
     file: 'openrouter-2026-09-02.json',
     api: 'openai-completions',
     models: [
-      { id: 'anthropic/claude-fable-5.1', name: 'Anthropic: Claude Fable 5.1', contextWindow: 1_000_000, maxTokens: 128_000 },
+      // Modalities this build does not model (file, audio, video) are dropped.
+      { id: 'anthropic/claude-fable-5.1', name: 'Anthropic: Claude Fable 5.1', contextWindow: 1_000_000, maxTokens: 128_000, inputModalities: ['text', 'image'] },
       // The router's own aggregate route reports no completion cap.
-      { id: 'openrouter/auto-beta', name: 'Auto Router (Beta)', contextWindow: 2_000_000 },
-      { id: 'deepseek/deepseek-v4-flash', name: 'DeepSeek: DeepSeek V4 Flash 0423', contextWindow: 1_048_576, maxTokens: 384_000 },
+      { id: 'openrouter/auto-beta', name: 'Auto Router (Beta)', contextWindow: 2_000_000, inputModalities: ['text', 'image'] },
+      { id: 'deepseek/deepseek-v4-flash', name: 'DeepSeek: DeepSeek V4 Flash 0423', contextWindow: 1_048_576, maxTokens: 384_000, inputModalities: ['text'] },
     ],
   },
   {
@@ -575,6 +576,33 @@ const RECORDED_LISTINGS = [
       { id: 'deepseek-v4-pro', name: 'deepseek-v4-pro' },
       { id: 'deepseek-v4-flash-vision-exp', name: 'deepseek-v4-flash-vision-exp' },
     ],
+  },
+  {
+    name: 'Basalt GET /v1/models',
+    file: 'basalt-2026-12-16.json',
+    api: 'openai-completions',
+    models: [
+      { id: 'qwen4-abliterated-nvfp4', name: 'qwen4-abliterated-nvfp4', contextWindow: 196_608, inputModalities: ['text', 'image'] },
+    ],
+  },
+  {
+    name: 'vLLM GET /v1/models',
+    file: 'vllm-reference.json',
+    api: 'openai-completions',
+    models: [{ id: 'Qwen/Qwen3-8B', name: 'Qwen/Qwen3-8B', contextWindow: 40_960 }],
+  },
+  {
+    name: 'llama.cpp server GET /v1/models',
+    file: 'llama-cpp-reference.json',
+    api: 'openai-completions',
+    // Only the trained context is listed; the served n_ctx is not.
+    models: [{ id: 'qwen.gguf', name: 'qwen.gguf', contextWindow: 32_768 }],
+  },
+  {
+    name: 'LM Studio GET /api/v0/models',
+    file: 'lm-studio-reference.json',
+    api: 'openai-completions',
+    models: [{ id: 'qwen3-8b', name: 'qwen3-8b', contextWindow: 32_768 }],
   },
   {
     name: "Anthropic's documented GET /v1/models example",

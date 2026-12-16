@@ -5,7 +5,8 @@
  * `--session-id` names), drives the task to quiescence, streams provider
  * reasoning to stderr, flushes its Session, prints the final assistant text to
  * stdout, and exits. With `--json` it projects the run as newline-delimited
- * events instead of the final text.
+ * events instead of the final text. Optional root-agent budgets (steps, total
+ * tokens, wall clock) end an unattended run with a partial report.
  *
  * @module @deepseek-ai/dsh-headless
  */
@@ -38,6 +39,7 @@ import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from './startup.ts'
 import { internals } from './runner-internals.ts'
 import { projectJsonRun, boundJsonLine } from './json-stream.ts'
+import { createRunBudget, hasRunBudget, type RunBudget, type RunBudgetLimits } from './budget.ts'
 
 /** Stable Cordis plugin name. */
 export const name = 'headless-runner'
@@ -57,6 +59,12 @@ export interface Config {
   permissionMode?: string
   /** Approval behavior applied after preset selection; an explicit CLI flag takes precedence. Omission keeps current policy. */
   approvalPolicy?: ApprovalPolicy
+  /** Root-agent model-step budget across the run; an explicit CLI flag takes precedence. Omission is unbounded. */
+  maxSteps?: number
+  /** Cumulative input plus output token budget; an explicit CLI flag takes precedence. Omission is unbounded. */
+  maxTokensTotal?: number
+  /** Wall-clock budget in milliseconds from task submission; an explicit CLI flag takes precedence. Omission is unbounded. */
+  timeoutMs?: number
 }
 
 export const Config: z<Config> = z.object({
@@ -65,6 +73,9 @@ export const Config: z<Config> = z.object({
   json: z.boolean(),
   permissionMode: z.string(),
   approvalPolicy: z.union([...APPROVAL_POLICIES]),
+  maxSteps: z.natural().min(1),
+  maxTokensTotal: z.natural().min(1),
+  timeoutMs: z.natural().min(1),
 })
 
 /** Outcome of one owned run interval. */
@@ -334,6 +345,16 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
     throw new Error('a task is required, for example: dsh --profile headless "run the tests"')
   }
 
+  const limits: RunBudgetLimits = {
+    maxSteps: startup?.maxSteps ?? config.maxSteps,
+    maxTokensTotal: startup?.maxTokensTotal ?? config.maxTokensTotal,
+    timeoutMs: startup?.timeoutMs ?? config.timeoutMs,
+  }
+  // dsh-subagent is an optional peer, so only a budgeted run loads it.
+  const budget: RunBudget | undefined = hasRunBudget(limits)
+    ? createRunBudget(limits, await import('@deepseek-ai/dsh-subagent'))
+    : undefined
+
   const selection = defaultModel.currentSelection()
   const agentOptions: AgentOptions = { ...selection }
   // This bundle composes no preset roster, so the model-facing rows sit in the
@@ -353,6 +374,7 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
       agent.model.select(configured)
     }
     installModelSelection(agentCtx)
+    budget?.setup(agentCtx, agent)
   }
   const sessionId = brandString<SessionId>(config.sessionId ?? `session-${randomUUID()}`)
   const fs = ctx.get('fs')
@@ -402,6 +424,7 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
   })
   try {
     try {
+      budget?.start()
       agent.followup(createUserMessage({
         content: [{ type: 'text', text: task }],
         source: { kind: 'user' },
@@ -420,12 +443,15 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
     await sessions.flush(agent.session)
     if (failure !== undefined) throw failure.error
     if (foldFailure !== undefined) throw foldFailure.error
+    const stop = budget?.stop
     if (projection === undefined) io.stdout.write(outcome.text + '\n')
-    else projection.finish(outcome.text, outcome.reason)
+    else projection.finish(outcome.text, stop === undefined ? outcome.reason : { ...stop, turnReason: outcome.reason ?? null })
     if (outcome.reason?.kind === 'error') {
       io.stderr.write(`dsh: ${outcome.reason.error.code}: ${outcome.reason.error.message}\n`)
     }
-    io.exit(outcome.reason?.kind === 'completed' ? 0 : 1)
+    // A budget stop is an incomplete task even when the report turn completed.
+    if (stop !== undefined) io.stderr.write(`dsh: ${stop.kind}: run budget reached; the answer is a partial report\n`)
+    io.exit(outcome.reason?.kind === 'completed' && stop === undefined ? 0 : 1)
   } finally {
     stopErrors()
     stopTerminals()

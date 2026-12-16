@@ -29,6 +29,7 @@ import type {
 } from '@deepseek-ai/dsh-fs'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
+import { FILE_STATE_CURRENT_NOTE } from '../src/mutation-result.ts'
 import { STREAM_MIN_SIZE } from '../src/read.ts'
 import { formatReadOutput } from '../src/read-render.ts'
 import type { FileReadOutcome } from '../src/read-render.ts'
@@ -526,7 +527,7 @@ describe('write tool', () => {
     expect(result.isError).toBe(false)
     if (result.isError) throw new Error('expected write success')
     expect(result.value).toEqual({ path: '/abs/a.txt', operation: 'create', before: null, after: 'hi' })
-    expect(text(result)).toContain('Created file')
+    expect(text(result)).toContain(`Created file ${FILE_STATE_CURRENT_NOTE}`)
     expect(fs.writeIntents).toEqual([{ kind: 'createIfAbsent' }])
   })
 
@@ -557,7 +558,7 @@ describe('edit tool', () => {
     const result = await call(ctx, 'edit', { file_path: 'a.txt', old_string: 'a', new_string: 'b' }, { session })
     if (result.isError) throw new Error('expected edit success')
     expect(result.value).toEqual({ path: '/abs/a.txt', before: 'a', after: 'b' })
-    expect(text(result)).toBe('The file /abs/a.txt has been updated successfully.')
+    expect(text(result)).toBe(`The file /abs/a.txt has been updated successfully. ${FILE_STATE_CURRENT_NOTE}`)
   })
 
   it('formats the replace_all success message distinctly', async () => {
@@ -566,7 +567,7 @@ describe('edit tool', () => {
     fs.files.set('key:a.txt', 'a a a')
     await call(ctx, 'read', { file_path: 'a.txt' }, { session })
     const result = await call(ctx, 'edit', { file_path: 'a.txt', old_string: 'a', new_string: 'b', replace_all: true }, { session })
-    expect(text(result)).toBe('The file /abs/a.txt has been updated. All occurrences were successfully replaced.')
+    expect(text(result)).toBe(`The file /abs/a.txt has been updated. All occurrences were successfully replaced. ${FILE_STATE_CURRENT_NOTE}`)
   })
 
   it('rejects identical old/new strings', async () => {
@@ -1277,7 +1278,7 @@ describe('filesystem guidance registered with its tools', () => {
 
 /** Preserve the default persona and exact section separators in the oracle. */
 function withPersona(...sections: string[]): string {
-  return ['You are an AI agent powered by DeepSeek Harness.', ...sections].join('\n\n')
+  return ['You are an AI agent powered by EvenDeeper.', ...sections].join('\n\n')
 }
 
 /** Schema assembly only: these cases never execute user code. */

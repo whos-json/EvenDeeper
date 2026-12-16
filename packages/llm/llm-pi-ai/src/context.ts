@@ -385,3 +385,22 @@ async function toPiContextWithImages(
 
   return piContext(split.systemPrompt, options, messages)
 }
+
+/**
+ * Remove thinking from the assistant messages of completed turns. The last
+ * assistant message without a tool call ends the latest completed turn; it and
+ * every earlier assistant message lose their thinking blocks, while assistant
+ * messages after it, which belong to the tool rounds of the turn in progress,
+ * keep theirs for providers that require same-turn reasoning replay.
+ * @param context - converted request context.
+ * @returns the input when nothing was removed, otherwise a copy without completed-turn thinking.
+ */
+export function withoutCompletedTurnThinking(context: PiContext): PiContext {
+  const boundary = context.messages.findLastIndex(message =>
+    message.role === 'assistant' && !message.content.some(block => block.type === 'toolCall'))
+  const messages = context.messages.map((message, index) =>
+    index > boundary || message.role !== 'assistant' || !message.content.some(block => block.type === 'thinking')
+      ? message
+      : { ...message, content: message.content.filter(block => block.type !== 'thinking') })
+  return messages.some((message, index) => message !== context.messages[index]) ? { ...context, messages } : context
+}

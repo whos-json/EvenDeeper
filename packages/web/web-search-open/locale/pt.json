@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Pesquisa com SearXNG, Brave e Tavily",
+    "description": "Pesquise na web por meio de uma instância SearXNG auto-hospedada ou de uma chave de API do Brave Search ou do Tavily."
+  }
+}

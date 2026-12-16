@@ -185,7 +185,30 @@ describe('headless command-line provider', () => {
     expect(JSON.parse(observed.out)).toMatchObject({ type: 'error' })
   })
 
-  it.each(['--add-dir', '--permission-mode', '--approval-policy'])('does not treat an operand of %s as the JSON flag', async (option) => {
+  it('publishes run budgets with the timeout in milliseconds', async () => {
+    const { task } = await bootStartup(['--max-steps', '5', '--max-tokens-total', '20000', '--timeout', '10m', 'do it'])
+    expect(task).toMatchObject({ maxSteps: 5, maxTokensTotal: 20000, timeoutMs: 600_000 })
+  })
+
+  it.each([['90', 90_000], ['1500ms', 1500], ['2h', 7_200_000]])('parses --timeout %s', async (value, ms) => {
+    const { task } = await bootStartup(['--timeout', value, 'do it'])
+    expect(task).toMatchObject({ timeoutMs: ms })
+  })
+
+  it.each([
+    ['--max-steps', '0'],
+    ['--max-steps', '2.5'],
+    ['--max-tokens-total', '-1'],
+    ['--timeout', '0s'],
+    ['--timeout', '5d'],
+  ])('rejects an invalid budget before the runner mounts: %s %s', async (...args) => {
+    const { task, observed } = await bootStartup(['--json', ...args, 'do it'])
+    expect(task).toBeUndefined()
+    expect(observed.exits).toEqual([1])
+    expect(JSON.parse(observed.out)).toMatchObject({ type: 'error', message: expect.stringContaining(args[0]) as string })
+  })
+
+  it.each(['--add-dir', '--permission-mode', '--approval-policy', '--max-steps', '--max-tokens-total', '--timeout'])('does not treat an operand of %s as the JSON flag', async (option) => {
     const { observed } = await bootStartup([option, '--json', 'do it'])
     expect(observed.out).not.toContain('"type":"error"')
   })

@@ -137,6 +137,8 @@ function normalConfig(
   return {
     mode: 'normal',
     maxRetries: 2,
+    // Bounded-count tests opt out of the time-budgeted outage continuation.
+    outage: { budgetMs: 0 },
     ...policy,
     backoff: {
       initialDelayMs: 500,

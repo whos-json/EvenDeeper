@@ -308,9 +308,65 @@
     - id: tool-jobs
       name: '@deepseek-ai/dsh-tool-jobs'
 
+    # Claude Code parity: edits to a file the agent has not read, or that changed since, are refused.
     - id: fs-observation-policy
       name: '@deepseek-ai/dsh-fs-observation-policy'
-      disabled: true
+
+    # Claude Code parity: deny/ask/allow rules (also read from the user settings.json and the project's
+    # .claude/ and .evendeeper/ settings files) and read-only plan mode. The ask rules gate destructive and
+    # external commands: they prompt under approval `ask`, are refused with a report-and-stop hint under
+    # approval `never`, and pass under danger-full-access.
+    - id: tool-permission-rules
+      name: '@deepseek-ai/dsh-tool-permission-rules'
+      config:
+        settingsPath: !!js dshHomePath('settings.json')
+        ask:
+          - 'bash(git push:*)'
+          - 'bash(git reset --hard:*)'
+          - 'bash(git clean:*)'
+          - 'bash(git checkout --:*)'
+          - 'bash(rm -r:*)'
+          - 'bash(rm -rf:*)'
+          - 'bash(rm -fr:*)'
+          - 'bash(rm -R:*)'
+          - 'bash(rm -Rf:*)'
+          - 'bash(rm --recursive:*)'
+          - 'bash(npm publish:*)'
+          - 'bash(pnpm publish:*)'
+          - 'bash(yarn publish:*)'
+          - 'bash(yarn npm publish:*)'
+          - 'bash(gh pr merge:*)'
+          - 'bash(gh release create:*)'
+          - 'bash(docker push:*)'
+          - 'bash(kubectl apply:*)'
+          - 'bash(kubectl delete:*)'
+          - 'bash(terraform apply:*)'
+          - 'bash(terraform destroy:*)'
+          - 'pwsh(git push:*)'
+          - 'pwsh(git reset --hard:*)'
+          - 'pwsh(git clean:*)'
+          - 'pwsh(git checkout --:*)'
+          - 'pwsh(rm -r:*)'
+          - 'pwsh(rm -rf:*)'
+          - 'pwsh(Remove-Item *-Recurse*)'
+          - 'pwsh(rm *-Recurse*)'
+          - 'pwsh(ri *-Recurse*)'
+          - 'pwsh(del *-Recurse*)'
+          - 'pwsh(rd:*)'
+          - 'pwsh(rmdir:*)'
+          - 'pwsh(npm publish:*)'
+          - 'pwsh(pnpm publish:*)'
+          - 'pwsh(yarn publish:*)'
+          - 'pwsh(yarn npm publish:*)'
+          - 'pwsh(gh pr merge:*)'
+          - 'pwsh(gh release create:*)'
+          - 'pwsh(docker push:*)'
+          - 'pwsh(kubectl apply:*)'
+          - 'pwsh(kubectl delete:*)'
+          - 'pwsh(terraform apply:*)'
+          - 'pwsh(terraform destroy:*)'
+        readOnly:
+          when: plan-mode
 
     - id: tool-fs
       name: '@deepseek-ai/dsh-tool-fs'
@@ -324,6 +380,13 @@
       name: '@deepseek-ai/dsh-agent-instructions'
       config:
         maxBytes: 65536
+
+    # Claude Code command hooks from the `hooks` key of `$DSH_HOME/settings.json`
+    # (the `~/.claude/settings.json` format). A missing file registers no hooks.
+    - id: hooks-claude-code
+      name: '@deepseek-ai/dsh-hooks-claude-code'
+      config:
+        configPath: !!js dshHomePath('settings.json')
 
     - id: skill
       name: '@deepseek-ai/dsh-skill'
@@ -485,6 +548,12 @@
         # state, so a repeat after one is not a loop.
         restartCountAfter: [wait_agent, job_output, ask_user_question]
         argumentsPreviewChars: 500
+        # Claude Code parity: break edit/revert and same-failure loops, then ask for an honest status.
+        thrash:
+          enabled: true
+          revertRepeats: 2
+          failureRepeats: 3
+        escalate: true
 
     # The shared base enables the stable model-facing web_search and web_fetch
     # tools. The Web app disables this host row and composes both tools per agent
@@ -534,6 +603,20 @@
 
     - id: mcp-resources
       name: '@deepseek-ai/dsh-mcp-resources'
+
+    # One shared MCP server fleet. Credential templates resolve through the
+    # credentials provider when one is mounted; the Web and SDK applications
+    # order the manager after it.
+    - id: mcp-manager
+      name: '@deepseek-ai/dsh-mcp-manager'
+
+    # Claude Code parity: servers from `mcpServers` in `$DSH_HOME/settings.json`
+    # and, after approval, from the project's `.mcp.json` and `.claude/settings*.json`.
+    - id: mcp-claude-servers
+      name: '@deepseek-ai/dsh-mcp-manager/claude-servers'
+      config:
+        projectRoot: !!js process.cwd()
+        settingsPath: !!js dshHomePath('settings.json')
 
     # ── rows every mode mounts, whose values each overlay may state ──────────────
 

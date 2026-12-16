@@ -310,6 +310,9 @@ export function apply(ctx: Context, config: Config): void {
         + ` sending that message as provider-neutral content (${reason})`,
       )
     },
+    onLimitDiscoveryFailed: ({ provider, error }) => {
+      ctx.logger.debug(`llm-pi-ai: could not read served limits for route "${provider}"; keeping configured limits`, error)
+    },
     onThinkingOmitted: ({ provider, model, count }) => {
       ctx.logger.debug(`llm-pi-ai: omitted stale thinking from ${count} assistant message(s) for route "${provider}/${model}"`)
     },

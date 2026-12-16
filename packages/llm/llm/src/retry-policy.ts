@@ -24,6 +24,14 @@ const DEFAULT_RETRYABLE_CODES: readonly BuiltinLlmFailureCode[] = Object.freeze(
   'TIMEOUT',
   'TRANSPORT',
 ])
+const DEFAULT_OUTAGE_BUDGET_MS = 30 * 60_000
+const DEFAULT_OUTAGE_MAX_DELAY_MS = 3 * 60_000
+const DEFAULT_OUTAGE_CODES: readonly BuiltinLlmFailureCode[] = Object.freeze([
+  'RATE_LIMIT',
+  'SERVER',
+  'TIMEOUT',
+  'TRANSPORT',
+])
 
 /** Bounded exponential backoff with symmetric jitter around each local delay. */
 export interface BackoffConfig {
@@ -33,6 +41,21 @@ export interface BackoffConfig {
   maxDelayMs?: number
   /** Symmetric random multiplier range around one (default 0.1). */
   jitterRatio?: number
+}
+
+/**
+ * Time-budgeted retry of an unreachable or overloaded provider. Once a failure
+ * with one of `codes` exhausts `maxRetries`, the same retry chain continues with
+ * exponential backoff capped at `maxDelayMs` until `budgetMs` has passed since
+ * the chain's first retry, so an overnight run survives a model-server restart.
+ */
+export interface OutageRetryConfig {
+  /** Wall-clock milliseconds one retry chain may span; 0 disables outage retry (default 1800000). */
+  budgetMs?: number
+  /** Largest delay between outage retries in milliseconds, also the largest accepted provider delay (default 180000). */
+  maxDelayMs?: number
+  /** Failure codes that count as an outage (default RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT). */
+  codes?: string[]
 }
 
 /** Current bounded transient retry behavior for one provider route. */
@@ -45,6 +68,8 @@ export interface NormalRetryPolicyConfig {
   retryableCodes?: string[]
   /** Local exponential-backoff and jitter configuration. */
   backoff?: BackoffConfig
+  /** Time-budgeted continuation for outage failures after `maxRetries`. */
+  outage?: OutageRetryConfig
 }
 
 /** Unbounded retry behavior for every model-request failure on one provider route. */
@@ -65,11 +90,19 @@ export interface ResolvedRetryBackoff {
   readonly jitterRatio: number
 }
 
+/** Fully resolved outage continuation of a normal policy. */
+export interface ResolvedOutageRetry {
+  readonly budgetMs: number
+  readonly maxDelayMs: number
+  readonly codes: readonly string[]
+}
+
 /** Fully resolved bounded transient retry policy. */
 export interface ResolvedNormalRetryPolicy extends ResolvedRetryBackoff {
   readonly mode: 'normal'
   readonly maxRetries: number
   readonly retryableCodes: readonly string[]
+  readonly outage: ResolvedOutageRetry
 }
 
 /** Fully resolved unbounded retry policy. */
@@ -88,6 +121,13 @@ const backoffSchema: z<BackoffConfig> = z.object({
   jitterRatio: z.number().min(0).max(1).default(DEFAULT_JITTER_RATIO),
 })
 
+const outageSchema: z<OutageRetryConfig> = z.object({
+  budgetMs: z.number().min(0).max(Number.MAX_SAFE_INTEGER).default(DEFAULT_OUTAGE_BUDGET_MS),
+  maxDelayMs: z.number().min(Number.MIN_VALUE).max(MAX_TIMER_DELAY_MS).default(DEFAULT_OUTAGE_MAX_DELAY_MS),
+  codes: z.array(z.union([...RETRY_CODE_CHOICES.map(code => z.const(code)), z.string().min(1)]))
+    .default([...DEFAULT_OUTAGE_CODES]),
+})
+
 const normalPolicySchema: z<NormalRetryPolicyConfig> = z.object({
   mode: z.const('normal').required(),
   maxRetries: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(DEFAULT_MAX_RETRIES),
@@ -96,6 +136,7 @@ const normalPolicySchema: z<NormalRetryPolicyConfig> = z.object({
   retryableCodes: z.array(z.union([...RETRY_CODE_CHOICES.map(code => z.const(code)), z.string().min(1)]))
     .min(1).default([...DEFAULT_RETRYABLE_CODES]),
   backoff: backoffSchema,
+  outage: outageSchema,
 })
 
 const alwaysPolicySchema: z<AlwaysRetryPolicyConfig> = z.object({
@@ -110,14 +151,15 @@ export const RetryPolicySchema: z<RetryPolicyConfig> = z.union([
 ])
 
 const NORMAL_POLICY_KEYS: ReadonlySet<string> = new Set([
-  'mode', 'maxRetries', 'retryableCodes', 'backoff',
+  'mode', 'maxRetries', 'retryableCodes', 'backoff', 'outage',
 ])
 // Layered configuration can retain normal-only fields after switching modes;
 // always mode ignores those inactive values while still rejecting unknown keys.
 const ALWAYS_POLICY_KEYS: ReadonlySet<string> = new Set([
-  'mode', 'maxRetries', 'retryableCodes', 'backoff',
+  'mode', 'maxRetries', 'retryableCodes', 'backoff', 'outage',
 ])
 const BACKOFF_KEYS: ReadonlySet<string> = new Set(['initialDelayMs', 'maxDelayMs', 'jitterRatio'])
+const OUTAGE_KEYS: ReadonlySet<string> = new Set(['budgetMs', 'maxDelayMs', 'codes'])
 
 function validateKeys(value: object, allowed: ReadonlySet<string>, path: string): void {
   for (const key of Object.keys(value)) {
@@ -147,6 +189,26 @@ function resolveBackoff(config: BackoffConfig | undefined, path: string): Resolv
   return Object.freeze({ initialDelayMs, maxDelayMs, jitterRatio })
 }
 
+function resolveOutage(config: OutageRetryConfig | undefined, path: string): ResolvedOutageRetry {
+  if (config !== undefined) validateKeys(config, OUTAGE_KEYS, path)
+  const budgetMs = config?.budgetMs ?? DEFAULT_OUTAGE_BUDGET_MS
+  const maxDelayMs = config?.maxDelayMs ?? DEFAULT_OUTAGE_MAX_DELAY_MS
+  const codes = config?.codes ?? [...DEFAULT_OUTAGE_CODES]
+  if (!Number.isSafeInteger(budgetMs) || budgetMs < 0) {
+    throw new Error(`${path}.budgetMs must be a non-negative safe integer`)
+  }
+  if (!Number.isFinite(maxDelayMs) || maxDelayMs <= 0 || maxDelayMs > MAX_TIMER_DELAY_MS) {
+    throw new Error(`${path}.maxDelayMs must be a positive finite number no greater than ${MAX_TIMER_DELAY_MS}`)
+  }
+  if (codes.some(code => typeof code !== 'string' || code.length === 0)) {
+    throw new Error(`${path}.codes must contain only non-empty strings`)
+  }
+  if (new Set(codes).size !== codes.length) {
+    throw new Error(`${path}.codes must not contain duplicates`)
+  }
+  return Object.freeze({ budgetMs, maxDelayMs, codes: Object.freeze([...codes]) })
+}
+
 /**
  * Validate, default, and detach one provider-owned retry policy.
  * @param config - optional provider configuration; omission selects normal defaults.
@@ -162,6 +224,7 @@ export function resolveRetryPolicy(
       mode: 'normal',
       maxRetries: DEFAULT_MAX_RETRIES,
       retryableCodes: DEFAULT_RETRYABLE_CODES,
+      outage: resolveOutage(undefined, `${path}.outage`),
       ...resolveBackoff(undefined, `${path}.backoff`),
     })
   }
@@ -187,6 +250,7 @@ export function resolveRetryPolicy(
         mode: 'normal',
         maxRetries,
         retryableCodes: Object.freeze([...retryableCodes]),
+        outage: resolveOutage(config.outage, `${path}.outage`),
         ...resolveBackoff(config.backoff, `${path}.backoff`),
       })
     }

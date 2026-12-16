@@ -30,9 +30,9 @@ export const zh = {
   'action.skip': '跳过',
   'action.next': '下一题',
   'plan.header': '计划待审',
-  'plan.approve': '同意执行',
+  'plan.approve': '批准计划',
   'plan.decline': '拒绝',
-  'plan.discuss': '要求修改',
+  'plan.discuss': '继续规划',
 } satisfies Record<string, string>
 
 /** The question namespace key union. */
@@ -68,9 +68,9 @@ export const en = {
   'action.skip': 'Skip',
   'action.next': 'Next',
   'plan.header': 'Plan review',
-  'plan.approve': 'Approve',
+  'plan.approve': 'Approve plan',
   'plan.decline': 'Refuse',
-  'plan.discuss': 'Request changes',
+  'plan.discuss': 'Keep planning',
 } satisfies Record<QuestionKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -103,9 +103,9 @@ export const ja = {
   'action.skip': 'スキップ',
   'action.next': '次へ',
   'plan.header': '計画のレビュー',
-  'plan.approve': '承認',
+  'plan.approve': '計画を承認',
   'plan.decline': '拒否',
-  'plan.discuss': '変更を依頼',
+  'plan.discuss': '計画を続ける',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -138,9 +138,9 @@ export const es = {
   'action.skip': 'Saltar',
   'action.next': 'Siguiente',
   'plan.header': 'Revisión del plan',
-  'plan.approve': 'Aprobar',
+  'plan.approve': 'Aprobar plan',
   'plan.decline': 'Rechazar',
-  'plan.discuss': 'Solicitar cambios',
+  'plan.discuss': 'Seguir planificando',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -173,9 +173,9 @@ export const fr = {
   'action.skip': 'Sauter',
   'action.next': 'Suivant',
   'plan.header': 'Révision des plans',
-  'plan.approve': 'Approuver',
+  'plan.approve': 'Approuver le plan',
   'plan.decline': 'Refuser',
-  'plan.discuss': 'Demander des modifications',
+  'plan.discuss': 'Continuer à planifier',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -208,9 +208,9 @@ export const de = {
   'action.skip': 'Überspringen',
   'action.next': 'Weiter',
   'plan.header': 'Planüberprüfung',
-  'plan.approve': 'Genehmigen',
+  'plan.approve': 'Plan genehmigen',
   'plan.decline': 'Ablehnen',
-  'plan.discuss': 'Fordern Sie Änderungen an',
+  'plan.discuss': 'Weiter planen',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -243,9 +243,9 @@ export const ru = {
   'action.skip': 'Пропустить',
   'action.next': 'Далее',
   'plan.header': 'Обзор плана',
-  'plan.approve': 'Утвердить',
+  'plan.approve': 'Утвердить план',
   'plan.decline': 'Отказаться',
-  'plan.discuss': 'Запросить изменения',
+  'plan.discuss': 'Продолжить планирование',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -278,7 +278,7 @@ export const pt = {
   'action.skip': 'Pular',
   'action.next': 'Próximo',
   'plan.header': 'Revisão do plano',
-  'plan.approve': 'Aprovar',
+  'plan.approve': 'Aprovar plano',
   'plan.decline': 'Recusar',
-  'plan.discuss': 'Solicitar alterações',
+  'plan.discuss': 'Continuar planejando',
 } satisfies Record<keyof typeof en, string>

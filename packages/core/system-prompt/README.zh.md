@@ -45,7 +45,7 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `includeHarnessIdentity` | `true` | 是否包含顺序为 −1000 的第一方固定开场白 `You are an AI agent powered by DeepSeek Harness.`。仅当兼容性部署拥有完整系统提示词时设为 false。 |
+| `includeHarnessIdentity` | `true` | 是否包含顺序为 −1000 的第一方固定开场白 `You are an AI agent powered by EvenDeeper.`。仅当兼容性部署拥有完整系统提示词时设为 false。 |
 | `includeRuntimeContext` | `true` | 是否在组装中包含可选的有序动态 runtime 上下文 |
 | `personaPrefix` | `''` | 全局 persona 前缀模板，顺序为 `0`，位于第一方指导之前 |
 | `personaSuffix` | `''` | 全局 `deployment:persona-suffix` 模板，顺序为 `10200`，位于第一方指导之后 |
@@ -61,7 +61,7 @@ kind: "package-reference"
 
 每个段在插值后、比较、渲染或记录前移除首尾空白，包括字面段和完整提示词段；内部空白保持不变。仅首尾空白变化不会发送更新，仅含空白的文本遵循空文本准入规则。替换和退役通知也会移除首尾空白；退役通知必须仍为非空。
 
-名称在更新、插件重载、恢复和派生中标识同一贡献。组装先按顺序值、再按名称的代码单元顺序排序。仓库贡献方使用 `getSectionOrder()`；运行时上下文使用 `getContextOrder()`。`complete: true` 段在组装中保持独占。进入或改变它时追加通知，说明从此刻起替代此前所有系统提示词段。离开时追加当前普通段，并明确同样从此刻起适用，包括此前被覆盖项抑制的未变段。此前消息保留原位置；空完整提示词显式撤回此前指导。
+名称在更新、插件重载、恢复和派生中标识同一贡献。组装先按顺序值、再按名称的代码单元顺序排序。仓库贡献方使用 `getSectionOrder()`；运行时上下文使用 `getContextOrder()`，其位置为 `WORKING_DIRECTORY` 100、`ENVIRONMENT` 105（[`dsh-working-directory-context`](../../context/working-directory-context/README.zh.md) 的可选平台、shell 与 git 条目）、`SANDBOX_POLICY` 110、`APPROVAL_POLICY` 115、`SUBAGENT_DELEGATION` 120、`HARNESS_SOURCE` 200、`WEB_SURFACE` 210 与 `PLUGIN_CLIS` 220。`complete: true` 段在组装中保持独占。进入或改变它时追加通知，说明从此刻起替代此前所有系统提示词段。离开时追加当前普通段，并明确同样从此刻起适用，包括此前被覆盖项抑制的未变段。此前消息保留原位置；空完整提示词显式撤回此前指导。
 
 ```text
 ctx.systemPrompt.section({
@@ -173,7 +173,7 @@ ctx.systemPrompt.variable('response_language', () => 'English')
 ##### harness 身份
 
 ```markdown
-You are an AI agent powered by DeepSeek Harness.
+You are an AI agent powered by EvenDeeper.
 ```
 
 #### Token 影响

@@ -32,7 +32,7 @@ import type {
 } from '@deepseek-ai/dsh-fs'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { type ToolHostId, type ToolHostTarget } from '@deepseek-ai/dsh-tools'
+import ToolRuntime, { defineTool, type ToolHostId, type ToolHostTarget } from '@deepseek-ai/dsh-tools'
 import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import type {
   ToolExecution,
@@ -4602,6 +4602,93 @@ describe('dynamic nested workspace context injection', () => {
       expect(text).toContain('nested base rule')
       expect(text).toContain(`Additional instructions from: ${join('pkg', 'AGENTS.local.md')}`)
       expect(text).toContain('nested local rule')
+    } finally {
+      vi.unstubAllEnvs()
+      await rm(root, { recursive: true, force: true })
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  it('loads only the root-to-cwd chain at start, then a nested scope with its overlay once on the first grep match under it', async () => {
+    const root = await tempRepo()
+    const home = await tempRepo()
+    try {
+      await mkdir(join(root, '.git'), { recursive: true })
+      await write(join(root, 'AGENTS.md'), 'baseline root rule')
+      await write(join(root, 'pkg/AGENTS.md'), 'nested base rule')
+      await write(join(root, 'pkg/AGENTS.local.md'), 'nested local rule')
+      await write(join(root, 'pkg/deep/file.txt'), 'hello')
+      const ctx = new Context()
+      provideWorkingDirectoryFixture(ctx)
+      pinHarnessHome(home)
+      await mountFileToolsAndAgentInstructions(ctx, { maxBytes: 65536 })
+      ctx.tools.register(defineTool({
+        name: 'grep',
+        description: 'Fixed grep result.',
+        parameters: {},
+        output: {
+          schema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              matches: {
+                type: 'array',
+                required: true,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    path: { type: 'string', required: true },
+                    lineNumber: { type: 'integer', required: true },
+                    line: { type: 'string', required: true },
+                  },
+                },
+              },
+            },
+          },
+          render: () => [{ type: 'text', text: 'matches' }],
+        },
+        async execute() {
+          return { matches: [
+            { path: join('pkg', 'deep', 'file.txt'), lineNumber: 1, line: 'hello' },
+            { path: join('pkg', 'deep', 'file.txt'), lineNumber: 2, line: 'hello' },
+          ] }
+        },
+      }))
+      const agent = await stubAgent(root)
+      const grep = async (target: TestAgent, callId: string): Promise<void> => {
+        const result = await executeToolFixture(ctx, {
+          signal: testToolSignal,
+          callId: brandString<ToolCallId>(callId),
+          name: 'grep',
+          arguments: {},
+          agent: target,
+        })
+        expect(result.isError).toBe(false)
+      }
+      const pendingInstructions = (target: TestAgent): UserMessage[] => target.inbox.nextStep.filter(message =>
+        message.source.kind === 'agent-instructions')
+
+      await composeBaselinePrefix(ctx, agent)
+      expect(derivedText(agent)).toContain('baseline root rule')
+      expect(derivedText(agent)).not.toContain('nested base rule')
+
+      await grep(agent, 'grep-nested-1')
+      const text = blocksText((await syncedAgentInstructions(ctx, agent)).content)
+      expect(text).toContain(`Additional instructions from: ${join('pkg', 'AGENTS.md')}`)
+      expect(text).toContain('nested base rule')
+      expect(text).toContain(`Additional instructions from: ${join('pkg', 'AGENTS.local.md')}`)
+      expect(text).toContain('nested local rule')
+      await appendAdditionalContexts(ctx, agent)
+
+      await grep(agent, 'grep-nested-2')
+      await syncAgentInstructions(ctx, agent)
+      expect(pendingInstructions(agent)).toEqual([])
+
+      const resumed = await stubAgent(root, agent.session.snapshotEvents())
+      await grep(resumed, 'grep-nested-resumed')
+      await syncAgentInstructions(ctx, resumed)
+      expect(pendingInstructions(resumed)).toEqual([])
     } finally {
       vi.unstubAllEnvs()
       await rm(root, { recursive: true, force: true })

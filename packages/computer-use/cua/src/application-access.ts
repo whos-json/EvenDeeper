@@ -1,6 +1,7 @@
 /** Application consent checked before native observations and input. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { win32 } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {} from '@deepseek-ai/dsh-subagent'
@@ -22,7 +23,21 @@ export const ApplicationAuthorizationResult = z.object({
   attributes: ApplicationAttributes.refine(attributes => !Object.hasOwn(attributes, 'cua.id'), 'cua.id is assigned by the Host').optional(),
 })
 /** Application consent uses one profile store, including conversation-scoped decisions. */
-export interface AccessOptions { store: CuaPermissionStore }
+export interface AccessOptions {
+  store: CuaPermissionStore
+  /**
+   * Operator-configured applications granted for the requesting Session without a prompt; empty by default. Each entry
+   * matches, case-insensitively and with either path separator, the display name, the full executable path, or the
+   * executable file name with or without its extension. Saved and session denials still win.
+   */
+  preGrantedApps?: readonly string[] | undefined
+}
+
+/** Structural view of the optional `approval` service; CUA does not depend on its package. */
+interface ApprovalPolicySource {
+  overrideOf(session: Agent['session']): string | undefined
+  config?: { policy?: string | undefined }
+}
 interface Selection {
   identity: CuaApplicationGrant
   sessionId: Agent['id']
@@ -287,43 +302,53 @@ export class ApplicationAccess {
         authorized = observed.authorized
       } else {
         requireOpenClient()
-        const questions = this.ctx.get('userQuestions')
-        if (!questions) throw new NativeError('APP_APPROVAL_UNAVAILABLE', 'No human answerer is available for application access')
-        const options = [{ label: 'Allow for this session' }, { label: 'Deny' }]
-        const offerRemember = allowSavedGrants && this.options.store.persistent
-        if (offerRemember) options.push({ label: 'Always allow' }, { label: 'Always deny' })
-        const display = offerRemember ? applicationAccessDisplay : sessionApplicationAccessDisplay
-        let result: AskUserQuestionAnswer
-        try {
-          result = await questions.ask({ agent, signal, questions: [{ id: 'cua-app-access',
-            question: `Allow computer use to launch if needed, read, capture, and control ${identity.name}?`,
-            detail: display.detail.en,
-            options, intent: {
-              kind: 'approval', approve: 'Allow for this session', reject: 'Deny',
-              ...(offerRemember ? { remember: { approve: 'Always allow', reject: 'Always deny' } } : {}),
-              subject: { name: identity.name, ...(icon === undefined ? {} : { icon }) },
-              display,
-            } }] })
-        } catch (error) {
-          if (error instanceof UserQuestionError && error.code === 'ASK_CANCELLED') {
+        let scope: 'session' | 'persistent'
+        if (this.preGranted(identity)) scope = 'session'
+        else {
+          const policy: ApprovalPolicySource | undefined = this.ctx.get('approval')
+          if ((policy?.overrideOf(agent.session) ?? policy?.config?.policy) === 'never') {
+            throw new NativeError('APP_APPROVAL_UNAVAILABLE', `Application approval prompts are disabled in this session (approval policy "never"), so ${identity.name} cannot be approved now. Do not retry; ask the user to approve it in an interactive session or to add it to the computer-use preGrantedApps configuration`)
+          }
+          const questions = this.ctx.get('userQuestions')
+          if (!questions) throw new NativeError('APP_APPROVAL_UNAVAILABLE', 'No human answerer is available for application access')
+          const options = [{ label: 'Allow for this session' }, { label: 'Deny' }]
+          const offerRemember = allowSavedGrants && this.options.store.persistent
+          if (offerRemember) options.push({ label: 'Always allow' }, { label: 'Always deny' })
+          const display = offerRemember ? applicationAccessDisplay : sessionApplicationAccessDisplay
+          let result: AskUserQuestionAnswer
+          try {
+            result = await questions.ask({ agent, signal, questions: [{ id: 'cua-app-access',
+              question: `Allow computer use to launch if needed, read, capture, and control ${identity.name}?`,
+              detail: display.detail.en,
+              options, intent: {
+                kind: 'approval', approve: 'Allow for this session', reject: 'Deny',
+                ...(offerRemember ? { remember: { approve: 'Always allow', reject: 'Always deny' } } : {}),
+                subject: { name: identity.name, ...(icon === undefined ? {} : { icon }) },
+                display,
+              } }] })
+          } catch (error) {
+            if (error instanceof UserQuestionError && error.code === 'ASK_CANCELLED') {
+              throw this.denied(identity)
+            }
+            if (error instanceof UserQuestionError && error.code === 'NO_PROVIDER') {
+              throw new NativeError('APP_APPROVAL_UNAVAILABLE', `No interactive approver is attached, so ${identity.name} cannot be approved now. Do not retry; ask the user to approve it in an interactive session or to add it to the computer-use preGrantedApps configuration`, { cause: error })
+            }
+            if (error instanceof UserQuestionError && error.code === 'DELEGATED_CALLER') {
+              throw new NativeError('APP_APPROVAL_UNAVAILABLE', `Application approval is unavailable in delegated tasks; use send_message to ask the root agent to approve ${identity.name} for this session, then retry`)
+            }
+            throw error
+          }
+          signal.throwIfAborted()
+          const answer = result.answers.find(answer => answer.id === 'cua-app-access')
+          const chosen = answer && !answer.custom?.trim() && answer.selected.length === 1 ? answer.selected[0] : undefined
+          if (chosen === 'Allow for this session') scope = 'session'
+          else if (chosen === 'Always allow' && offerRemember && this.options.store.persistent) scope = 'persistent'
+          else if (chosen === 'Always deny' && offerRemember && this.options.store.persistent) {
+            await this.denyAlways(identity, observation, signal, op)
+            throw this.deniedAlways(identity)
+          } else {
             throw this.denied(identity)
           }
-          if (error instanceof UserQuestionError && error.code === 'DELEGATED_CALLER') {
-            throw new NativeError('APP_APPROVAL_UNAVAILABLE', `Application approval is unavailable in delegated tasks; use send_message to ask the root agent to approve ${identity.name} for this session, then retry`)
-          }
-          throw error
-        }
-        signal.throwIfAborted()
-        const answer = result.answers.find(answer => answer.id === 'cua-app-access')
-        const chosen = answer && !answer.custom?.trim() && answer.selected.length === 1 ? answer.selected[0] : undefined
-        let scope: 'session' | 'persistent'
-        if (chosen === 'Allow for this session') scope = 'session'
-        else if (chosen === 'Always allow' && offerRemember && this.options.store.persistent) scope = 'persistent'
-        else if (chosen === 'Always deny' && offerRemember && this.options.store.persistent) {
-          await this.denyAlways(identity, observation, signal, op)
-          throw this.deniedAlways(identity)
-        } else {
-          throw this.denied(identity)
         }
         requireOpenClient()
         authorized = await this.options.store.withState(signal, (transaction) => {
@@ -434,6 +459,14 @@ export class ApplicationAccess {
       if (client.disposed) throw new NativeError('NATIVE_CLOSED', 'Helper is closed; acquire fresh application handles')
     }
     return { agent: state.agent, selected, lifetime, requireAccess }
+  }
+
+  private preGranted(identity: { name: string; executablePath?: string | undefined }): boolean {
+    const path = identity.executablePath
+    // win32 parsing accepts both separators, so one rule serves every platform.
+    const names = [identity.name, ...path === undefined ? [] : [path, win32.basename(path), win32.parse(path).name]]
+      .map(name => name.replaceAll('\\', '/').toLowerCase())
+    return (this.options.preGrantedApps ?? []).some(entry => names.includes(entry.replaceAll('\\', '/').toLowerCase()))
   }
 
   /**

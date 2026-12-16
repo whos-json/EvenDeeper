@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Modo Claude",
+    "description": "Encaminha cada pedido para uma resposta, uma alteração direta ou uma delegação coordenada, com subagentes tipados e arquivos de agentes personalizados."
+  }
+}

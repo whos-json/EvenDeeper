@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -14,14 +15,14 @@ import * as WorkingDirectoryContext from '@deepseek-ai/dsh-working-directory-con
 
 const line = (directory: string): string => `Current working directory: ${JSON.stringify(directory)}.`
 
-async function fixture() {
+async function fixture(config?: WorkingDirectoryContext.Config) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-working-directory-context-')))
   const ctx = new Context()
   try {
-    await mountAgentLoopTestDependencies(ctx, { systemPrompt: { includeRuntimeContext: false } })
+    await mountAgentLoopTestDependencies(ctx, { systemPrompt: { includeRuntimeContext: config !== undefined } })
     await ctx.plugin(LocalFileSystem, { cwd: root })
     await ctx.plugin(WorkingDirectory, {})
-    const contextFiber = ctx.plugin(WorkingDirectoryContext)
+    const contextFiber = ctx.plugin(WorkingDirectoryContext, config)
     await contextFiber
     const harness = await mountAgentLoopTestHarness(ctx)
     const agent = await harness.create(brandString<SessionId>('directory-context'), {}, { cwd: root })
@@ -155,5 +156,30 @@ describe('working-directory runtime context', () => {
       code: 'WORKING_DIRECTORY_UNAVAILABLE',
       message: 'working-directory context disposed',
     })
+  })
+
+  it('omits the environment entry unless enabled', async () => {
+    await using f = await fixture()
+    expect((await f.assemble()).contexts.map(context => context.name)).toEqual(['working-directory:current'])
+  })
+
+  it('adds platform and a stable git snapshot of the Session directory when enabled', async () => {
+    await using f = await fixture({ environment: true })
+    expect(renderContextSnapshot(await f.assemble()))
+      .toContain(`Platform: ${process.platform}. Git: not a git repository, or git is unavailable.`)
+
+    const repo = join(f.root, 'repo')
+    await mkdir(repo)
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' })
+    git('init', '-q', '-b', 'trunk')
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'Initial "quoted" commit')
+    await writeFile(join(repo, 'a.txt'), 'a')
+    await f.ctx.workingDirectory.set(f.agent, repo)
+    const snapshot = 'Git snapshot at session start (not updated as you work): branch "trunk", 1 uncommitted change, '
+      + 'last commit "Initial \\"quoted\\" commit".'
+    expect(renderContextSnapshot(await f.assemble())).toContain(snapshot)
+    // The snapshot is taken once per directory, so later edits do not change the runtime context.
+    await writeFile(join(repo, 'b.txt'), 'b')
+    expect(renderContextSnapshot(await f.assemble())).toContain(snapshot)
   })
 })

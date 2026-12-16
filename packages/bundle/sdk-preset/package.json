@@ -27,6 +27,7 @@
     "lib/index.js",
     "cordis.patch.yml",
     "presets/standard.patch.yml",
+    "presets/claude.patch.yml",
     "presets/chat.patch.yml",
     "presets/ptc.patch.yml",
     "presets/minimal.patch.yml",
@@ -42,6 +43,7 @@
       "patch": [
         "./cordis.patch.yml",
         "./presets/standard.patch.yml",
+        "./presets/claude.patch.yml",
         "./presets/chat.patch.yml",
         "./presets/ptc.patch.yml",
         "./presets/minimal.patch.yml",

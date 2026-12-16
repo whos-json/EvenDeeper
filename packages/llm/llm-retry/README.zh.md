@@ -47,7 +47,7 @@ kind: "package-reference"
 - name: '@deepseek-ai/dsh-llm-retry'
 ```
 
-省略 `retryPolicy` 时使用 normal mode：对 `EMPTY_RESPONSE`、`INVALID_TOOL_ARGUMENTS`、`RATE_LIMIT`、`SERVER`、`TIMEOUT` 与 `TRANSPORT` 最多重试五次，退避从 500 毫秒到 10 秒、带 10% 抖动。normal mode 可以更改其有界预算、合格 code 与退避；always mode 先询问下游恢复，然后无尝试上限地重试每个模型请求失败，只在成功、取消或插件释放时停止。
+省略 `retryPolicy` 时使用 normal mode：对 `EMPTY_RESPONSE`、`INVALID_TOOL_ARGUMENTS`、`RATE_LIMIT`、`SERVER`、`TIMEOUT` 与 `TRANSPORT` 最多重试五次，退避从 500 毫秒到 10 秒、带 10% 抖动。五次重试用完后，中断类失败（`RATE_LIMIT`、`SERVER`、`TIMEOUT` 或 `TRANSPORT`，涵盖连接被拒绝或重置、`fetch failed` 以及 HTTP 502、503、504 与 529）沿同一重试链继续：退避继续翻倍直到 `outage.maxDelayMs`（默认 3 分钟），直到距该链首次重试已过 `outage.budgetMs`（默认 30 分钟），因此无人值守运行期间模型服务器重启不会结束该轮。不超过 `outage.maxDelayMs` 的 provider `Retry-After`，或剩余预算足以覆盖的更长值，会原样等待。设置 `outage.budgetMs: 0` 可保留仅按次数的预算。normal mode 可以更改其有界预算、合格 code、退避与中断预算；always mode 先询问下游恢复，然后无尝试上限地重试每个模型请求失败，只在成功、取消或插件释放时停止。
 
 ### 你可以观察到什么
 
@@ -55,7 +55,7 @@ kind: "package-reference"
 
 ### 失败与恢复
 
-在任何最终适配器被选中之前发生的失败没有提供方策略，原样委派下游。normal mode 中，不在合格集合内的失败 code 或已耗尽的预算会委派；always mode 中，超上限的提供方延迟使用配置的本地退避，因此策略不会因该指令终止。这里没有任何模型可见内容：重试事件、延迟、提供方错误或失败的部分输出都不会到达模型或派生消息。
+在任何最终适配器被选中之前发生的失败没有提供方策略，原样委派下游。normal mode 中，既不在合格集合也不在中断集合内的失败 code、非中断 code 的次数用尽，或中断预算耗尽时会委派；400、401、403、404 与 413 等客户端错误不属于任何一个集合；always mode 中，超上限的提供方延迟使用配置的本地退避，因此策略不会因该指令终止。这里没有任何模型可见内容：重试事件、延迟、提供方错误或失败的部分输出都不会到达模型或派生消息。
 
 -----
 

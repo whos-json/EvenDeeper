@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { parseClaudeCodeConfig, substituteCommand } from '@deepseek-ai/dsh-hooks-claude-code/src/config.ts'
+import { claudeToolAliases, parseClaudeCodeConfig, substituteCommand } from '@deepseek-ai/dsh-hooks-claude-code/src/config.ts'
+
+describe('claudeToolAliases', () => {
+  it('maps EvenDeeper tools to Claude Code names, preferred first', () => {
+    expect(claudeToolAliases('pwsh')).toEqual(['Bash'])
+    expect(claudeToolAliases('apply_patch')).toEqual(['Edit', 'MultiEdit'])
+    expect(claudeToolAliases('subagent')).toEqual(['Task', 'Agent'])
+    expect(claudeToolAliases('web_search')).toEqual(['WebSearch'])
+  })
+
+  it('returns no alias for tools without a counterpart or inherited keys', () => {
+    expect(claudeToolAliases('todo_write')).toEqual([])
+    expect(claudeToolAliases('constructor')).toEqual([])
+  })
+})
 
 describe('substituteCommand', () => {
   it('replaces CLAUDE_PLUGIN_ROOT and CLAUDE_PROJECT_DIR (all occurrences)', () => {

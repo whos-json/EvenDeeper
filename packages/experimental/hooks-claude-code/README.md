@@ -29,6 +29,22 @@ Hook processes and their payload `cwd` use the Session's current working directo
 
 Mount this package, point `configPath` at your hook config, and the hooks you already have start firing at the corresponding moments in agent runs. There is nothing else to set up before the first hook works.
 
+### Default user settings file
+
+Every base-backed profile (`web`, `headless`, `sdk`, and `acp`) already mounts the bridge with `configPath` set to `$DSH_HOME/settings.json` (`~/.dsh/settings.json` unless `DSH_HOME` is set). Put the same `hooks` key you would write in `~/.claude/settings.json` there; the file is re-read when it changes, and having no file means no hooks and no warning. The bridge also reads the `hooks` of the agent's project settings files: `.claude/settings.json`, `.evendeeper/settings.json`, `.claude/settings.local.json`, and `.evendeeper/settings.local.json` under the project root, which is the nearest ancestor of the Session directory holding `.git`, or the directory itself outside a repository. Hooks concatenate across files, user file first. Project hooks are commands from the repository the agent works in, so they run only when the user file's top-level `trustedProjects` lists the project root, compared by real path and case-insensitively on Windows. An untrusted root with project hooks logs one warning naming the files and the entry to add, for example `"trustedProjects": ["/home/me/src/app"]`. A `trustedProjects` list in a project file is ignored. Set `projectSettingsFiles: []` to turn project hooks off. This example denies the `write` tool with a model-visible reason:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "write", "hooks": [{ "type": "command", "command": "node /path/to/deny-write.mjs" }] }
+    ]
+  }
+}
+```
+
+The hook prints `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"..."}}` on stdout. Tool matchers accept both names: a literal or regex matcher selects a tool when it matches the EvenDeeper name or one of its Claude Code names, so existing `~/.claude/settings.json` matchers work unchanged. The aliases are `Bash` → `bash`/`pwsh`, `Write` → `write`, `Edit`/`MultiEdit` → `edit`/`apply_patch`, `Read` → `read`, `Grep` → `grep`, `Glob` → `glob`, `WebFetch` → `web_fetch`, `WebSearch` → `web_search`, and `Task`/`Agent` → `subagent`/`subagent_fork`. In the stdin payload, `tool_name` carries the first Claude Code name when one exists (otherwise the EvenDeeper name), `dsh_tool_name` always carries the EvenDeeper name, and `tool_input` keeps the EvenDeeper argument fields. To use another file, override the `hooks-claude-code` row's `configPath` in a profile patch.
+
 ### When to choose it
 
 Use it when you own a Claude Code `hooks.json` (or a settings file whose `hooks` key holds the config) and its command hooks should gate prompts, tools, and turns. Skip it for behavior with no Claude Code equivalent: a native plugin has the full harness API, while this bridge runs only the reference tool's command-hook subset.
@@ -46,6 +62,7 @@ Use it when you own a Claude Code `hooks.json` (or a settings file whose `hooks`
 | Field | Default | Meaning |
 |---|---|---|
 | `configPath` | required | Path to a `hooks.json` or a settings file whose `hooks` key holds the config |
+| `projectSettingsFiles` | `.claude/` and `.evendeeper/` `settings.json` and `settings.local.json` | Project settings files, relative to the project root, whose hooks run after the `configPath` hooks when the `configPath` file's `trustedProjects` lists the root; `[]` turns them off |
 | `pluginRoot` | — | Replaces `${CLAUDE_PLUGIN_ROOT}` in command strings |
 | `projectDir` | session workspace | Replaces `${CLAUDE_PROJECT_DIR}` and sets the `CLAUDE_PROJECT_DIR` env var |
 | `defaultTimeoutMs` | `600,000` | Per-hook timeout when a hook sets none (the Claude Code default) |
@@ -57,11 +74,11 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 | Your hook | When it runs | What it can do |
 |---|---|---|
-| `SessionStart` | when a session starts | attach context the model sees in that session |
-| `UserPromptSubmit` | when the agent receives a prompt | block the prompt, or attach extra context |
+| `SessionStart` | when a top-level session starts (not a subagent) | attach context the model sees in that session |
+| `UserPromptSubmit` | when a top-level agent receives a prompt | block the prompt, or attach extra context |
 | `PreToolUse` | before a tool runs | block the tool, or ask for approval before it runs |
 | `PostToolUse` | after a tool runs | block the result with feedback, or attach extra context |
-| `Stop` | when the run is about to stop | force another step with a reason |
+| `Stop` | when a top-level run is about to stop | force another step with a reason |
 | `SubagentStart` | when a subagent starts | attach context to a still-running subagent (in-process only) |
 | `SubagentStop` | when a subagent ends | observe only — cannot block or add context |
 
@@ -69,9 +86,10 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 - Hooks run in the agent's current Session directory; `pwd`, payload `cwd`, and relative paths agree.
 - `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PROJECT_DIR}` in command strings are replaced from your config, and `CLAUDE_PROJECT_DIR` is set for every hook process.
-- One config applies to the whole process: it is read once at startup, and a relative `configPath` resolves from the directory that launched the process.
+- The `configPath` file applies to every agent, and a relative `configPath` resolves from the directory that launched the process. Project settings files are resolved from each agent's Session directory. Each file is read on first use and re-read when its modification time or size changes.
 - Hooks on the same event run one after another, in config order.
-- If the config cannot be read or parsed, the bridge logs a warning and runs no hooks — the agent still starts.
+- A missing config file adds no hooks; a missing `configPath` file logs only at debug level. If an existing file cannot be read or parsed, the bridge logs a warning and runs no hooks from that file — the agent still starts.
+- Commands run through the profile's shell executor: PowerShell on Windows, bash elsewhere.
 - A hook that fails to run (a bad command or a crash) is logged, and the agent continues.
 
 -----
@@ -94,7 +112,7 @@ The bridge builds each event's stdin payload from a base of `session_id`, string
 
 ### Matcher subjects and serial execution
 
-The matcher subject is the tool name (`PreToolUse` / `PostToolUse`), the session source (`SessionStart`), or the constant `agent_type` `general-purpose` (`SubagentStart` / `SubagentStop` — the subagent seam carries no per-kind label); `UserPromptSubmit` and `Stop` ignore matchers. Matched hooks run serially in config order, which keeps each hook's `hook/invoked` / `hook/result` pair adjacent in the log, and the most-restrictive fold is order-independent (`deny > ask > allow`).
+The matcher subject is the tool name or any of its Claude Code aliases from `claudeToolAliases` in [`src/config.ts`](src/config.ts) (`PreToolUse` / `PostToolUse`), the session source (`SessionStart`), or the constant `agent_type` `general-purpose` (`SubagentStart` / `SubagentStop` — the subagent seam carries no per-kind label); `UserPromptSubmit` and `Stop` ignore matchers. Matched hooks run serially in config order, which keeps each hook's `hook/invoked` / `hook/result` pair adjacent in the log, and the most-restrictive fold is order-independent (`deny > ask > allow`).
 
 ### Detached runs and disposal
 
@@ -180,7 +198,7 @@ These limits describe what your Claude Code hooks cannot do through this bridge 
 - **`SubagentStart` and `SubagentStop` are partial** — both report a constant `agent_type` of `general-purpose` and use the child session id where Claude Code reports the parent session. Start context is best-effort and can only reach a live in-process child; stop is observe-only and cannot block the subagent or feed it context. Stop omits `agent_transcript_path`, `last_assistant_message`, `background_tasks`, and `session_crons` and always reports `stop_hook_active: false`.
 - **`Stop` is partial** — blocking forces another model turn, but `stop_hook_active` is always `false`, `last_assistant_message`, `background_tasks`, and `session_crons` are omitted, and the consecutive-block cap is not implemented. An unconditionally blocking hook therefore force-continues every step unless it self-limits.
 - **Common payload and output fields are partial** — mapped event payloads omit `prompt_id`, `permission_mode`, and `effort` where Claude Code would provide them, and `transcript_path` is never populated: it is always the empty string, because the persistence seam exposes no artifact paths and the default Zstandard-compressed session log is not readable by hook scripts. `systemMessage` is logged + warned but not surfaced; `{"continue": false}` is recorded but does not halt the run; `suppressOutput`, `stopReason`, and `terminalSequence` are not applied.
-- **Handler and config support is partial** — only shell-form command handlers run. `http`, `mcp_tool`, `prompt`, and `agent` handlers are skipped; command-handler options such as `args`, `async`, `asyncRewake`, `shell`, `if`, `once`, and `statusMessage` are not honored. Matching handlers run serially and are not deduplicated, whereas Claude Code runs them in parallel and deduplicates identical handlers. One process-level `configPath` is parsed once at load; Claude Code's layered project, user, plugin, and policy discovery and live reload are not implemented.
+- **Handler and config support is partial** — only shell-form command handlers run. `http`, `mcp_tool`, `prompt`, and `agent` handlers are skipped; command-handler options such as `args`, `async`, `asyncRewake`, `shell`, `if`, `once`, and `statusMessage` are not honored. Matching handlers run serially and are not deduplicated, whereas Claude Code runs them in parallel and deduplicates identical handlers. User and project settings layers are read; Claude Code's plugin and managed policy layers are not implemented, and project trust is granted by editing `trustedProjects` rather than through an interactive prompt.
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -190,6 +208,6 @@ These limits describe what your Claude Code hooks cannot do through this bridge 
 
 This Dev Note is working context for maintainers: open questions and directions that are not decided. It is explicitly non-authoritative — shipped behavior, limits, and accepted rationale live in the sections above, the package code, and the linked Agent Notes.
 
-The deferred gaps above are the working queue: per-session hook-config discovery, a session-start delivery gate, a stop loop-guard, and a run-level halt for `continue: false`. None has a design yet; the official Claude Code reference is the baseline for closing any of them.
+The deferred gaps above are the working queue: plugin and policy hook layers, an interactive project trust prompt, a session-start delivery gate, a stop loop-guard, and a run-level halt for `continue: false`. None has a design yet; the official Claude Code reference is the baseline for closing any of them.
 
 </details>

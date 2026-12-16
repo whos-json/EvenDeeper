@@ -17,11 +17,17 @@ it('restores preferences after reopening and removes presentation flags on dispo
   first.dispose()
   expect(document.documentElement.hasAttribute('data-even-hide-duration')).toBe(false)
   const second = installBehavior(window)
-  expect(second.store.getSnapshot()).toEqual({ duration: false, wrap: false, motion: true, chime: false })
+  expect(second.store.getSnapshot()).toEqual({ ...defaults, duration: false, wrap: false, motion: true })
   for (const key of ['data-even-hide-duration', 'data-even-nowrap', 'data-even-reduce-motion']) {
     expect(document.documentElement.hasAttribute(key)).toBe(true)
   }
+  expect(document.documentElement.hasAttribute('data-even-hide-thinking')).toBe(false)
+  second.set('thinking', false)
+  second.set('ctrlSend', true)
+  expect(document.documentElement.hasAttribute('data-even-hide-thinking')).toBe(true)
+  expect(document.documentElement.hasAttribute('data-even-ctrl-enter-send')).toBe(true)
   second.dispose()
+  expect(document.documentElement.hasAttribute('data-even-ctrl-enter-send')).toBe(false)
 })
 
 it('ignores invalid storage and reports rejected saves without changing the view', () => {

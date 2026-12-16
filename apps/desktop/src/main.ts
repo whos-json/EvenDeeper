@@ -18,6 +18,7 @@ import {
   ipcMain,
   Menu,
   powerMonitor,
+  powerSaveBlocker,
   nativeImage,
   nativeTheme,
   protocol,
@@ -30,6 +31,7 @@ import {
 import { resolveDesktopPaths } from './paths.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
+import { createKeepAwake } from './keep-awake.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
@@ -522,6 +524,7 @@ async function main(): Promise<void> {
     return mainWindow
   }
   const textures = createDesktopSharedTextures(app.getAppPath(), () => mainWindow)
+  const keepAwake = createKeepAwake(powerSaveBlocker)
   app.on('child-process-gone', (_event, details) => {
     // A new GPU process can composite on another adapter.
     if (details.type === 'GPU') void textures.reset({ gpuProcessGone: true }).catch((error: unknown) => {
@@ -1032,6 +1035,9 @@ async function main(): Promise<void> {
       if (width < 960) window.setSize(960, height)
     }
   })
+  ipcMain.on(DESKTOP_IPC.powerKeepAwake, (event, active: unknown) => {
+    if (fromProductDocument(event) && typeof active === 'boolean') keepAwake(active)
+  })
   ipcMain.on(DESKTOP_IPC.sharedTextureImported, (event, id: unknown, result: unknown) => {
     if (fromProductDocument(event) && typeof id === 'number') textures.rendererImported(id, result)
   })
@@ -1439,6 +1445,7 @@ async function main(): Promise<void> {
     window.on('closed', () => {
       if (mainWindow !== window) return
       mainWindow = undefined
+      keepAwake(false)
       void textures.reset().catch((error: unknown) => { console.error('Shared texture cleanup failed', error) })
     })
     window.webContents.on('console-message', (details) => {
@@ -1456,9 +1463,11 @@ async function main(): Promise<void> {
     // Only a committed cross-document navigation replaces the document; cancelled, intercepted, and same-document
     // navigations keep its textures.
     window.webContents.on('did-navigate', () => {
+      keepAwake(false)
       void textures.reset().catch((error: unknown) => { console.error('Shared texture cleanup after navigation failed', error) })
     })
     window.webContents.on('render-process-gone', (_event, details) => {
+      keepAwake(false)
       void textures.reset().catch((error: unknown) => { console.error('Shared texture cleanup failed', error) })
       navigation = undefined
       if (!quitting && !window.isDestroyed() && details.reason !== 'clean-exit') {

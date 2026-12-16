@@ -35,6 +35,9 @@ export const ENV_OVERRIDES = {
   NO_COLOR: '1',
   PAGER: 'cat',
   GIT_PAGER: 'cat',
+  // Python otherwise encodes stdout and open() with the Windows ANSI code page (cp1252) and fails on non-ASCII text.
+  PYTHONUTF8: '1',
+  PYTHONIOENCODING: 'utf-8',
 } as const
 
 /**

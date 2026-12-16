@@ -18,6 +18,35 @@ const CLAUDE_EVENTS = [
   'SubagentStop',
 ] as const
 
+/**
+ * Claude Code tool names for each EvenDeeper tool with a Claude Code counterpart, first name
+ * preferred. Fixed by Claude Code's tool set (`Task` and its newer name `Agent` both map to the
+ * delegation tools; `MultiEdit` to both edit tools). Tools absent here have no alias.
+ */
+const CLAUDE_TOOL_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  bash: ['Bash'],
+  pwsh: ['Bash'],
+  write: ['Write'],
+  edit: ['Edit', 'MultiEdit'],
+  apply_patch: ['Edit', 'MultiEdit'],
+  read: ['Read'],
+  grep: ['Grep'],
+  glob: ['Glob'],
+  web_fetch: ['WebFetch'],
+  web_search: ['WebSearch'],
+  subagent: ['Task', 'Agent'],
+  subagent_fork: ['Task', 'Agent'],
+}
+
+/**
+ * Look up the Claude Code names of an EvenDeeper tool.
+ * @param toolName - the EvenDeeper tool name.
+ * @returns the Claude Code names, preferred first; empty when the tool has no counterpart.
+ */
+export function claudeToolAliases(toolName: string): readonly string[] {
+  return Object.hasOwn(CLAUDE_TOOL_ALIASES, toolName) ? CLAUDE_TOOL_ALIASES[toolName]! : []
+}
+
 /** A parsed CC config: event name → its matcher groups (command hooks only). */
 export type ClaudeCodeHookConfig = Record<string, MatcherGroup[]>
 

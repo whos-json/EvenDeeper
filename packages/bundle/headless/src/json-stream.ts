@@ -11,6 +11,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { lastAssistantStreamChunk } from '@deepseek-ai/dsh-llm/assistant-stream'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-llm-retry/types'
+import type { BudgetStop } from './budget.ts'
 
 /** Default per-string and per-key cap applied to every bounded projected payload. */
 export const MAX_STRING_BYTES = 8 * 1024
@@ -35,10 +37,16 @@ export interface JsonProjectionOptions {
   maxStringBytes?: number
 }
 
+/** Durable reason of a run's final turn. */
+type TurnEndReason = SessionEvent<'turn/end'>['data']['reason']
+
+/** `final.reason` of a run a budget stopped: the budget plus the durable reason of the report turn. */
+export type BudgetFinalReason = BudgetStop & { turnReason: TurnEndReason | null }
+
 /** The live handle of one `--json` projection. */
 export interface JsonProjection {
-  /** Write the answer and durable turn reason; omission reports no terminal turn. */
-  finish(text: string, reason?: SessionEvent<'turn/end'>['data']['reason']): void
+  /** Write the answer and durable turn reason, or the budget that stopped the run; omission reports no terminal turn. */
+  finish(text: string, reason?: TurnEndReason | BudgetFinalReason): void
   /** Stop observing the Session. */
   dispose(): void
 }
@@ -187,8 +195,12 @@ interface StepUsageState {
   complete: boolean
 }
 
-/** The usage a provider reported in one attempt's stream, if any. */
-function streamUsage(stream: SessionEvent<'assistant/message'>['data']['stream']): StepUsage | undefined {
+/**
+ * The usage a provider reported in one attempt's stream, if any.
+ * @param stream - the attempt's recorded stream chunks.
+ * @returns the last usage sample, or undefined when the provider reported none.
+ */
+export function streamUsage(stream: SessionEvent<'assistant/message'>['data']['stream']): StepUsage | undefined {
   return lastAssistantStreamChunk(stream, 'usage')?.usage
 }
 
@@ -235,6 +247,7 @@ function addUsage(state: StepUsageState, next: StepUsage | undefined): StepUsage
  * terminal `final` event carries the exact Session identity, the durable turn
  * reason (null without a terminal turn), and the lossless answer. It is not bounded.
  * Tool results include any durable structured error under the ordinary output bounds.
+ * Each durable `llm/retry` becomes a `status` event with phase `retrying`, its delay, failure code, and a one-line message.
  * @param ctx - plugin context carrying the live Session feed.
  * @param agent - the exact Agent whose events belong to this invocation.
  * @param sink - stdout sink receiving one JSON object per line.
@@ -290,6 +303,16 @@ export function projectJsonRun(
       case 'turn/end':
         write({ type: 'status', phase: 'turn_end', turn: event.data.turn, reason: event.data.reason })
         return
+      case 'llm/retry': {
+        const seconds = Math.ceil(event.data.delayMs / 1000)
+        const unreachable = event.data.failure.code === 'TRANSPORT' || event.data.failure.code === 'TIMEOUT'
+        write({
+          type: 'status', phase: 'retrying', turn: event.data.turn, step: event.data.step,
+          retry: event.data.retry, delayMs: event.data.delayMs, code: event.data.failure.code,
+          message: `${unreachable ? 'model server unreachable' : `model request failed (${event.data.failure.code})`}, retrying in ${String(seconds)}s`,
+        })
+        return
+      }
       case 'tool/call':
         write({
           type: 'tool_call',
@@ -321,7 +344,7 @@ export function projectJsonRun(
   const stopSession = ctx.on('session/event', onSessionEvent)
 
   return {
-    finish(text: string, reason?: SessionEvent<'turn/end'>['data']['reason']): void {
+    finish(text: string, reason?: TurnEndReason | BudgetFinalReason): void {
       // The answer is the lossless terminal contract, so it is not truncated.
       if (disposed) return
       sink.write(`${JSON.stringify({ type: 'final', sessionId: agent.id, reason: reason ?? null, text })}\n`)

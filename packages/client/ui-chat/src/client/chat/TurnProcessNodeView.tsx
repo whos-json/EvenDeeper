@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useSyncExternalStore } from 'react'
 import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatNodeViewProps } from '../contract/slots.ts'
 import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
@@ -6,11 +6,23 @@ import { formatRunDuration } from './message-chrome.ts'
 import a11yCss from './accessibility.module.css'
 import css from './TurnProcessNodeView.module.css'
 
+const HIDE_DURATION_ATTRIBUTE = 'data-even-hide-duration'
+
+function subscribeHideDuration(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: [HIDE_DURATION_ATTRIBUTE] })
+  return () => { observer.disconnect() }
+}
+const hideDurationSnapshot = (): boolean => document.documentElement.hasAttribute(HIDE_DURATION_ATTRIBUTE)
+const hideDurationServerSnapshot = (): boolean => false
+
 /** Settled Turn duration and process disclosure above its content. */
 export const TurnProcessNodeView = memo(function TurnProcessNodeView({
   node, turnProcess, t,
 }: ChatNodeViewProps<'turn-process'>) {
   if (turnProcess === undefined) throw new Error('turn-process node requires Turn process owner state')
+  // The device "show elapsed time" preference; read here so exactly one label variant is rendered and announced.
+  const hideDuration = useSyncExternalStore(subscribeHideDuration, hideDurationSnapshot, hideDurationServerSnapshot)
   const open = !turnProcess.foldable || turnProcess.open
   const turn = node.location.kind === 'turn' || node.location.kind === 'step'
     ? node.location.turn
@@ -21,7 +33,7 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
   const stopped = reason === 'aborted' || reason === 'interrupted'
   const elapsedMs = turn.start === undefined || turn.end === undefined ? undefined
     : Math.max(1000, turn.end.time - turn.start.time)
-  const duration = elapsedMs === undefined || stopped || reason === 'error' ? undefined
+  const duration = elapsedMs === undefined || stopped || reason === 'error' || hideDuration ? undefined
     : formatRunDuration(elapsedMs, t)
   // Other end reasons retain elapsed time; only stops and failure replace it.
   const label = stopped ? t('message.stopped')
@@ -50,11 +62,10 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
         }}
       >
         <span className={css.label}>
-          {duration && <span className={css.withoutTime}>{t('message.turnProcess.worked')}</span>}
-          <span className={duration ? css.withTime : undefined}>{label}
+          {label}
           {duration?.map((part, index) => (
             <span key={index} className={part.numeric ? css.durationNumber : undefined}>{part.text}</span>
-          ))}</span>
+          ))}
         </span>
         {canCollapse && <IconChevronDownOutlineRegular className={css.chevron} />}
       </button>

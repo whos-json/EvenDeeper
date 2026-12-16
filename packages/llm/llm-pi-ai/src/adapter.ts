@@ -52,6 +52,7 @@ import type {
   GenerateOptions,
   ImageAttachmentAccess,
   LlmImageRequestPricing,
+  LlmDiscoveredModel,
   LlmModelInfo,
   LlmProviderInfo,
   LlmResolvedModelInfo,
@@ -65,7 +66,8 @@ import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attac
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout'
 import type { ResolvedPiAiProviderProfile } from './config.ts'
-import { requestImageTarget, toPiContext } from './context.ts'
+import { requestImageTarget, toPiContext, withoutCompletedTurnThinking } from './context.ts'
+import { discoverModels } from './discovery.ts'
 import { resolveImageRequestBudget } from './image-policy.ts'
 import { conversationUpdates, createModels, getSupportedThinkingLevels } from './models.ts'
 import { toStreamChunks } from './stream.ts'
@@ -89,7 +91,14 @@ interface PiAiSnapshot {
   profiles: ReadonlyMap<string, ResolvedPiAiProviderProfile>
   /** Providers for exactly those profiles; never mutated once published. */
   models: Models
+  /** Served limits read from each route's model listing, by route then model id. */
+  limits: Map<string, ReadonlyMap<string, LlmDiscoveredModel>>
+  /** In-flight listing reads by route, so concurrent calls share one. */
+  pendingLimits: Map<string, Promise<void>>
 }
+
+/** Bound on one model-listing read, so an endpoint that hangs it only delays the first call. */
+const LIMIT_DISCOVERY_TIMEOUT_MS = 10_000
 
 /** Constructor options for {@link PiAiAdapter}: the two resolution hooks the plugin owns. */
 export interface PiAiAdapterOptions {
@@ -142,6 +151,8 @@ export interface PiAiAdapterOptions {
    * conversation report them again.
    */
   onThinkingOmitted?: (detail: { provider: string; model: string; count: number }) => void
+  /** Observe one failed read of a route's model listing for its served limits; the configured limits stay in force. */
+  onLimitDiscoveryFailed?: (detail: { provider: string; error: unknown }) => void
 }
 
 /** The two auth injectables a pi-ai collection is built with. */
@@ -310,8 +321,9 @@ export class PiAiAdapter extends LlmAdapter {
 
   override imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined {
     const snapshot = this.current()
-    const selected = snapshot.models.getModel(provider, model)
-    if (selected === undefined) return undefined
+    const listed = snapshot.models.getModel(provider, model)
+    if (listed === undefined) return undefined
+    const selected = this.served(snapshot, listed)
     if (!selected.input.includes('image')) {
       return { priceImages: images => images.map(({ attachment }) => ({ visualTokens: 0, text: textOnlyImageText(attachment) })) }
     }
@@ -351,8 +363,53 @@ export class PiAiAdapter extends LlmAdapter {
     for (const profile of profiles.values()) {
       if (profile.piProvider !== undefined) models.setProvider(profile.piProvider)
     }
-    this.snapshot = { profiles, models }
+    this.snapshot = { profiles, models, limits: new Map(), pendingLimits: new Map() }
     return this.snapshot
+  }
+
+  /**
+   * Read one route's served limits from its model listing, once per snapshot,
+   * when the route opts in. Advisory: a failed read keeps the configured
+   * limits and the next call asks again.
+   */
+  private async discoverLimits(snapshot: PiAiSnapshot, provider: string): Promise<void> {
+    const profile = snapshot.profiles.get(provider)
+    if (profile?.discoverLimits !== true || snapshot.limits.has(provider)) return
+    // shortcut: one listing per route, read at the first model's endpoint; per-model baseURLs would need one read each.
+    const first = snapshot.models.getModels(provider)[0]
+    if (first === undefined) return
+    let pending = snapshot.pendingLimits.get(provider)
+    if (pending === undefined) {
+      pending = (async () => {
+        const apiKey = await this.config.resolveApiKey(provider, profile)
+        const listed = await discoverModels(
+          {
+            api: first.api,
+            baseURL: first.baseUrl,
+            ...apiKey === undefined ? {} : { apiKey },
+            signal: AbortSignal.timeout(LIMIT_DISCOVERY_TIMEOUT_MS),
+          },
+          () => ({ headers: profile.headers, resolveApiKey: () => Promise.resolve(undefined) }),
+        )
+        snapshot.limits.set(provider, new Map(listed.map(model => [model.id, model])))
+      })().catch((error: unknown) => {
+        // The request that follows reports an unreachable endpoint or a missing key in its own terms.
+        this.config.onLimitDiscoveryFailed?.({ provider, error })
+      }).finally(() => { snapshot.pendingLimits.delete(provider) })
+      snapshot.pendingLimits.set(provider, pending)
+    }
+    await pending
+  }
+
+  /** A model with its route's discovered limits applied, when the route read any. */
+  private served(snapshot: PiAiSnapshot, model: Model<Api>): Model<Api> {
+    const found = snapshot.limits.get(model.provider)?.get(model.id)
+    if (found === undefined) return model
+    return {
+      ...model,
+      ...found.contextWindow === undefined ? {} : { contextWindow: Math.min(model.contextWindow, found.contextWindow) },
+      ...found.inputModalities === undefined ? {} : { input: [...found.inputModalities] },
+    }
   }
 
   /** The profile for one route within one snapshot, or the not-owned failure. */
@@ -374,7 +431,7 @@ export class PiAiAdapter extends LlmAdapter {
     if (resolved === undefined) {
       throw new LlmError(`pi-ai provider "${provider}" has no configured model "${model}"`, 'UNKNOWN_MODEL')
     }
-    return resolved
+    return this.served(snapshot, resolved)
   }
 
   override providerInfo(provider: string): LlmProviderInfo {
@@ -398,7 +455,8 @@ export class PiAiAdapter extends LlmAdapter {
         if (error instanceof LlmError && error.code === 'MISSING_CREDENTIAL') return []
         throw error
       }
-      return snapshot.models.getModels(provider).map(model => ({
+      await this.discoverLimits(snapshot, provider)
+      return snapshot.models.getModels(provider).map(listed => this.served(snapshot, listed)).map(model => ({
         provider,
         id: model.id,
         name: model.name,
@@ -412,8 +470,9 @@ export class PiAiAdapter extends LlmAdapter {
     model: string,
     _signal?: AbortSignal,
   ): Promise<LlmResolvedModelInfo> {
-    return Promise.resolve().then(() => {
+    return Promise.resolve().then(async () => {
       const snapshot = this.current()
+      await this.discoverLimits(snapshot, provider)
       return this.modelInfo(snapshot, provider, model)
     })
   }
@@ -441,12 +500,13 @@ export class PiAiAdapter extends LlmAdapter {
     }
   }
 
-  override prepareCall(provider: string, model: string, _signal?: AbortSignal): Promise<PreparedAdapterCall> {
+  override async prepareCall(provider: string, model: string, _signal?: AbortSignal): Promise<PreparedAdapterCall> {
     const snapshot = this.current()
-    return Promise.resolve({
+    await this.discoverLimits(snapshot, provider)
+    return {
       model: this.modelInfo(snapshot, provider, model),
       stream: options => this.streamWithSnapshot(options, snapshot),
-    })
+    }
   }
 
   stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
@@ -460,7 +520,9 @@ export class PiAiAdapter extends LlmAdapter {
     if (options.stop !== undefined) {
       throw new LlmError('llm-pi-ai does not support GenerateOptions.stop', 'UNSUPPORTED_OPTION')
     }
-    // One capture per stream call, taken before any await: the profile, the
+    // Settled by prepareCall on the seam's path; a direct stream call reads it here.
+    await this.discoverLimits(snapshot, options.provider)
+    // One capture per stream call, taken before any other await: the profile, the
     // model descriptor, and the collection all come from the same immutable
     // snapshot, and the credential freezes with them. A configuration change
     // mid-request builds a separate snapshot, so this request finishes under
@@ -515,7 +577,8 @@ export class PiAiAdapter extends LlmAdapter {
         }, onReplayDegrade, updates.systemPromptUpdate === 'in-history', prefixDigests)
       const manualThinking = model.reasoning && reasoning !== undefined && reasoning !== 'off'
         && (model as Model<'anthropic-messages'>).compat?.forceAdaptiveThinking !== true
-      const { context, digest } = bindThinkingToPrefix(converted, model.api, prefixDigests, manualThinking, (count) => {
+      const history = profile.historyReasoning === 'current-turn' ? withoutCompletedTurnThinking(converted) : converted
+      const { context, digest } = bindThinkingToPrefix(history, model.api, prefixDigests, manualThinking, (count) => {
         this.config.onThinkingOmitted?.({ provider: options.provider, model: options.model, count })
       })
       // The last response decides: pi-ai reports each one, and a call it

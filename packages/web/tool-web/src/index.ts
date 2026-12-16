@@ -18,8 +18,8 @@ import { applyWebFetchTool } from './fetch.ts'
 
 export { WEB_SEARCH_MAX_QUERIES, WEB_SEARCH_MAX_RESULTS, applyWebSearchTool, formatSearchOutput, presentSearchCall, presentSearchResult, searchMetaFromValue, searchMetaFromResult } from './search.ts'
 export type { WebSearchMeta } from './search.ts'
-export { applyWebFetchTool, formatFetchOutput, parseFetchArgs, presentFetchCall, presentFetchResult, fetchMetaFromValue, fetchMetaFromResult } from './fetch.ts'
-export type { WebFetchMeta } from './fetch.ts'
+export { applyWebFetchTool, formatFetchOutput, pageFetchResult, parseFetchArgs, presentFetchCall, presentFetchResult, fetchMetaFromValue, fetchMetaFromResult } from './fetch.ts'
+export type { ParsedFetchArgs, WebFetchArgs, WebFetchFormat, WebFetchMeta, WebFetchOutput, WebFetchPage, WebFetchPaging } from './fetch.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'tool-web'
@@ -30,12 +30,20 @@ export const inject = ['tools', 'web', 'systemPrompt', 'agents']
 /** Default cooperative tool-call timeout budget (ms) for the web tools. */
 export const DEFAULT_WEB_TOOL_TIMEOUT_MS = 30_000
 
-/**
- * Default cap on one `web_fetch` output and on source characters converted
- * synchronously. This leaves headroom above the local provider's default
- * 100,000-character body cap while bounding custom providers and rendered output.
- */
+/** Default cap on one complete `web_fetch` output, including header and footer. */
 export const DEFAULT_FETCH_MAX_OUTPUT_CHARS = 200_000
+
+/** Default `max_length` of one `web_fetch` page. */
+export const DEFAULT_FETCH_DEFAULT_MAX_LENGTH = 20_000
+
+/** Default largest `max_length` a `web_fetch` call may request. */
+export const DEFAULT_FETCH_MAX_LENGTH = 50_000
+
+/**
+ * Default cap on source characters rendered synchronously before paging; it matches the local
+ * provider's default decoded-body cap so long pages are converted whole.
+ */
+export const DEFAULT_FETCH_MAX_SOURCE_CHARS = 1_000_000
 
 /** Plugin config: which web tools to register, search bounds, per-tool budgets, and the fetch output cap. */
 export interface Config {
@@ -53,8 +61,14 @@ export interface Config {
   fetchTimeoutMs?: number
   /** Cooperative timeout budget (ms) for `web_search`. Defaults to 30000. */
   searchTimeoutMs?: number
-  /** Cap on source characters converted and complete `web_fetch` output characters. Defaults to 200000. */
+  /** Cap on complete `web_fetch` output characters (and on source characters for values recorded before paging). Defaults to 200000. */
   fetchMaxOutputChars?: number
+  /** `max_length` of a `web_fetch` page when the call omits it. Defaults to 20000. */
+  fetchDefaultMaxLength?: number
+  /** Largest `max_length` a `web_fetch` call may request. Defaults to 50000. */
+  fetchMaxLength?: number
+  /** Cap on source characters rendered synchronously before paging. Defaults to 1000000. */
+  fetchMaxSourceChars?: number
 }
 
 export const Config: z<Config> = z.object({
@@ -66,6 +80,9 @@ export const Config: z<Config> = z.object({
   fetchTimeoutMs: z.number().default(DEFAULT_WEB_TOOL_TIMEOUT_MS),
   searchTimeoutMs: z.number().default(DEFAULT_WEB_TOOL_TIMEOUT_MS),
   fetchMaxOutputChars: z.number().default(DEFAULT_FETCH_MAX_OUTPUT_CHARS),
+  fetchDefaultMaxLength: z.number().default(DEFAULT_FETCH_DEFAULT_MAX_LENGTH),
+  fetchMaxLength: z.number().default(DEFAULT_FETCH_MAX_LENGTH),
+  fetchMaxSourceChars: z.number().default(DEFAULT_FETCH_MAX_SOURCE_CHARS),
 })
 
 /** Complete config after schemastery applies every field default. */
@@ -96,6 +113,10 @@ export function apply(ctx: Context, config: Config): void {
   assertPositiveInteger('fetchTimeoutMs', resolved.fetchTimeoutMs)
   assertPositiveInteger('searchTimeoutMs', resolved.searchTimeoutMs)
   assertPositiveInteger('fetchMaxOutputChars', resolved.fetchMaxOutputChars)
+  assertPositiveInteger('fetchDefaultMaxLength', resolved.fetchDefaultMaxLength)
+  assertPositiveInteger('fetchMaxLength', resolved.fetchMaxLength)
+  assertPositiveInteger('fetchMaxSourceChars', resolved.fetchMaxSourceChars)
+  if (resolved.fetchDefaultMaxLength > resolved.fetchMaxLength) throw new Error('tool-web: fetchDefaultMaxLength must not exceed fetchMaxLength')
   // Search registers first so the declared tool order stays search, then fetch.
   let fetchTools: AgentToolRegistry | undefined
   if (resolved.search) {
@@ -104,5 +125,10 @@ export function apply(ctx: Context, config: Config): void {
       scope => fetchTools?.get('web_fetch', scope) !== undefined,
     )
   }
-  if (resolved.fetch) fetchTools = applyWebFetchTool(ctx, resolved.fetchTimeoutMs, resolved.fetchMaxOutputChars)
+  if (resolved.fetch) {
+    fetchTools = applyWebFetchTool(
+      ctx, resolved.fetchTimeoutMs, resolved.fetchMaxOutputChars,
+      { defaultMaxLength: resolved.fetchDefaultMaxLength, maxLength: resolved.fetchMaxLength }, resolved.fetchMaxSourceChars,
+    )
+  }
 }

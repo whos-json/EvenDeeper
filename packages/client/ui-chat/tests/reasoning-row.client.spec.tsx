@@ -44,6 +44,23 @@ describe('AssistantMarkdown reasoning blocks', () => {
     expect(blocks.map(block => block.text)).toEqual(texts)
   })
 
+  it('omits reasoning, and a reasoning-only group part, while the device hides thinking', async () => {
+    const blocks = [{ kind: 'reasoning' as const, text: 'Private thought' }, { kind: 'text' as const, text: 'Answer' }]
+    const view = render(<AssistantMarkdown {...props} blocks={blocks} streaming={false} />)
+    expect(view.container.querySelectorAll('[data-chat-reasoning]')).toHaveLength(1)
+    await act(async () => { document.documentElement.setAttribute('data-even-hide-thinking', '') })
+    try {
+      expect(view.container.querySelectorAll('[data-chat-reasoning]')).toHaveLength(0)
+      expect(view.queryByText('Private thought')).toBeNull()
+      expect(view.getByText('Answer')).toBeTruthy()
+      view.rerender(<AssistantMarkdown {...props} blocks={blocks} groupPart="reasoning" streaming={false} />)
+      expect(view.container.innerHTML).toBe('')
+    } finally {
+      await act(async () => { document.documentElement.removeAttribute('data-even-hide-thinking') })
+    }
+    expect(view.container.querySelectorAll('[data-chat-reasoning]')).toHaveLength(1)
+  })
+
   it.each([false, true])('waits for non-whitespace reasoning when streaming=%s', (streaming) => {
     const view = render(<AssistantMarkdown {...props} blocks={[{ kind: 'reasoning', text: '' }]} streaming={streaming} />)
     expect(view.queryAllByRole('button')).toHaveLength(0)

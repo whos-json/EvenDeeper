@@ -86,6 +86,7 @@ kind: "package-group"
 | [`ui-agent-preset/`](ui-agent-preset/README.zh.md) | 选择会话的 agent 预设并编写预设组合 | — |
 | [`ui-settings/`](ui-settings/README.zh.md) | 承载设置界面及其扩展区域 | — |
 | [`ui-settings-general/`](ui-settings-general/README.zh.md) | 提供常规设置分区 | — |
+| [`ui-settings-instructions/`](ui-settings-instructions/README.zh.md) | 提供 Instructions 设置页面，编辑全局 `AGENTS.md`、项目 `EVENDEEPER.md` 与 `EVENDEEPER.local.md` | — |
 | [`ui-settings-account/`](ui-settings-account/README.zh.md) | 账号设置页：DeepSeek 登录、Platform 退出与计费入口 | `ctx.accountUi`, `ctx.accountSignIn` |
 | [`ui-account-notifications/`](ui-account-notifications/README.zh.md) | 在账号菜单上方展示服务端下发的账号通知并刷新本地化内容 | — |
 | [`ui-settings-models/`](ui-settings-models/README.zh.md) | 提供模型提供方配置与 DeepSeek 引导 | — |

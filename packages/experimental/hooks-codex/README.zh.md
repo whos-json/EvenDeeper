@@ -55,11 +55,11 @@ kind: "package-reference"
 
 | 你的钩子 | 运行时机 | 能做什么 |
 |---|---|---|
-| `SessionStart` | 会话开始时 | 附加该会话中模型可见的上下文 |
-| `UserPromptSubmit` | agent 收到提示词时 | 阻塞提示词，或附加上下文 |
+| `SessionStart` | 顶层会话开始时（不含 subagent） | 附加该会话中模型可见的上下文 |
+| `UserPromptSubmit` | 顶层 agent 收到提示词时 | 阻塞提示词，或附加上下文 |
 | `PreToolUse` | 工具运行前 | 阻塞工具 |
 | `PostToolUse` | 工具运行后 | 带反馈阻塞结果，或附加上下文 |
-| `Stop` | 运行即将停止时 | 带原因强制再执行一步 |
+| `Stop` | 顶层运行即将停止时 | 带原因强制再执行一步 |
 
 ### 钩子如何运行与失败
 

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Règles d’autorisation des outils",
+    "description": "Vérifie les règles de refus, de demande et d’autorisation avant chaque appel d’outil, avec contrôle des commandes shell et mode lecture seule."
+  }
+}

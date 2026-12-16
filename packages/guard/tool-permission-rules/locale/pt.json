@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Regras de permissão de ferramentas",
+    "description": "Verifica regras de negar, perguntar e permitir antes de cada chamada de ferramenta, com triagem de comandos de shell e modo somente leitura."
+  }
+}

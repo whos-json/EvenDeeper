@@ -149,6 +149,8 @@ export class BasicCompactionEngine extends CompactionEngine {
     maxOverflowRetries: maxOverflowRetriesSchema,
     modelPolicies: z.array(modelPolicy),
     auto: z.boolean(),
+    manifestFiles: z.number().step(1).min(0),
+    manifestOutputChars: z.number().step(1).min(0),
   })
 
   /** Resolved and validated compaction configuration. */
@@ -157,6 +159,8 @@ export class BasicCompactionEngine extends CompactionEngine {
   private readonly warnedPressureConfigTargets = new Set<string>()
   private readonly overflowRetries = new WeakMap<Agent, number>()
   private readonly overflowAgents = new WeakMap<Session, Agent>()
+  /** Destination route of a model switch whose pre-step compaction is running, by session. */
+  private readonly switchTargets = new WeakMap<Session, SummaryRoute>()
   /** Registered at construction; `summarize()` awaits it, so no read precedes readiness. */
   private readonly answeredRoute: Promise<ProjectionHandle<AnsweredRoute>>
 
@@ -197,7 +201,9 @@ export class BasicCompactionEngine extends CompactionEngine {
       if (switched !== undefined) {
         // The step's route is fixed here, and the claimed input is still
         // recoverable: a failure returns it to the queue instead of losing it
-        // behind `step/start`. The previous route summarizes the history.
+        // behind `step/start`. The previous route summarizes the history, or
+        // the destination when the previous route is no longer configured.
+        this.switchTargets.set(agent.session, { provider: modelSelection.provider, model: modelSelection.model })
         try {
           const result = await this.compactPressure(agent, switched, signal, true)
           if (result !== null) logResult(result, 'model switch')
@@ -210,6 +216,8 @@ export class BasicCompactionEngine extends CompactionEngine {
             'MODEL_SWITCH_COMPACTION_FAILED',
             { cause: error },
           )
+        } finally {
+          this.switchTargets.delete(agent.session)
         }
         return next()
       }
@@ -290,7 +298,8 @@ export class BasicCompactionEngine extends CompactionEngine {
    * prompt, tools, and messages so the provider's KV cache is not invalidated.
    * Without a configured summary target the call goes to the route recorded
    * on the latest assistant message, then the latest request header, then the
-   * agent options. A model selected for a later request is not used.
+   * agent options. A model selected for a later request is not used, except
+   * by a model switch whose previous route no longer has an adapter or model.
    * Override this sole hook for a template or remote summarizer.
    * @param input - replayed conversation prefix (system, tools, and leading messages) to condense.
    * @param agent - supplies the session history, fallback model, and session id.
@@ -302,11 +311,24 @@ export class BasicCompactionEngine extends CompactionEngine {
     agent: Agent,
     signal?: AbortSignal,
   ): Promise<SummaryResult> {
-    const target = conversationTarget(agent, (await this.answeredRoute).stateOf(agent.session))
+    let target = conversationTarget(agent, (await this.answeredRoute).stateOf(agent.session))
+    const destination = this.switchTargets.get(agent.session)
+    if (target !== undefined && destination !== undefined && !await this.routeServes(target, signal)) target = destination
     const config = target === undefined
       ? this.config
       : resolveTargetPolicy(this.config, target)
     return summarizeWithLlm(this.ctx, config, input, agent, target, signal)
+  }
+
+  /** Whether a route still resolves; a missing adapter or model answers false, any other failure throws. */
+  private async routeServes(route: SummaryRoute, signal?: AbortSignal): Promise<boolean> {
+    try {
+      await this.ctx.llm.resolveModelInfo(route.provider, route.model, signal)
+      return true
+    } catch (error: unknown) {
+      if (error instanceof LlmError && (error.code === 'NO_ADAPTER' || error.code === 'UNKNOWN_MODEL')) return false
+      throw error
+    }
   }
 
   /**
@@ -492,6 +514,7 @@ export class BasicCompactionEngine extends CompactionEngine {
   private regionDependencies(): Parameters<typeof compactSurfaceRegion>[0] {
     return {
       meter: this.ctx.tokenMeter,
+      manifest: { files: this.config.manifestFiles, outputChars: this.config.manifestOutputChars },
       summarize: (input, owner, abort) => this.summarize(input, owner, abort),
       recover: (error, agent, sourceEventSeqs, signal) => this.ctx.waterfall('compaction/summary-error', {
         session: agent.session,

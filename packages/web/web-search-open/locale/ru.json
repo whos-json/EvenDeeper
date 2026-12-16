@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Поиск через SearXNG, Brave и Tavily",
+    "description": "Ищите в интернете через собственный экземпляр SearXNG или ключ API Brave Search или Tavily."
+  }
+}

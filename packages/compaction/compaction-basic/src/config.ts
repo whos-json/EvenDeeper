@@ -40,6 +40,8 @@ const BASIC_COMPACT_CONFIG_KEYS: ReadonlySet<string> = new Set([
   ...POLICY_CONFIG_KEYS,
   'modelPolicies',
   'auto',
+  'manifestFiles',
+  'manifestOutputChars',
 ])
 
 /** Complete exact-target override key set. */
@@ -71,6 +73,10 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
   if (config.auto !== undefined && typeof config.auto !== 'boolean') {
     throw new Error('BasicCompactionConfig: auto must be a boolean')
   }
+  const manifestFiles = config.manifestFiles ?? 20
+  const manifestOutputChars = config.manifestOutputChars ?? 2_000
+  assertNonNegativeInteger('BasicCompactionConfig.manifestFiles', manifestFiles)
+  assertNonNegativeInteger('BasicCompactionConfig.manifestOutputChars', manifestOutputChars)
 
   const headroomTokens = config.headroomTokens ?? 65_536
   const maxTokens = config.maxTokens ?? headroomTokens
@@ -106,6 +112,8 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
     maxOverflowRetries: config.maxOverflowRetries ?? 1,
     modelPolicies,
     auto: config.auto ?? true,
+    manifestFiles,
+    manifestOutputChars,
   })
 }
 

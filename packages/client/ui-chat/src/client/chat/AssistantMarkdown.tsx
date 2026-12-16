@@ -8,6 +8,7 @@ import type { ChatNodeOwnerProps, ChatViewSlotProps, UseDisclosure, UsePresentat
 import type { AssistantBlock } from '../contract/snapshot.ts'
 import { markdownLabels } from '../markdown-labels.ts'
 import { ReasoningRow } from './ReasoningRow.tsx'
+import { useDocumentFlag } from './document-flag.ts'
 import css from './AssistantMarkdown.module.css'
 
 /**
@@ -68,13 +69,15 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
   }, [])
   const truncatedLabel = useCallback((total: number) => t('json.truncated', { total }), [t])
   const last = blocks.length - 1
+  // The device "show thinking" preference; hidden reasoning is not rendered, so no empty region remains.
+  const hideThinking = useDocumentFlag('data-even-hide-thinking')
   // Tool-call heads render as tool rows in the chat view's grouping pass, so
   // a node that is only those heads (or empty) would paint an empty root
   // between tool groups — skip the shell unless something visible remains.
   const hasVisible = streaming
     || interrupted === true
-    || blocks.some(block => block.kind !== 'tool-call')
-  if (!hasVisible) return null
+    || blocks.some(block => block.kind !== 'tool-call' && !(hideThinking && block.kind === 'reasoning'))
+  if (!hasVisible || (hideThinking && groupPart === 'reasoning')) return null
   const rendered: ReactNode[] = []
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]
@@ -96,7 +99,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
         )
         break
       case 'reasoning':
-        if (block.text.trim() === '') break
+        if (hideThinking || block.text.trim() === '') break
         rendered.push(
           <ProcessReasoning
             key={i}
@@ -165,7 +168,7 @@ function ProcessReasoning({ hidden, reveal, useGroupAction, children }: {
   children: ReactNode
 }) {
   const ref = useGroupAction(hidden, reveal ?? NOOP)
-  return <div ref={ref} className={css.reasoning} data-turn-process-inline={hidden || undefined}>{children}</div>
+  return <div ref={ref} className={css.reasoning} data-chat-reasoning="" data-turn-process-inline={hidden || undefined}>{children}</div>
 }
 
 const NOOP = (): void => {}

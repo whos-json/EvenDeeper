@@ -66,18 +66,21 @@ describe('shipped MCP resource composition', () => {
     }
   })
 
-  it.each(Object.keys(PROFILE_TEMPLATES))('%s mounts the server manager only with the Web and SDK applications', (name) => {
+  it.each(Object.keys(PROFILE_TEMPLATES))('%s mounts the server manager with every dsh-base profile', (name) => {
     const home = mkdtempSync(join(tmpdir(), 'dsh-profile-mcp-'))
     try {
       const profile = loadProfile('dsh', name, installAnchor, home)
       const rows = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches])
-      // `sdk-preset` layers its bundle over the SDK application, which mounts the manager.
+      const base = profile.layers.some(layer => layer.packageName === '@deepseek-ai/dsh-base')
+      // `sdk-preset` layers its bundle over the SDK application, which orders the manager after credentials.
       const application = profile.layers.some(layer => layer.packageName === '@deepseek-ai/dsh-web-app'
         || layer.packageName === '@deepseek-ai/dsh-sdk-app')
       expect(application).toBe(name === 'web' || name === 'sdk' || name === 'sdk-preset')
-      expect(rows.filter(row => row.name === '@deepseek-ai/dsh-mcp-manager')).toEqual(application
-        ? [{ id: 'mcp-manager', name: '@deepseek-ai/dsh-mcp-manager', inject: ['credentials'] }]
+      expect(rows.filter(row => row.name === '@deepseek-ai/dsh-mcp-manager')).toEqual(base
+        ? [{ id: 'mcp-manager', name: '@deepseek-ai/dsh-mcp-manager', ...application ? { inject: ['credentials'] } : {} }]
         : [])
+      expect(rows.filter(row => row.name === '@deepseek-ai/dsh-mcp-manager/claude-servers').map(row => row.id))
+        .toEqual(base ? ['mcp-claude-servers'] : [])
     } finally {
       rmSync(home, { recursive: true, force: true })
     }

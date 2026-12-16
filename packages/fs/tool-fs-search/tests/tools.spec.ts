@@ -34,6 +34,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import {
   buildGlobCommand,
   buildGrepCommand,
+  parseGrepArgs,
   formatGrepMatches,
   parseGrepMatches,
   presentGlobCall,
@@ -433,7 +434,7 @@ describe('workdir derivation and signal forwarding', () => {
     await call(ctx, 'glob', { pattern: '*' }, { agent: agent() })
     expect(subprocess.spawns[0]?.cwd).toBe(process.cwd())
     // A non-agent caller takes the same default.
-    await call(ctx, 'grep', { pattern: 'x' })
+    await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' })
     expect(subprocess.spawns[1]?.cwd).toBe(process.cwd())
   })
 
@@ -442,7 +443,7 @@ describe('workdir derivation and signal forwarding', () => {
       config: { rawOutputMaxBytes: 1234, graceMs: 5000, stderrMaxBytes: 4096 },
     })
     subprocess.handler = () => runResult('', { exitCode: 1 })
-    await call(ctx, 'grep', { pattern: 'needle' })
+    await call(ctx, 'grep', { output_mode: 'content', pattern: 'needle' })
     const spec = subprocess.spawns[0]
     // --no-config keeps a host RIPGREP_CONFIG_PATH from injecting a
     // preprocessor into this unconfined spawn.
@@ -458,7 +459,7 @@ describe('workdir derivation and signal forwarding', () => {
   it('defaults the stderr tail budget and grace period when the config omits them', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult('', { exitCode: 1 })
-    await call(ctx, 'grep', { pattern: 'needle' })
+    await call(ctx, 'grep', { output_mode: 'content', pattern: 'needle' })
     const spec = subprocess.spawns[0]
     expect((spec?.stdio.stderr as { maxBytes: number }).maxBytes).toBe(64 * 1024)
     expect(spec?.graceMs).toBe(3_000)
@@ -468,7 +469,7 @@ describe('workdir derivation and signal forwarding', () => {
     const { ctx, subprocess } = await setup()
     const controller = new AbortController()
     subprocess.handler = () => runResult('')
-    const result = await call(ctx, 'grep', { pattern: 'x' }, { signal: controller.signal })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' }, { signal: controller.signal })
     expect(subprocess.spawns[0]?.signal).toBe(controller.signal)
     expect(result.isError).toBe(false)
   })
@@ -495,7 +496,7 @@ describe('workdir derivation and signal forwarding', () => {
     const controller = new AbortController()
     controller.abort()
     subprocess.handler = () => { throw new Error('aborted before spawn') }
-    const result = await call(ctx, 'grep', { pattern: 'x' }, { signal: controller.signal })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' }, { signal: controller.signal })
     expect(result.isError).toBe(true)
     expect(result.error).toMatchObject({ info: { name: 'AbortError', code: TOOL_ABORTED_BEFORE_DISPATCH } })
     expect(subprocess.spawns).toHaveLength(0)
@@ -527,7 +528,7 @@ describe('workdir derivation and signal forwarding', () => {
       return { reject: new Error('spawn ENOENT') }
     }
 
-    const result = await call(ctx, 'grep', { pattern: 'x' }, { signal: controller.signal })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' }, { signal: controller.signal })
 
     expect(result.isError).toBe(true)
     expect(result.error).toMatchObject({ info: { name: 'SearchError', code: 'SEARCH_FAILED' } })
@@ -542,7 +543,7 @@ describe('workdir derivation and signal forwarding', () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => { throw new Error('spawn ERR_INVALID_ARG_VALUE') }
 
-    const result = await call(ctx, 'grep', { pattern: 'x' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' })
 
     expect(result.isError).toBe(true)
     expect(result.error).toMatchObject({ info: { name: 'SearchError', code: 'SEARCH_FAILED' } })
@@ -594,7 +595,7 @@ describe('exit semantics and failure classification', () => {
     const glob = await call(ctx, 'glob', { pattern: '*.nope' })
     expect(glob.isError).toBe(false)
     expect(text(glob)).toBe('No files found')
-    const grep = await call(ctx, 'grep', { pattern: 'nope' })
+    const grep = await call(ctx, 'grep', { output_mode: 'content', pattern: 'nope' })
     expect(grep.isError).toBe(false)
     expect(text(grep)).toBe('No matches found')
   })
@@ -602,7 +603,7 @@ describe('exit semantics and failure classification', () => {
   it('a regex parse error classifies as SEARCH_INVALID_PATTERN', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult('', { exitCode: 2, stderr: { text: 'rg: regex parse error:\n    (\nerror: unclosed group' } })
-    const result = await call(ctx, 'grep', { pattern: '(' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: '(' })
     expect(result.error).toMatchObject({ info: { code: 'SEARCH_INVALID_PATTERN' } })
     expect(text(result)).toContain('regex parse error')
   })
@@ -617,7 +618,7 @@ describe('exit semantics and failure classification', () => {
   it('other nonzero exits are SEARCH_FAILED carrying the stderr excerpt', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult('', { exitCode: 2, stderr: { text: 'rg: missing.dir: IO error: no such file or directory' } })
-    const result = await call(ctx, 'grep', { pattern: 'x', path: 'missing.dir' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x', path: 'missing.dir' })
     expect(result.error).toMatchObject({ info: { code: 'SEARCH_FAILED' } })
     expect(text(result)).toContain('IO error')
   })
@@ -628,7 +629,7 @@ describe('exit semantics and failure classification', () => {
       exitCode: 2,
       stderr: { text: 'rg: ./locked: Permission denied (os error 13)' },
     })
-    const result = await call(ctx, 'grep', { pattern: 'needle' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'needle' })
     expect(result.isError).toBe(false)
     expect(result.value).toEqual({
       matches: [{ path: 'a.ts', lineNumber: 1, line: 'needle here' }],
@@ -675,7 +676,7 @@ describe('exit semantics and failure classification', () => {
       exitCode: 2,
       stderr: { text: 'rg: ./locked: Permission denied (os error 13)' },
     })
-    const result = await call(ctx, 'grep', { pattern: 'e' }, { agent: agent('/w') })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'e' }, { agent: agent('/w') })
     expect(result.isError).toBe(false)
     const output = text(result)
     expect(output).toContain('Found 1 of 2 matches')
@@ -705,7 +706,7 @@ describe('exit semantics and failure classification', () => {
       `${JSON.stringify({ type: 'summary', data: { stats: { searches: 0 } } })}\n`,
       { exitCode: 2, stderr: { text: 'rg: ./nope: No such file or directory (os error 2)' } },
     )
-    const grep = await call(ctx, 'grep', { pattern: 'x', path: 'nope' })
+    const grep = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x', path: 'nope' })
     expect(grep.isError).toBe(true)
     expect(grep.error).toMatchObject({ info: { name: 'SearchError', code: 'SEARCH_FAILED' } })
     subprocess.handler = () => runResult('', { exitCode: 2, stderr: { text: 'rg: ./nope: No such file or directory (os error 2)' } })
@@ -717,7 +718,7 @@ describe('exit semantics and failure classification', () => {
   it('reports a partial search that produced no diagnostics as the note alone', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult(`${matchLine('a.ts', 1, 'one')}\n`, { exitCode: 2 })
-    const result = await call(ctx, 'grep', { pattern: 'e' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'e' })
     expect(result.isError).toBe(false)
     expect(result.value).toEqual({ matches: [{ path: 'a.ts', lineNumber: 1, line: 'one' }], incomplete: '' })
     expect(text(result)).toBe([
@@ -733,7 +734,7 @@ describe('exit semantics and failure classification', () => {
   it('never treats an abnormal exit as a partial search, even with results', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult(`${matchLine('a.ts', 1, 'one')}\n`, { exitCode: 3 })
-    const result = await call(ctx, 'grep', { pattern: 'e' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'e' })
     expect(result.isError).toBe(true)
     expect(result.error).toMatchObject({ info: { name: 'SearchError', code: 'SEARCH_FAILED' } })
   })
@@ -744,7 +745,7 @@ describe('exit semantics and failure classification', () => {
       exitCode: 2,
       stderr: { text: 'rg: regex parse error:\n    (\nerror: unclosed group' },
     })
-    const result = await call(ctx, 'grep', { pattern: '(' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: '(' })
     expect(result.isError).toBe(true)
     expect(result.error).toMatchObject({ info: { name: 'SearchError', code: 'SEARCH_INVALID_PATTERN' } })
   })
@@ -763,14 +764,14 @@ describe('exit semantics and failure classification', () => {
       exitCode: 2,
       stderr: { text: 'tail of diagnostics', lossy: true, spillPath: '/does/not/exist-and-never-read' },
     })
-    const result = await call(ctx, 'grep', { pattern: 'x' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' })
     expect(text(result)).toContain('tail of diagnostics [stderr truncated]')
   })
 
   it('a signal kill (not timeout, not abort) is SEARCH_FAILED', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult('', { exitCode: null, signal: 'SIGKILL' })
-    const result = await call(ctx, 'grep', { pattern: 'x' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' })
     expect(result.error).toMatchObject({ info: { code: 'SEARCH_FAILED' } })
     expect(text(result)).toContain('SIGKILL')
   })
@@ -799,7 +800,7 @@ describe('raw output acquisition', () => {
     // budget) must not smuggle an over-cap parse through the untruncated path.
     const { ctx, subprocess } = await setup({ config: { rawOutputMaxBytes: 16 } })
     subprocess.handler = () => runResult(`${'x'.repeat(64)}\n`)
-    const result = await call(ctx, 'grep', { pattern: 'x' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' })
     expect(result.error).toMatchObject({ info: { name: 'SearchError', code: 'SEARCH_RAW_OUTPUT_OVERFLOW' } })
     expect(text(result)).toContain('narrow pattern, path, or include')
   })
@@ -807,7 +808,7 @@ describe('raw output acquisition', () => {
   it('fails with SEARCH_RAW_OUTPUT_OVERFLOW when truncated stdout has no spill path', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult('', { stdout: { text: 'partial', lossy: true } })
-    const result = await call(ctx, 'grep', { pattern: 'x' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' })
     expect(result.error).toMatchObject({ info: { code: 'SEARCH_RAW_OUTPUT_OVERFLOW' } })
   })
 })
@@ -1087,6 +1088,64 @@ describe('glob results', () => {
   })
 })
 
+describe('grep output modes and paging', () => {
+  const records = (): string => [
+    matchLine('a.ts', 3, 'const x = 1'),
+    JSON.stringify({ type: 'context', data: { path: { text: 'a.ts' }, lines: { text: 'ctx\n' }, line_number: 4 } }),
+    matchLine('a.ts', 9, 'const y = 2'),
+    matchLine('b.ts', 1, 'const z = 3'),
+    matchLine('c.ts', 2, 'const w = 4'),
+    '',
+  ].join('\n')
+
+  it('lists matching files by default, ignoring context lines', async () => {
+    const { ctx, subprocess } = await setup()
+    subprocess.handler = () => runResult(records())
+    expect(text(await call(ctx, 'grep', { pattern: 'const' }))).toBe('Found 3 files\n\na.ts\nb.ts\nc.ts')
+  })
+
+  it('counts matches per file in count mode', async () => {
+    const { ctx, subprocess } = await setup()
+    subprocess.handler = () => runResult(records())
+    expect(text(await call(ctx, 'grep', { pattern: 'const', output_mode: 'count' })))
+      .toBe('Found 4 matches in 3 files\n\na.ts:2\nb.ts:1\nc.ts:1')
+  })
+
+  it('marks context lines with a dash in content mode', async () => {
+    const { ctx, subprocess } = await setup()
+    subprocess.handler = () => runResult(records())
+    expect(text(await call(ctx, 'grep', { pattern: 'const', output_mode: 'content', '-A': 1 })))
+      .toContain('a.ts\nLine 3: const x = 1\nLine 4- ctx\nLine 9: const y = 2')
+  })
+
+  it('pages files with offset and head_limit and names the next offset', async () => {
+    const { ctx, subprocess } = await setup()
+    subprocess.handler = () => runResult(records())
+    expect(text(await call(ctx, 'grep', { pattern: 'const', offset: 1, head_limit: 1 })))
+      .toBe('Found 3 files\n\nb.ts\n\n(Showing 2-2 of 3. Pass offset=2 to see more.)')
+    expect(text(await call(ctx, 'grep', { pattern: 'const', offset: 5 }))).toBe('No results at offset 5 (3 in total)')
+  })
+
+  it('pages content lines without spilling when head_limit is given', async () => {
+    const { ctx, subprocess, spill } = await setup({ spill: true })
+    subprocess.handler = () => runResult(records())
+    expect(text(await call(ctx, 'grep', { pattern: 'const', output_mode: 'content', head_limit: 2 }, { agent: agent('/w') })))
+      .toBe('Found 5 lines\n\na.ts\nLine 3: const x = 1\nLine 4- ctx\n\n(Showing 1-2 of 5. Pass offset=2 to see more.)')
+    expect(spill?.saves).toEqual([])
+  })
+
+  it('rejects a negative head_limit and a non-name type', async () => {
+    expect(() => parseGrepArgs({ pattern: 'x', head_limit: -1 })).toThrow('head_limit must be a non-negative integer')
+    expect(() => parseGrepArgs({ pattern: 'x', type: '*.ts' })).toThrow('type must be one ripgrep file type name')
+  })
+
+  it('maps -i, multiline, type, and content-only context flags to ripgrep argv', () => {
+    expect(buildGrepCommand(parseGrepArgs({ pattern: 'x', output_mode: 'content', '-i': true, multiline: true, '-B': 2, '-C': 1, type: 'ts' })))
+      .toEqual(['--json', '--regexp=x', '--ignore-case', '--multiline', '--multiline-dotall', '--before-context=2', '--context=1', '--type=ts'])
+    expect(buildGrepCommand(parseGrepArgs({ pattern: 'x', '-A': 3 }))).toEqual(['--json', '--regexp=x'])
+  })
+})
+
 describe('grep results', () => {
   it('groups matches by file with line numbers', async () => {
     const { ctx, subprocess } = await setup()
@@ -1099,7 +1158,7 @@ describe('grep results', () => {
       JSON.stringify({ type: 'summary', data: {} }),
       '',
     ].join('\n'))
-    const result = await call(ctx, 'grep', { pattern: 'const' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'const' })
     expect(result.isError).toBe(false)
     if (result.isError) throw new Error('expected grep success')
     expect(result.value).toEqual({
@@ -1115,13 +1174,13 @@ describe('grep results', () => {
   it('reports a single match in the singular', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult(`${matchLine('a.ts', 1, 'hit')}\n`)
-    expect(text(await call(ctx, 'grep', { pattern: 'hit' }))).toBe('Found 1 match\n\na.ts\nLine 1: hit')
+    expect(text(await call(ctx, 'grep', { output_mode: 'content', pattern: 'hit' }))).toBe('Found 1 match\n\na.ts\nLine 1: hit')
   })
 
   it('relativizes absolute match paths against the resolved workdir', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult(`${matchLine('/sessions/s1/deep/a.ts', 2, 'hit')}\n`)
-    const result = await call(ctx, 'grep', { pattern: 'hit', path: '/sessions/s1' }, { agent: agent('/sessions/s1') })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'hit', path: '/sessions/s1' }, { agent: agent('/sessions/s1') })
     expect(text(result)).toContain(`${join('deep', 'a.ts')}\nLine 2: hit`)
   })
 
@@ -1130,7 +1189,7 @@ describe('grep results', () => {
     // 'héllo wörld' cut at 7 bytes lands mid-'é'? h(1)é(2)l(1)l(1)o(1)=6, space=7 → clean cut at 7.
     // Use a multibyte straddle instead: 'aé' repeated — cut at 7 bytes: a(1)é(2)a(1)é(2)=6 +a(1)=7 → next é straddles: trimmed.
     subprocess.handler = () => runResult(`${matchLine('a.txt', 1, 'aéaéaéaé')}\n`)
-    const result = await call(ctx, 'grep', { pattern: 'a' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'a' })
     if (result.isError) throw new Error('expected grep success')
     expect(result.value).toEqual({ matches: [{ path: 'a.txt', lineNumber: 1, line: 'aéaéaéaé' }] })
     expect(text(result)).toContain('Line 1: aéaéa (line truncated)')
@@ -1140,7 +1199,7 @@ describe('grep results', () => {
     const { ctx, subprocess } = await setup()
     const record = JSON.stringify({ type: 'match', data: { path: { text: 'bin.dat' }, lines: { bytes: 'AAECww==' }, line_number: 4 } })
     subprocess.handler = () => runResult(`${record}\n`)
-    expect(text(await call(ctx, 'grep', { pattern: 'x' }))).toContain('Line 4: (line is not valid UTF-8)')
+    expect(text(await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' }))).toContain('Line 4: (line is not valid UTF-8)')
   })
 
   it('strips a CRLF terminator from the matched line text', () => {
@@ -1162,7 +1221,7 @@ describe('grep results', () => {
       matchLine('b.ts', 3, 'three'),
       '',
     ].join('\n'))
-    const result = await call(ctx, 'grep', { pattern: 'e' }, { agent: agent('/w') })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'e' }, { agent: agent('/w') })
     if (result.isError) throw new Error('expected grep success')
     expect(result.value).toEqual({
       matches: [
@@ -1193,7 +1252,7 @@ describe('grep results', () => {
     }))
     subprocess.handler = () => runResult(`${matchLine('old.ts', 1, 'old')}\n`)
 
-    const result = await call(ctx, 'grep', { pattern: 'old' }, { agent: agent('/w') })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'old' }, { agent: agent('/w') })
 
     if (result.isError) throw new Error('expected grep replacement success')
     expect(result.value).toEqual({
@@ -1210,7 +1269,7 @@ describe('grep results', () => {
   it('keeps every nested Code match in the value without creating a top-level spill', async () => {
     const { ctx, subprocess, spill } = await setup({ config: { grepMaxMatches: 1 }, spill: true })
     subprocess.handler = () => runResult(`${matchLine('a.ts', 1, 'one')}\n${matchLine('b.ts', 2, 'two')}\n`)
-    const result = await call(ctx, 'grep', { pattern: 'o' }, {
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'o' }, {
       agent: agent('/w'),
       parent: { token: Symbol('run_code') as ToolExecutionToken, host: undefined },
     })
@@ -1228,7 +1287,7 @@ describe('grep results', () => {
   it('reports the unsaved remainder when capped with no spill backend', async () => {
     const { ctx, subprocess } = await setup({ config: { grepMaxMatches: 1 } })
     subprocess.handler = () => runResult(`${matchLine('a.ts', 1, 'one')}\n${matchLine('a.ts', 2, 'two')}\n`)
-    const result = await call(ctx, 'grep', { pattern: 'o' }, { agent: agent('/w') })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'o' }, { agent: agent('/w') })
     expect(result.isError).toBe(false)
     expect(text(result)).toBe('Found 1 of 2 matches\n\na.ts\nLine 1: one\n\n(The complete result could not be saved; narrow pattern, path, or include to see more.)')
   })
@@ -1236,8 +1295,8 @@ describe('grep results', () => {
   it('treats an empty include as omitted without passing a glob filter', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult(matchLine('notes.md', 1, 'alpha'))
-    const omitted = await call(ctx, 'grep', { pattern: 'alpha', path: '.' })
-    const empty = await call(ctx, 'grep', { pattern: 'alpha', path: '.', include: '' })
+    const omitted = await call(ctx, 'grep', { output_mode: 'content', pattern: 'alpha', path: '.' })
+    const empty = await call(ctx, 'grep', { output_mode: 'content', pattern: 'alpha', path: '.', include: '' })
     expect(empty.isError).toBe(false)
     expect(text(empty)).toBe('Found 1 match\n\nnotes.md\nLine 1: alpha')
     expect(empty.content).toEqual(omitted.content)
@@ -1285,7 +1344,7 @@ describe('grep results', () => {
   it('accepts a whitespace-only pattern (a legitimate regex) and brace alternation in include', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult('', { exitCode: 1 })
-    const result = await call(ctx, 'grep', { pattern: '  ', include: '*.{ts,tsx}' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: '  ', include: '*.{ts,tsx}' })
     expect(result.isError).toBe(false)
   })
 })
@@ -1303,7 +1362,7 @@ describe('rg --json transport failures (SEARCH_FAILED)', () => {
   ])('%s fails the search', async (_label, line) => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult(`${line}\n`)
-    const result = await call(ctx, 'grep', { pattern: 'x' })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' })
     expect(result.isError).toBe(true)
     expect(result.error).toMatchObject({ info: { name: 'SearchError', code: 'SEARCH_FAILED' } })
   })
@@ -1315,7 +1374,7 @@ describe('the no-background-job invariant', () => {
     subprocess.handler = () => runResult('a.ts\n')
     await call(ctx, 'glob', { pattern: '*' })
     subprocess.handler = () => runResult('', { exitCode: 2, stderr: { text: 'boom' } })
-    await call(ctx, 'grep', { pattern: 'x' })
+    await call(ctx, 'grep', { output_mode: 'content', pattern: 'x' })
     // One foreground spawn per call, each awaited to settlement before the
     // tool returns — the searches never leave a background handle running.
     expect(subprocess.spawns).toHaveLength(2)
@@ -1344,7 +1403,7 @@ describe('presentation', () => {
       matchLine('b.ts', 3, 'three'),
       '',
     ].join('\n'))
-    const result = await call(ctx, 'grep', { pattern: 'e' }, { agent: agent('/w') })
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'e' }, { agent: agent('/w') })
     if (result.isError) throw new Error('expected grep success')
     // The presentationMeta projection rides the result meta (a surface call).
     expect(result.meta).toEqual({
@@ -1376,7 +1435,7 @@ describe('presentation', () => {
   it('nested Code dispatch projects search metadata into the search card', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult(`${matchLine('a.ts', 1, 'one')}\n`)
-    const result = await call(ctx, 'grep', { pattern: 'o' }, {
+    const result = await call(ctx, 'grep', { output_mode: 'content', pattern: 'o' }, {
       agent: agent('/w'),
       parent: { token: Symbol('run_code') as ToolExecutionToken, host: undefined },
     })
@@ -1396,15 +1455,13 @@ describe('presentation', () => {
     })
   })
 
-  it('presentResult returns undefined for a failed result and for the other tool’s meta shape', () => {
+  it('presentResult returns undefined for a failed result; glob rejects the matches shape, grep shows file paths', () => {
     const errorResult = { content: [{ type: 'text' as const, text: 'boom' }], isError: true }
     expect(presentGrepResult({ pattern: 'x' }, errorResult)).toBeUndefined()
     expect(presentGlobResult({ pattern: '*' }, errorResult)).toBeUndefined()
-    // A grep result carrying a paths-shaped meta (and vice versa) is not this
-    // tool's shape: each presenter narrows to its own shape and otherwise falls back.
     const pathsResult = { content: [], isError: false, meta: { shape: 'paths', paths: ['a.ts'], truncated: false, total: 1 } }
     const matchesResult = { content: [], isError: false, meta: { shape: 'matches', files: [], truncated: false, total: 0 } }
-    expect(presentGrepResult({ pattern: 'x' }, pathsResult)).toBeUndefined()
+    expect(presentGrepResult({ pattern: 'x' }, pathsResult)).toMatchObject({ card: 'search', shape: 'paths', paths: ['a.ts'] })
     expect(presentGlobResult({ pattern: '*' }, matchesResult)).toBeUndefined()
   })
 
@@ -1477,5 +1534,5 @@ describe('search guidance registered with its tools', () => {
 
 /** Preserve the default persona and exact section separators in the oracle. */
 function withPersona(...sections: string[]): string {
-  return ['You are an AI agent powered by DeepSeek Harness.', ...sections].join('\n\n')
+  return ['You are an AI agent powered by EvenDeeper.', ...sections].join('\n\n')
 }

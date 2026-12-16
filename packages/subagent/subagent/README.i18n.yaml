@@ -23,6 +23,9 @@
 /deepseek-ai-dsh-subagent/use-this-package/delegation-settings:
   en: 86c982223fab1a3a
   zh: 3d220d8ed84eab9a
+/deepseek-ai-dsh-subagent/use-this-package/step-budget:
+  en: 750eac69d7de40ec
+  zh: e212b59cff16bfdc
 /deepseek-ai-dsh-subagent/use-this-package/activation-capacity:
   en: c332bb705379a510
   zh: 59a12fd0afc74f83
@@ -51,8 +54,8 @@
   en: e6f77fc75a73b0ab
   zh: 7133698a3923e192
 /deepseek-ai-dsh-subagent/understand-the-implementation/source-map:
-  en: 17289276ca562fc5
-  zh: 510ca9109ec8b95d
+  en: c249d98ac21c3066
+  zh: 088e1e9faa18a564
 /deepseek-ai-dsh-subagent/understand-the-implementation/provider-declarations-and-structured-output:
   en: e988208e512e591a
   zh: 5ad56a11c529bbde

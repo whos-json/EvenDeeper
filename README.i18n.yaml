@@ -2,33 +2,42 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
-/deepseek-harness:
-  en: f68c4f080ce55ff2
-  zh: 88a76d7f7f0b260e
-/deepseek-harness/developer-preview:
-  en: 4ef4d8a71ac143f0
-  zh: 1bfc3149ba8e5543
-/deepseek-harness/run:
-  en: 4e0248e4c6474fc6
-  zh: eb2fb8d78c7d6bc0
-/deepseek-harness/run/run-from-npm:
-  en: e22005cd42e6cbad
-  zh: 0f536f4208df1d60
-/deepseek-harness/run/run-from-source:
-  en: 819e3f7c144d0d64
-  zh: de815f040975dba7
-/deepseek-harness/community-and-support:
-  en: 20acf6451fdc869b
-  zh: d06246dd019ecef7
-/deepseek-harness/contributing:
-  en: cabc2d3e9f8898bd
-  zh: 83b6d238bae29ce3
-/deepseek-harness/development:
-  en: 803ca2b11b497bed
-  zh: 8b4071eb0e7783ef
-/deepseek-harness/citation:
-  en: 6704e9e5a8d49a91
-  zh: 85c9cdd8d56f8e9d
-/deepseek-harness/license:
-  en: 926995344fc1c72b
-  zh: c92fab5abf85932f
+/:
+  en: 3c83d729816437b3
+  zh: 3c83d729816437b3
+/evendeeper:
+  en: ce31a4ae7da65dd5
+  zh: 5a4a4b32bfd6e8bd
+/evendeeper/what-i-found:
+  en: 288e0c8bd710a0e5
+  zh: c83f242d06272835
+/evendeeper/what-i-changed:
+  en: b8d8c61901ec4add
+  zh: 30d2a475771a7008
+/evendeeper/benchmarks:
+  en: a4392a0372119a7f
+  zh: 73933966eb24a1c1
+/evendeeper/benchmarks/does-it-actually-behave-better-uat:
+  en: 19aaa7122b92f680
+  zh: 4131ddfc1a848d0c
+/evendeeper/benchmarks/did-sorting-tools-help-the-cache:
+  en: 6701195772484511
+  zh: 523e74a014031b12
+/evendeeper/benchmarks/bugs-i-hit-while-testing:
+  en: 3e44ea17cdec1ee1
+  zh: f79baaba66183bb0
+/evendeeper/benchmarks/would-the-browser-catch-a-broken-page:
+  en: be155479a38824a0
+  zh: 443612550431c218
+/evendeeper/benchmarks/can-i-move-it-to-another-pc:
+  en: 345850f87ad239f6
+  zh: f98807c30611c715
+/evendeeper/benchmarks/what-else-passed:
+  en: 04cbe55abe046e99
+  zh: 6eb016f30f808da2
+/evendeeper/run-it:
+  en: a28fadd3196eedc5
+  zh: ac972bd2318c3d49
+/evendeeper/where-everything-lives:
+  en: 8c36cf0a4a80abd1
+  zh: 0f86b121c6f9684a

@@ -22,6 +22,62 @@ function requestIssueMessage(issues: readonly z.core.$ZodIssue[], parent: readon
   }))].join('; ')
 }
 
+const SURFACE_METHODS = ['show', 'listActions', 'getActionSchema', 'performAction', 'invoke', 'setValue', 'selectText',
+  'typeText', 'paste', 'pressKey', 'sendKeyEvent']
+const WINDOW_METHODS = ['mouseMove', 'toggleMouse', 'click', 'scroll', 'drag']
+const ACCESSIBILITY_METHODS = new Set(['getState', 'listActions', 'performAction', 'invoke', 'setValue', 'selectText'])
+const KEYBOARD_METHODS = new Set(['typeText', 'paste', 'pressKey', 'sendKeyEvent'])
+/** Object-facade names of wire operations whose SDK name differs or that live on another object. */
+const SDK_NAMES: Readonly<Record<string, string>> = { getState: 'getAccessibilityTree', launchApp: 'launch', listWindows: 'getWindows', screenshot: 'getScreenshot' }
+const SDK_HINTS: Readonly<Record<string, string>> = {
+  listWindows: 'app.getWindows() or app.getWindow(windowId)', screenshot: 'window.getScreenshot()', getScreenshot: 'window.getScreenshot()',
+  getWindow: 'app.getWindow(windowId)', getWindows: 'app.getWindows()', launchApp: 'app.launch()', getState: 'app.getAccessibilityTree() or window.getAccessibilityTree()',
+}
+/** Wire and SDK names a model may reach for on the wrong object; other missing properties stay undefined. */
+const KNOWN_NAMES = new Set(['getCapabilities', 'listApps', 'findApps', 'getApp', 'launchApp', 'activate', 'listWindows', 'getState',
+  'screenshot', 'launch', 'getWindows', 'getWindow', 'getScreenshot', 'getAccessibilityTree', ...SURFACE_METHODS, ...WINDOW_METHODS])
+
+/**
+ * Translate provider wire methods into the callable object-facade paths, honoring scope-dependent support.
+ * @param capabilities - Provider capabilities with wire method names.
+ * @returns Paths such as `app.getWindows` and `window.getScreenshot`.
+ */
+function sdkMethods(capabilities: CuaCapabilities): string[] {
+  const supported = (scope: 'app' | 'window', method: string) => KEYBOARD_METHODS.has(method)
+    ? capabilities.keyboard.includes(scope)
+    : scope === 'window' || !ACCESSIBILITY_METHODS.has(method) || capabilities.appLevelAccessibility
+  const paths = capabilities.methods.flatMap((method) => {
+    const name = SDK_NAMES[method] ?? method
+    if (['getCapabilities', 'listApps', 'findApps', 'getApp'].includes(method)) return [`cua.${name}`]
+    if (method === 'listWindows') return ['app.getWindows', 'app.getWindow']
+    if (method === 'launchApp' || method === 'activate') return [`app.${name}`]
+    if (method === 'screenshot' || WINDOW_METHODS.includes(method)) return [`window.${name}`]
+    if (method !== 'getState' && !SURFACE_METHODS.includes(method)) return []
+    return [...method === 'getState' ? ['cua.getState'] : [],
+      ...(['app', 'window'] as const).filter(scope => supported(scope, method)).map(scope => `${scope}.${name}`)]
+  })
+  return [...new Set(paths)]
+}
+
+/**
+ * Turn a call to a known CUA method on the wrong object into an error naming the object's real methods.
+ * @param target - Facade object.
+ * @param label - Name used in programs, such as `cua`, `app` or `window`.
+ * @returns The same object; unrelated missing properties (for example `then`) still read as undefined.
+ */
+function withMethodHints<T extends object>(target: T, label: string): T {
+  return new Proxy(target, {
+    get(object, property, receiver) {
+      if (typeof property !== 'string' || property in object || !KNOWN_NAMES.has(property)) return Reflect.get(object, property, receiver)
+      return () => {
+        const valid = Object.keys(object).filter(key => typeof Reflect.get(object, key) === 'function').join(', ')
+        const hint = SDK_HINTS[property] === undefined ? '' : ` Use ${SDK_HINTS[property]}.`
+        throw new TypeError(`${label}.${property} is not a function. ${label} methods: ${valid}.${hint}`)
+      }
+    },
+  })
+}
+
 function validatedCall(dispatch: CuaDispatch) {
   return (method: CuaOperation['method'], params: Record<string, JsonValue>, options?: object) => {
     const request = Request.safeParse({ method, params })
@@ -45,9 +101,10 @@ export function createCuaApi(dispatch: CuaDispatch): CuaApi {
   const call = validatedCall(dispatch)
   const objects = createCuaObjects(call)
 
-  const api: CuaApi = {
+  const api: CuaApi = withMethodHints<CuaApi>({
     async getCapabilities() {
-      return CapabilitiesResult.parse(await call('getCapabilities', {}))
+      const capabilities = CapabilitiesResult.parse(await call('getCapabilities', {}))
+      return { ...capabilities, methods: sdkMethods(capabilities) }
     },
     async listApps() {
       return NativeAppsResult.parse(await call('listApps', {})).map(({ id, name, bundleId, ...state }) => {
@@ -64,11 +121,11 @@ export function createCuaApi(dispatch: CuaDispatch): CuaApi {
     async getApp(selector) {
       const request = Request.safeParse({ method: 'getApp', params: { selector } })
       if (!request.success) throw new Error(`getApp ${requestIssueMessage(request.error.issues)}`)
-      const current = await api.getCapabilities()
+      const current = CapabilitiesResult.parse(await call('getCapabilities', {}))
       const { appHandle } = AppResult.parse(await call('getApp', { selector }))
       return objects.createCuaApp(appHandle, current)
     },
-  }
+  }, 'cua')
   return api
 }
 
@@ -182,7 +239,7 @@ function createCuaObjects(call: ReturnType<typeof validatedCall>): {
         }
       })
 
-    return {
+    return withMethodHints<CuaWindow>({
       ...base.surface, windowId,
       async getScreenshot() {
         const value = await base.call('screenshot', {})
@@ -236,7 +293,7 @@ function createCuaObjects(call: ReturnType<typeof validatedCall>): {
           ...options?.modifiers === undefined ? {} : { modifiers: [...options.modifiers] },
         }, base.systemInputOptions('drag', options?.useSystemInput)))
       },
-    }
+    }, 'window')
   }
   function createCuaApp(appHandle: CuaAppHandle, capabilities: CuaCapabilities): CuaApp {
     const base = createCuaSurface({ appHandle }, capabilities, params => ({ ...params, appHandle }), () => {
@@ -248,19 +305,21 @@ function createCuaObjects(call: ReturnType<typeof validatedCall>): {
         throw new Error('App-scoped keyboard input is not supported on current platform.')
       }
     })
-    return {
+    return withMethodHints<CuaApp>({
       ...base.surface, appHandle,
       async launch() { return base.action('launchApp', {}) },
       async activate() { return base.action('activate', {}) },
       async getWindows() {
+        // Rows keep their data as own properties and inherit the Window methods, so JSON output stays plain records.
         return WindowsResult.parse(await base.call('listWindows', {}))
+          .map(info => Object.assign(Object.create(createCuaWindow(appHandle, info.windowId, capabilities)) as CuaWindow, info))
       },
       getWindow(windowId): Promise<CuaWindow> {
         const result = WindowsResult.element.shape.windowId.safeParse(windowId)
         if (!result.success) return Promise.reject(new Error(`getWindow ${requestIssueMessage(result.error.issues, ['params', 'windowId'])}`))
         return Promise.resolve(createCuaWindow(appHandle, result.data, capabilities))
       },
-    }
+    }, 'app')
   }
   return { createCuaApp }
 }

@@ -263,7 +263,7 @@ export class Session implements SessionFace {
    * call can stay open; the echo appears and the blank → engaging edge flips
    * only once the Host accepts the prompt.
    * @param content - text, browser-owned temporary image uploads, and staged-file receipts.
-   * @param mode - queue appends after the current turn; steer interrupts it.
+   * @param mode - queue appends after the current turn; steer joins the running turn at its next step boundary without aborting it.
    * @param signal - optional caller cancellation for the complete admission round-trip.
    * @param requestId - identity from {@link beginSubmission}; a failed identified prompt retires its echo.
    * @returns the prompt result (also mirrored into promptError on failure).

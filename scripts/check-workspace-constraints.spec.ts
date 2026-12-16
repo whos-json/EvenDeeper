@@ -232,6 +232,27 @@ describe('experimental workspace constraints', () => {
     },
   )
 
+  it('allows dsh-base exactly its listed experimental dependencies, only as plain dependencies', () => {
+    const base = (section: 'dependencies' | 'peerDependencies', name: string) => ({
+      dir: 'packages/bundle/base',
+      manifest: { name: '@deepseek-ai/dsh-base', [section]: { [name]: 'workspace:*' } },
+    }) satisfies WorkspaceManifest
+    expect(checkExperimentalDependencyIsolation([base('dependencies', '@deepseek-ai/dsh-hooks-claude-code')], [])).toEqual([])
+    expect(checkExperimentalDependencyIsolation([base('dependencies', '@deepseek-ai/dsh-hook-protocol')], [])).toEqual([])
+    expect(checkExperimentalDependencyIsolation([base('peerDependencies', '@deepseek-ai/dsh-hooks-claude-code')], [])).toEqual([
+      '@deepseek-ai/dsh-base: peerDependencies.@deepseek-ai/dsh-hooks-claude-code must not reference an experimental package',
+    ])
+    expect(checkExperimentalDependencyIsolation([experimental, base('dependencies', '@deepseek-ai/dsh-experimental-prototype')], [])).toEqual([
+      '@deepseek-ai/dsh-base: dependencies.@deepseek-ai/dsh-experimental-prototype must not reference an experimental package',
+    ])
+    expect(checkExperimentalDependencyIsolation([{
+      dir: 'packages/bundle/headless',
+      manifest: { name: '@deepseek-ai/dsh-headless', dependencies: { '@deepseek-ai/dsh-hooks-claude-code': 'workspace:*' } },
+    }], [])).toEqual([
+      '@deepseek-ai/dsh-headless: dependencies.@deepseek-ai/dsh-hooks-claude-code must not reference an experimental package',
+    ])
+  })
+
   it('allows the dsh installation to ship the optional bundles the launcher names, and nothing else experimental', () => {
     const listed = { '@deepseek-ai/dsh-experimental-prototype': 'workspace:^' }
     const installation = { dir: 'apps/cli', manifest: { name: '@deepseek-ai/dsh', dependencies: listed } } satisfies WorkspaceManifest

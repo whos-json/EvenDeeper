@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the manager once per Host. It creates its own MCP client host, the only way it validates, mounts, probes, and authorizes servers. The Web and Desktop profiles mount it as the `mcp-manager` row of [`dsh-web-app`](../../bundle/web-app/README.md), and the SDK profile mounts the same row through [`dsh-sdk-app`](../../bundle/sdk-app/README.md). Its volatile `config.servers` holds configured entries; Settings uses the owning entry id as its namespace (`mcp` in the examples below). A server can instead be [its own row](#declaring-a-server-as-its-own-row) beside the manager row. Credential templates and OAuth grants resolve through the credentials provider, so compose the row with `inject: [credentials]` wherever entries may use them.
+Mount the manager once per Host. It creates its own MCP client host, the only way it validates, mounts, probes, and authorizes servers. Every profile built on [`dsh-base`](../../bundle/base/README.md) — CLI, headless, ACP, Web, Desktop, and SDK — mounts it as the `mcp-manager` row; [`dsh-web-app`](../../bundle/web-app/README.md) and [`dsh-sdk-app`](../../bundle/sdk-app/README.md) order that row after the credentials provider. Its volatile `config.servers` holds configured entries; Settings uses the owning entry id as its namespace (`mcp` in the examples below). A server can instead be [its own row](#declaring-a-server-as-its-own-row) beside the manager row. Credential templates and OAuth grants resolve through the credentials provider, so compose the row with `inject: [credentials]` wherever entries may use them.
 
 ### When to choose it
 
@@ -117,6 +117,13 @@ A server row is an ordinary Loader entry that registers its server for the row's
 
 Rows and `servers` entries share one namespace of server names. A row that names a server a `servers` entry holds fails, including an entry with `enabled: false`, and the entry keeps serving; a `servers` write that names a server a running row holds is refused. A layer that deletes a `servers` entry and adds the row of the same name in one edit moves the server to the row. A row takes no `enabled` field and fails when its config carries one, so an `enabled: false` copied from a `servers` entry cannot start the server; the row's `disabled` is its switch. Settings lists no server row: a row has no volatile field, so every edit of a row restarts it.
 
+<a id="servers-from-claude-code-files"></a>
+### Servers from Claude Code files
+
+The `@deepseek-ai/dsh-mcp-manager/claude-servers` row registers the servers that Claude Code configuration declares. `dsh-base` mounts it as `mcp-claude-servers` with `projectRoot` set to the process working directory and `settingsPath` set to `$DSH_HOME/settings.json`. It reads, once at load, the `mcpServers` key of `settingsPath` (user servers) and of `<projectRoot>/.mcp.json`, `.claude/settings.json`, and `.claude/settings.local.json` (project servers; later files win per name, and project servers win over user servers). `{ "command", "args", "env" }` becomes a stdio entry and `{ "type": "http", "url", "headers" }` a streamable-http entry; `${VAR}` and `${VAR:-default}` expand from the environment. A server with an unset variable and no default, `"type": "sse"`, a malformed entry, or a name a `servers` entry holds is skipped with a warning.
+
+User servers start at load. A project server runs a command or contacts a URL that the repository chose, so it starts only after approval: `enableAllProjectMcpServers: true` or its name in `enabledMcpjsonServers` in `settingsPath` starts it, and `disabledMcpjsonServers` refuses it. Otherwise the row asks the [approval service](../../interaction/user-approval/README.md) once, at the next agent step: `allowed-once` registers the server, while `rejected` (the `never` policy of unattended runs) and `unavailable` (no answerer) leave it stopped with a warning. Project files cannot approve their own servers, and project servers cannot use `${credential:REF}` templates. The step's tool list is fixed before the question, so an approved server serves tools from the following step; agent creation waits for the first connection attempt of servers registered at load.
+
 ### Managing configured servers
 
 Settings writes persist through ConfigEditor with revision checks; Loader updates the volatile configuration without remounting the manager. Every committed configuration change reconciles the fleet: a new enabled entry mounts, a removed entry unmounts, `enabled: false` unmounts while keeping the entry listed, and any other field change rebuilds that one instance while unchanged siblings keep running. Through Settings, inherited servers can be overridden or disabled; deleting an inherited server restores its base configuration. Only servers added by the user layer are removable. A broken entry — a missing `command`, a cross-transport field, a malformed template, or a name a plugin already registers — is refused at the write, so the document never stores a server the manager cannot act on.
@@ -194,6 +201,7 @@ This section explains the design decisions and points at the code; the observabl
 | [`src/index.ts`](src/index.ts) | The service: schema, validation, registrations, reconcile, restart, probe, watch, status registry |
 | [`src/entry.ts`](src/entry.ts) | The fields of one entry and the schema that the service and the server row share |
 | [`src/server-row.ts`](src/server-row.ts) | The server row plugin (`./server`): one row registers one server |
+| [`src/claude-servers.ts`](src/claude-servers.ts) | The Claude Code server row (`./claude-servers`): reads `mcpServers` files and gates project servers on approval |
 | [`src/types.ts`](src/types.ts) | The status union, list view, and the `mcp-manager/status` event declaration (`./types`) |
 
 ### Lifecycle notes
@@ -234,6 +242,7 @@ These limits describe what you cannot do with this manager today. They are curre
 
 - **OAuth sign-in ships only for plugin accounts** — [`dsh-mcp-account`](../mcp-account/README.md) shows the **Plugins** page account for servers that plugins register with it, and the experimental [Connectors tab](../../experimental/client-ui-connectors/README.md) registers each OAuth server row that is on; no browser surface authorizes any other server, because authorization runs only through Host callers.
 - **Global plane only** — instances mounted by agent presets or static `cordis.yml` rows are neither listed nor governed; a static instance shows up only as a `serverName` collision when a managed entry tries to reuse its name.
+- **Claude Code files are read once** — edits to `.mcp.json` or `settings.json` apply when the `mcp-claude-servers` row reloads; approvals last for the row's lifetime and are not written back. SSE servers are skipped because mcp-client has no SSE transport.
 - **A rebuild has a tool gap** — a changed entry is disposed and remounted, so its tools disappear from the model's set until the new instance finishes its initial sync; there is no keep-serving-until-replacement handover.
 - **Registered entries are fixed by their plugin** — Settings cannot override a registered entry's budgets; the registering plugin exposes any tunable it needs in its own configuration.
 - **Only the experimental Connectors tab edits server rows** — the [Connectors tab](../../experimental/client-ui-connectors/README.md), which shipped profiles leave disabled, adds, edits, switches, and removes server rows of the profile; without it, rows are edited in the composition files. Settings edits only the `servers` dictionary, and the manager's Remote has no method that writes a row.

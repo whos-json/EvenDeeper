@@ -5,9 +5,10 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import type { Behavior } from './behavior.ts'
 import css from './DeveloperToolsRow.module.css'
 
-/** Observable device preferences and their writer. */
+/** Observable device preferences, the switches one registration shows, and their writer. */
 export interface BehaviorFace {
   hooks: { behavior: ObservableSnapshot<Behavior> }
+  fields: readonly (keyof Behavior)[]
   changeBehavior(field: keyof Behavior, value: boolean): void
 }
 
@@ -16,12 +17,12 @@ export interface BehaviorFace {
  * @param props - Settings reader, writer and localized copy.
  * @returns Switches and an alert when a change cannot be saved.
  */
-export function BehaviorRows({ useBehavior, changeBehavior, t }:
+export function BehaviorRows({ useBehavior, fields, changeBehavior, t }:
   PropsRuntime<'settings.general.group.display.item'> & PropsLocale<'settings'> & InjectFace<BehaviorFace>) {
   const values = useBehavior(value => value)
   const [failed, setFailed] = useState(false)
   return <div>
-    {(['chime', 'duration', 'wrap', 'motion'] as const).map(field =>
+    {fields.map(field =>
       <div key={field} className={css.row}>
         <div>
           <div className={css.title}>{t(`behavior.${field}`)}</div>

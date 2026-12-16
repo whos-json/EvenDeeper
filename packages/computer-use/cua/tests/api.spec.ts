@@ -62,7 +62,8 @@ function state(overrides: Record<string, JsonValue> = {}): JsonValue {
 describe('application discovery', () => {
   it('reports permissions and lists running applications without activating an app', async () => {
     const f = fixture()
-    expect(await f.api.getCapabilities()).toEqual(capabilities)
+    expect(await f.api.getCapabilities()).toEqual({ ...capabilities,
+      methods: ['cua.getState', 'app.getAccessibilityTree', 'window.getAccessibilityTree', 'window.click'] })
     expect(await f.api.getState()).toEqual({ apps: [
       { id: 'test.editor', displayName: 'Editor', identity: '/Applications/Editor.app', isRunning: true, pid: 17 },
       { id: 'utility-selector', displayName: 'Utility', identity: 'utility-identity', isRunning: true },
@@ -118,7 +119,7 @@ describe('application discovery', () => {
 
   it('returns app handles and window records for the selected application', async () => {
     const f = fixture()
-    expect(await f.api.getCapabilities()).toEqual(capabilities)
+    expect((await f.api.getCapabilities()).methods).toContain('window.click')
     expect(await f.api.listApps()).toHaveLength(2)
     const app = await f.api.getApp('Editor')
     expect(app).not.toHaveProperty('pid')
@@ -130,6 +131,42 @@ describe('application discovery', () => {
       'getCapabilities', 'listApps', 'getCapabilities', 'getApp', 'screenshot',
     ])
     expect(await app.getWindows()).toEqual([windowInfo('23')])
+  })
+
+  it('lists callable SDK paths filtered by scope instead of wire method names', async () => {
+    const f = fixture()
+    f.setCapabilities({ ...capabilities, appLevelAccessibility: false, keyboard: ['window'],
+      methods: ['getCapabilities', 'getApp', 'launchApp', 'listWindows', 'screenshot', 'getState', 'invoke', 'typeText', 'show', 'futureWireOnly'] })
+    const { methods } = await f.api.getCapabilities()
+    expect(methods).toEqual(['cua.getCapabilities', 'cua.getApp', 'app.launch', 'app.getWindows', 'app.getWindow',
+      'window.getScreenshot', 'cua.getState', 'window.getAccessibilityTree', 'window.invoke', 'window.typeText', 'app.show', 'window.show'])
+    const app = await f.api.getApp('Editor')
+    const callable = (path: string) => {
+      const [scope, name] = path.split('.') as [string, string]
+      const target: object = scope === 'cua' ? f.api : app
+      return scope === 'window' || typeof Reflect.get(target, name) === 'function'
+    }
+    expect(methods.every(callable)).toBe(true)
+  })
+
+  it('returns window rows that are also Window objects while serializing as plain records', async () => {
+    const f = fixture()
+    const app = await f.api.getApp('Editor')
+    const [row] = await app.getWindows()
+    expect(JSON.parse(JSON.stringify(row))).toEqual(windowInfo('23'))
+    expect(await row!.getScreenshot()).toEqual(IMAGE)
+    expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'screenshot', params: { appHandle: 'app-17', windowId: '23' } })
+  })
+
+  it('names the valid methods when a program calls a CUA method on the wrong object', async () => {
+    const f = fixture()
+    const loose = (value: object, name: string) => () => (Reflect.get(value, name) as () => unknown)()
+    expect(loose(f.api, 'listWindows')).toThrow(/^cua\.listWindows is not a function\. cua methods: getCapabilities, listApps, findApps, getState, getApp\. Use app\.getWindows\(\) or app\.getWindow\(windowId\)\.$/)
+    const app = await f.api.getApp('Editor')
+    expect(loose(app, 'getScreenshot')).toThrow('app.getScreenshot is not a function. app methods: ')
+    expect(loose(await app.getWindow('23'), 'getWindow')).toThrow('Use app.getWindow(windowId).')
+    expect(Reflect.get(f.api, 'then')).toBeUndefined()
+    expect(Reflect.get(app, 'unrelated')).toBeUndefined()
   })
 
   it.each(['macos', 'windows'])('requests a new %s instance without changing the selected app or reading a tree', async (platform) => {

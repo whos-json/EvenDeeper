@@ -1,0 +1,84 @@
+
+ RUN  v4.1.11 C:/Users/jus/Downloads/evendeeper
+
+ ❯ |thread-safe| packages/client/ui-theme/tests/focus-ring-styles.client.spec.ts (4 tests | 1 failed) 1055ms
+     × uses the shared ring color throughout a non-empty client stylesheet corpus 1048ms
+ ❯ |thread-safe| packages/client/ui-theme/tests/color-tokens.client.spec.ts (4 tests | 1 failed) 1080ms
+   × keeps feature stylesheets on alias tokens 250ms
+ ❯ |thread-safe| packages/client/ui-theme/tests/hover-styles.client.spec.ts (2 tests | 1 failed) 2604ms
+   × limits every client hover selector to hover-capable primary input 2599ms
+ ❯ |thread-safe| packages/client/ui-deliverables/tests/present-open.host.spec.ts (31 tests | 1 failed) 450ms
+     × opens external regular files through absolute and relative paths but refuses final symlinks 13ms
+ ❯ |thread-safe| packages/client/ui-sidebar-documentpreview/tests/document-preview-license-bundle.client.spec.ts (1 test | 1 failed) 7505ms
+     × keeps bundled licenses in the packed lazy chunks 7503ms
+ ❯ |thread-safe| packages/client/ui-primitives/tests/code-file-icon.client.spec.tsx (102 tests | 1 failed) 264ms
+     × records the design exports that supply the closed artwork set 6ms
+ ❯ |thread-safe| packages/client/ui-settings-account/tests/sign-in-dialog.client.spec.tsx (24 tests | 2 failed) 829ms
+   × offers sign in or the existing API key editor 163ms
+   × offers sign in or the existing API key editor 19ms
+ ❯ |thread-safe| packages/client/ui-settings-account/tests/desktop-onboarding.client.spec.tsx (51 tests | 8 failed) 1711ms
+   × records the welcome page copy 15ms
+   × records the credit page copy 6ms
+   × records the purpose page copy 8ms
+   × records the process page copy 9ms
+   × records English welcome page copy 7ms
+   × records English credit page copy 7ms
+   × records English purpose page copy 7ms
+   × records English process page copy 6ms
+ ❯ |thread-safe| packages/client/ui-settings-account/tests/account.client.spec.tsx (61 tests | 10 failed) 2077ms
+   × renders account cards without inventing profile or balance data 173ms
+   × renders account cards without inventing profile or balance data 27ms
+   × shows the signed-out settings prompt without balance or Platform links 16ms
+   × shows the signed-out settings prompt without balance or Platform links 6ms
+   × opens usage inside Desktop and returns to the same Account settings 37ms
+   × keeps a return action available when the native document fails to load 27ms
+   × retries the failed Platform destination and removes the error after loading 22ms
+   × retries the failed Platform destination and removes the error after loading 26ms
+   × renders positive bonus wallets separately from recharge balances 16ms
+   × renders positive bonus wallets separately from recharge balances 14ms
+ ❯ |thread-safe| packages/client/ui-settings-session-log/tests/upload.client.spec.tsx (5 tests | 1 failed) 246ms
+   × shows the Chinese label and cannot edit read-only settings 22ms
+ ❯ |thread-safe| packages/client/ui-model-selection/tests/browser-plugin.client.spec.ts (32 tests | 3 failed) 533ms
+     × localizes account provider headings in the en model popup 9ms
+     × localizes account provider headings in the zh model popup 6ms
+     × removes account models from the picker after sign-out 5ms
+ ❯ |thread-safe| packages/client/ui-sidebar/tests/sidebar-snapshot.client.spec.tsx (6 tests | 2 failed) 674ms
+     × renders the expanded column (wordmark, capsule, empty holes) 53ms
+     × renders Windows caption controls in expanded and collapsed states 25ms
+ ❯ |thread-safe| packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx (47 tests | 6 failed) 1077ms
+     × renders generic brand fallbacks when no package fills the slots 16ms
+     × omits unavailable build-version suffixes from {"DSH_CLIENT_VERSION":"1.2.3"} 9ms
+     × omits unavailable build-version suffixes from {"DSH_CLIENT_COMMIT_HASH":"abcdef0","DSH_CLIENT_VERSION":"1.2.3"} 9ms
+     × copies the local-build version from the fallback mark and name (darwin=false) 17ms
+     × copies the local-build version from the fallback mark and name (darwin=true) 8ms
+     × retains the local-build fallback without complete build metadata 10ms
+ ❯ |thread-safe| packages/client/ui-settings-web-search/tests/card.client.spec.tsx (37 tests | 5 failed) 1364ms
+     × shows each DeepSeek API billing menu with the selected billing and its explanation 197ms
+     × lists the three billings and selects a new one for its capability only 58ms
+     × explains API-key billing 26ms
+     × carries the approved billing copy in both locales 1ms
+     × offers legacy search in both locales and renders its own settings 16ms
+ ❯ |thread-safe| packages/client/ui-tool/tests/assembly-surfaces.client.spec.tsx (3 tests | 1 failed) 699ms
+     × reaches the keyed toolview row and the dock plan strip, and the strip follows projection retirement 127ms
+ ❯ |thread-safe| packages/client/ui-chat/tests/chat-view.client.spec.tsx (196 tests | 10 failed) 7610ms
+     × folds Think and Tool rows around visible replies without unmounting them 54ms
+     × keeps a live Turn expanded and folds it once at turn/end 26ms
+     × folds a recorded Turn end independently of remaining history or a loaded start 17ms
+     × retains paged Turn visibility before and after loading its start (grouped=false, open=false) 37ms
+     × retains paged Turn visibility before and after loading its start (grouped=false, open=true) 41ms
+     × retains paged Turn visibility before and after loading its start (grouped=true, open=false) 49ms
+     × retains paged Turn visibility before and after loading its start (grouped=true, open=true) 64ms
+     × refreshes process layout without reordering when the final page only changes Turn data 15ms
+     × the settled footer shows usage only in Detailed mode 22ms
+     × withholds the usage-details trigger when turn usage is outside the window 12ms
+
+  Snapshots  23 failed
+             1 obsolete
+             ↳ packages/client/ui-sidebar/tests/sidebar-snapshot.client.spec.tsx
+               · sidebar shell snapshots > renders Windows caption controls in expanded and collapsed states > windows collapsed 1
+
+ Test Files  16 failed | 886 passed (902)
+      Tests  54 failed | 16045 passed | 1 skipped (16100)
+   Start at  09:06:32
+   Duration  134.98s (transform 304.43s, setup 48.51s, import 1548.31s, tests 794.17s, environment 1485.46s)
+

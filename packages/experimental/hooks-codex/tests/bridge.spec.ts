@@ -104,6 +104,42 @@ describe('unmatched hooks and directory recovery', () => {
   })
 })
 
+describe('hooks-codex bridge — session-level hooks skip subagents', () => {
+  const sessionHooks = {
+    SessionStart: [{ hooks: [{ type: 'command', command: `echo '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"ctx-marker"}}'` }] }],
+    UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'exit 0' }] }],
+    Stop: [{ hooks: [{ type: 'command', command: 'exit 0' }] }],
+  }
+
+  async function runAt(subagentDepth: number): Promise<{ points: string[]; sawContext: boolean; requests: number }> {
+    const dir = configDir()
+    writeFileSync(join(dir, 'hooks.json'), JSON.stringify({ hooks: sessionHooks }))
+    const adapter = new MockAdapter([textResponse('fine')])
+    const ctx = await harness(dir, adapter)
+    const agent = await ctx.agentLoop.create(brandString<SessionId>(`depth-${subagentDepth}`), { provider: 'mock', model: 'mock', subagentDepth })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    await waitForIdle(ctx, agent)
+    return {
+      points: events(agent).flatMap(e => e.type === 'hook/invoked' ? [e.data.point] : []),
+      sawContext: JSON.stringify(events(agent)).includes('ctx-marker'),
+      requests: adapter.requests.length,
+    }
+  }
+
+  it('runs SessionStart, UserPromptSubmit, and Stop for a top-level agent', async () => {
+    const top = await runAt(0)
+    expect(top.points).toEqual(['UserPromptSubmit', 'Stop'])
+    expect(top.sawContext).toBe(true)
+  })
+
+  it('runs none of them for a delegated child', async () => {
+    const child = await runAt(1)
+    expect(child.points).toEqual([])
+    expect(child.sawContext).toBe(false)
+    expect(child.requests).toBe(1)
+  })
+})
+
 describe('hooks-codex bridge', () => {
   it('awaits a registry-announced resume hook without a creation signal', async () => {
     const dir = configDir()

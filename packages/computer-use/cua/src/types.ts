@@ -367,9 +367,10 @@ export interface CuaApp extends CuaSurface {
   activate(): Promise<CuaActionResult>
   /**
    * Enumerate current windows.
-   * @returns current window records.
+   * @returns Current window records that are also Window objects: own data fields serialize as plain records, and each
+   *   row inherits the Window methods, such as getScreenshot, equivalent to getWindow(row.windowId).
    */
-  getWindows(): Promise<CuaWindowInfo[]>
+  getWindows(): Promise<Array<CuaWindowInfo & CuaWindow>>
   /**
    * Select a specific window.
    * @param windowId - String ID obtained from getWindows, passed unchanged.
@@ -382,7 +383,8 @@ export interface CuaApp extends CuaSurface {
 export interface CuaApi {
   /**
    * Inspect permissions and the provider’s supported methods without requesting access.
-   * @returns Reported native capabilities.
+   * @returns Reported native capabilities; `methods` lists callable object paths such as `cua.getApp`,
+   *   `app.getWindows` and `window.getScreenshot`, filtered by the reported accessibility and keyboard scopes.
    */
   getCapabilities(): Promise<CuaCapabilities>
   /**

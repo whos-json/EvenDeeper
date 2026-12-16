@@ -17,6 +17,7 @@ describe('provider retry policy', () => {
       mode: 'normal',
       maxRetries: 5,
       retryableCodes: ['EMPTY_RESPONSE', 'INVALID_TOOL_ARGUMENTS', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT'],
+      outage: { budgetMs: 1_800_000, maxDelayMs: 180_000, codes: ['RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT'] },
       initialDelayMs: 500,
       maxDelayMs: 10_000,
       jitterRatio: 0.1,
@@ -46,10 +47,20 @@ describe('provider retry policy', () => {
       mode: 'normal',
       maxRetries: 4,
       retryableCodes: ['BUSY'],
+      outage: { budgetMs: 1_800_000, maxDelayMs: 180_000, codes: ['RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT'] },
       initialDelayMs: 25,
       maxDelayMs: 100,
       jitterRatio: 0,
     })
+  })
+
+  it('resolves a configured outage budget and rejects invalid outage fields', () => {
+    const policy = resolveRetryPolicy({ mode: 'normal', outage: { budgetMs: 0, maxDelayMs: 60_000, codes: ['TRANSPORT'] } }, 'p')
+    expect(policy.mode === 'normal' && policy.outage).toEqual({ budgetMs: 0, maxDelayMs: 60_000, codes: ['TRANSPORT'] })
+    expect(() => resolveRetryPolicy({ mode: 'normal', outage: { budgetMs: -1 } }, 'p')).toThrow('p.outage.budgetMs')
+    expect(() => resolveRetryPolicy({ mode: 'normal', outage: { maxDelayMs: 0 } }, 'p')).toThrow('p.outage.maxDelayMs')
+    expect(() => resolveRetryPolicy({ mode: 'normal', outage: { codes: ['SERVER', 'SERVER'] } }, 'p')).toThrow('p.outage.codes')
+    expect(() => resolveRetryPolicy({ mode: 'normal', outage: { extra: 1 } as never }, 'p')).toThrow('unknown key "extra"')
   })
 
   it('resolves always mode with default backoff', () => {

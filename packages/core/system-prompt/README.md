@@ -45,7 +45,7 @@ The config owns the fixed opener, runtime context, deployment persona prefix and
 
 | Field | Default | Meaning |
 |---|---|---|
-| `includeHarnessIdentity` | `true` | Include the fixed `You are an AI agent powered by DeepSeek Harness.` first-party opener at order −1000. Set false only when a compatibility deployment owns the complete system prompt. |
+| `includeHarnessIdentity` | `true` | Include the fixed `You are an AI agent powered by EvenDeeper.` first-party opener at order −1000. Set false only when a compatibility deployment owns the complete system prompt. |
 | `includeRuntimeContext` | `true` | Include optional ordered dynamic runtime context in assembly |
 | `personaPrefix` | `''` | Global persona prefix template at order `0`, before first-party guidance |
 | `personaSuffix` | `''` | Global `deployment:persona-suffix` template at order `10200`, after first-party guidance |
@@ -61,7 +61,7 @@ Sections have a stable `name`, static or context-resolved `text`, and finite `or
 
 Each section is trimmed after interpolation and before comparison, rendering, or logging, including literal and complete sections; interior whitespace is preserved. Whitespace-only changes send no update, and whitespace-only text follows empty-text admission rules. Replacement and retirement notices are trimmed too; retirement notices must remain nonempty.
 
-The name identifies the same contribution across updates, plugin reloads, resume, and forks. Assembly sorts by order and then code-unit name. Repository contributors use `getSectionOrder()`; runtime context uses `getContextOrder()`. A `complete: true` section remains exclusive in assembly. Entering or changing it appends a notice superseding all earlier system-prompt sections from that point onward. Leaving it appends the current ordinary sections with the same prospective scope, including unchanged sections suppressed by the override. Earlier messages keep their positions; an empty complete prompt explicitly withdraws prior guidance.
+The name identifies the same contribution across updates, plugin reloads, resume, and forks. Assembly sorts by order and then code-unit name. Repository contributors use `getSectionOrder()`; runtime context uses `getContextOrder()`, whose positions are `WORKING_DIRECTORY` 100, `ENVIRONMENT` 105 (the optional platform, shell and git entry of [`dsh-working-directory-context`](../../context/working-directory-context/README.md)), `SANDBOX_POLICY` 110, `APPROVAL_POLICY` 115, `SUBAGENT_DELEGATION` 120, `HARNESS_SOURCE` 200, `WEB_SURFACE` 210 and `PLUGIN_CLIS` 220. A `complete: true` section remains exclusive in assembly. Entering or changing it appends a notice superseding all earlier system-prompt sections from that point onward. Leaving it appends the current ordinary sections with the same prospective scope, including unchanged sections suppressed by the override. Earlier messages keep their positions; an empty complete prompt explicitly withdraws prior guidance.
 
 ```text
 ctx.systemPrompt.section({
@@ -173,7 +173,7 @@ The first accepted assembly commits an initial `system/message` before user mess
 ##### Harness identity
 
 ```markdown
-You are an AI agent powered by DeepSeek Harness.
+You are an AI agent powered by EvenDeeper.
 ```
 
 #### Token effect

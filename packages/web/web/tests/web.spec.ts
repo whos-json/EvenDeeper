@@ -238,7 +238,16 @@ describe('WebRuntime execution resolution', () => {
       web.registerSearchProvider(makeSearchProvider('deepseek-search-api', available, () => Promise.resolve(searchResult('api'))))
       web.registerSearchProvider(makeSearchProvider('exa', available, () => Promise.resolve(searchResult('exa'))))
       await expect(web.search({ query: 'q', llmProvider: 'deepseek-official' })).rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_AMBIGUOUS' }))
-      await expect(web.search({ query: 'q', llmProvider: 'openai' })).resolves.toMatchObject({ content: 'api' })
+    })
+
+    it('prefers the single usable non-DeepSeek provider over the Search API off DeepSeek routes', async () => {
+      const web = await mountDeepSeek()
+      web.registerSearchProvider(makeSearchProvider('searxng', available, () => Promise.resolve(searchResult('searxng'))))
+      await expect(web.search({ query: 'q', llmProvider: 'local-model' })).resolves.toMatchObject({ content: 'searxng' })
+      await expect(web.search({ query: 'q' })).resolves.toMatchObject({ content: 'searxng' })
+      await expect(web.search({ query: 'q', llmProvider: 'deepseek-official' })).resolves.toMatchObject({ content: 'messages' })
+      web.registerSearchProvider(makeSearchProvider('brave', available, () => Promise.resolve(searchResult('brave'))))
+      await expect(web.search({ query: 'q', llmProvider: 'local-model' })).resolves.toMatchObject({ content: 'api' })
     })
   })
 

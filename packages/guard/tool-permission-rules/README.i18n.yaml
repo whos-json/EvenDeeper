@@ -1,0 +1,82 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/guard/tool-permission-rules/README.md
+/:
+  en: 558c531a40a8f284
+  zh: f0b3fdd0acf784f8
+/deepseek-ai-dsh-tool-permission-rules:
+  en: ef4d89a7d46f3b88
+  zh: 0f1817814f7f176d
+/deepseek-ai-dsh-tool-permission-rules/summary:
+  en: 0701534405cfb9b1
+  zh: d3540a659667fdc0
+/deepseek-ai-dsh-tool-permission-rules/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/deepseek-ai-dsh-tool-permission-rules/use-this-package:
+  en: 409aae797a232d53
+  zh: 2991527e186d628c
+/deepseek-ai-dsh-tool-permission-rules/use-this-package/settings-layers:
+  en: f75790ffd232a231
+  zh: bb71737761242224
+/deepseek-ai-dsh-tool-permission-rules/use-this-package/approval-policy-never:
+  en: a77dcb54d779ec3a
+  zh: 72fc80900e6dc278
+/deepseek-ai-dsh-tool-permission-rules/use-this-package/rule-syntax:
+  en: 7f38d0763ad7be3a
+  zh: 4eb0dd09f272a8dd
+/deepseek-ai-dsh-tool-permission-rules/use-this-package/evaluation-order:
+  en: 09a813c452ec52b4
+  zh: b9e49c50dd9496df
+/deepseek-ai-dsh-tool-permission-rules/use-this-package/shell-screening:
+  en: ca66ff31873c06ec
+  zh: 7803f1cc64adfad4
+/deepseek-ai-dsh-tool-permission-rules/use-this-package/read-only-mode:
+  en: a86bb733296856fb
+  zh: 7ae98d5b34d4b865
+/deepseek-ai-dsh-tool-permission-rules/understand-the-implementation:
+  en: 42b15ac6321706aa
+  zh: 7ae097f3abcc5d9c
+/deepseek-ai-dsh-tool-permission-rules/understand-the-implementation/source-map:
+  en: 213d96a7a147b4e8
+  zh: 07924974fc1f5b0e
+/deepseek-ai-dsh-tool-permission-rules/understand-the-implementation/enforcement-points:
+  en: 5c9ef6f8124236f5
+  zh: 936a9b06db61bac0
+/deepseek-ai-dsh-tool-permission-rules/understand-the-implementation/shell-screening:
+  en: 9f07096b94363e6e
+  zh: f6b0c626d15bc661
+/deepseek-ai-dsh-tool-permission-rules/further-exploration:
+  en: 3fcde591dcd3c447
+  zh: 13379473990d4cef
+/deepseek-ai-dsh-tool-permission-rules/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-tool-permission-rules/model-experience/refused-and-approval-gated-calls:
+  en: 4d43f9c33ad3d1ad
+  zh: 7d173f3929c8027a
+/deepseek-ai-dsh-tool-permission-rules/model-experience/refused-and-approval-gated-calls/what-the-model-sees:
+  en: 89957fb3843d461d
+  zh: c366be43f1590af6
+/deepseek-ai-dsh-tool-permission-rules/model-experience/refused-and-approval-gated-calls/what-the-model-sees/deny-rule-refusal:
+  en: 0715a3d36b48dff4
+  zh: f8fbf1a4cf87c9d0
+/deepseek-ai-dsh-tool-permission-rules/model-experience/refused-and-approval-gated-calls/what-the-model-sees/plan-mode-refusal:
+  en: 5eff88d8cdb8e102
+  zh: 297b2c8f19d7d196
+/deepseek-ai-dsh-tool-permission-rules/model-experience/refused-and-approval-gated-calls/what-the-model-sees/approval-refusal-under-policy-never:
+  en: cbb48ee2ed06671f
+  zh: 9c3a3ee3e7a019e5
+/deepseek-ai-dsh-tool-permission-rules/model-experience/refused-and-approval-gated-calls/token-effect:
+  en: efc801eababf56af
+  zh: cb11d7c59d6bbe6c
+/deepseek-ai-dsh-tool-permission-rules/model-experience/refused-and-approval-gated-calls/kv-cache-effect:
+  en: a14a9b22bbc130de
+  zh: 8cb1aaaa47eece29
+/deepseek-ai-dsh-tool-permission-rules/known-limitations-and-deferred-work:
+  en: ab4cc7ea19619e9b
+  zh: a1a094e154b92a1a
+/deepseek-ai-dsh-tool-permission-rules/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

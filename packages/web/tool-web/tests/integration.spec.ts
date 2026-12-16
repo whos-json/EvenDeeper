@@ -66,7 +66,7 @@ beforeEach(async () => {
     searchProvider: WebDeepSeekApi.DEEPSEEK_SEARCH_API_PROVIDER_ID,
     fetchProvider: WebFetchLocal.LOCAL_FETCH_PROVIDER_ID,
   })
-  await ctx.plugin(WebFetchLocal, {})
+  await ctx.plugin(WebFetchLocal, { allowPrivateNetwork: true, respectRobotsTxt: false, cacheTtlMs: 0 })
   ctx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, createLaunchEnvironmentSnapshot([{ source: 'process', values: { DEEPSEEK_API_KEY: 'search-key' } }]))
   await ctx.plugin(DeepSeekAuth)
   await ctx.plugin(WebDeepSeekApi, { searchBaseURL: SEARCH_API_BASE, sendOriginalQuestion: false })
@@ -147,7 +147,7 @@ describe('tool-call timeout policy over the migrated web tools', () => {
     const byName = new Map(ctx.tools.getAll().map(s => [s.name, s]))
     const fetchParams = byName.get('web_fetch')!.parameters as { properties: Record<string, unknown> }
     const searchParams = byName.get('web_search')!.parameters as { properties: Record<string, unknown>; required?: string[] }
-    expect(Object.keys(fetchParams.properties)).toEqual(['url'])
+    expect(Object.keys(fetchParams.properties)).toEqual(['url', 'start_index', 'max_length', 'format'])
     expect('timeout_ms' in fetchParams.properties).toBe(false)
     expect(Object.keys(searchParams.properties)).toEqual(['queries'])
     expect(searchParams.required).toEqual(['queries'])
@@ -179,7 +179,7 @@ describe('tool-call timeout returns TOOL_TIMEOUT (deadline wins over a slow fetc
     await tctx.plugin(AgentRegistry)
     await tctx.plugin(WebRuntime, { fetchProvider: WebFetchLocal.LOCAL_FETCH_PROVIDER_ID })
     // Provider backstop well ABOVE the tool-call budget, so the policy wins.
-    await tctx.plugin(WebFetchLocal, { timeoutMs: 30_000 })
+    await tctx.plugin(WebFetchLocal, { timeoutMs: 30_000, allowPrivateNetwork: true, respectRobotsTxt: false, cacheTtlMs: 0 })
     await tctx.plugin(TimeoutPolicy)
     // The tool-call budget is declared by tool-web config, enforced by the policy.
     tfiber = await tctx.plugin(ToolWeb, { fetchTimeoutMs: 50 })
@@ -211,6 +211,15 @@ describe('tool-call timeout returns TOOL_TIMEOUT (deadline wins over a slow fetc
       timeoutMs: 50,
       maxRedirects: 5,
       userAgent: 'integration-test',
+      allowPrivateNetwork: true,
+      allowedHosts: [],
+      respectRobotsTxt: false,
+      robotsCacheTtlMs: 0,
+      rateLimitPerSecond: 1000,
+      rateLimitBurst: 1000,
+      maxRetryWaitMs: 0,
+      cacheTtlMs: 0,
+      cacheMaxEntries: 0,
     })
     const err = await direct.fetch({ url: slowBase }).then(
       () => undefined,

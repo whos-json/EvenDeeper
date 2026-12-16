@@ -1,0 +1,49 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "qwen4-abliterated-nvfp4",
+      "object": "model",
+      "created": 1797380895,
+      "owned_by": "basalt",
+      "source": "preset",
+      "status": {
+        "value": "loaded"
+      },
+      "asleep": false,
+      "meta": {
+        "n_ctx": 196608
+      },
+      "architecture": {
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "reasoning": {
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low",
+          "none"
+        ]
+      },
+      "basalt": {
+        "gpus": 2,
+        "gpu_ids": [
+          0,
+          1
+        ],
+        "kv": "int8",
+        "slots": 4,
+        "video": true
+      },
+      "context_length": 196608
+    }
+  ]
+}

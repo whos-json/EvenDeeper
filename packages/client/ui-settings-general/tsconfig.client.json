@@ -17,6 +17,7 @@
     { "path": "../ui-primitives" },
     { "path": "../ui-renderer" },
     { "path": "../ui-session" },
+    { "path": "../ui-session-status/tsconfig.client.json" },
     { "path": "../store" },
     { "path": "../ui-settings/tsconfig.client.json" },
     { "path": "../locale/tsconfig.client.json" },

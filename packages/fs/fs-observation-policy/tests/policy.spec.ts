@@ -6,6 +6,7 @@ import type { FsTargetKey, FsVersion } from '@deepseek-ai/dsh-fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { FsObservation, FsTarget, FsWriteIntent } from '@deepseek-ai/dsh-fs'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
+import { bindScopeParent, createScope } from '@deepseek-ai/dsh-scope'
 import type { FsObservationActor } from '@deepseek-ai/dsh-fs-observation-policy'
 
 function target(path: string): FsTarget {
@@ -253,5 +254,23 @@ describe('delete-intent decision', () => {
       expect(await intent()).toEqual({ version: 'v7' })
     } finally { await fiber.dispose() }
     expect(await intent()).toBeUndefined()
+  })
+})
+
+describe('scoped mount', () => {
+  it('governs only agents whose scope chain contains the mounting scope', async () => {
+    const ctx = new Context()
+    const presetKey = {}
+    await createScope(ctx, presetKey).ctx.plugin(FsPolicy)
+    const inside = { session: {} }
+    bindScopeParent(inside, presetKey)
+    const outside = { session: {} }
+
+    await expect(editIntent(ctx, target('a.txt'), { agent: inside })).rejects.toMatchObject({ code: 'FS_NOT_OBSERVED' })
+    expect(await writeIntent(ctx, target('a.txt'), { agent: inside })).toEqual({ kind: 'createIfAbsent' })
+    // Other agents and agent-less actors fall through to the unguarded default.
+    expect(await editIntent(ctx, target('a.txt'), { agent: outside })).toBeUndefined()
+    expect(await writeIntent(ctx, target('a.txt'), { agent: outside })).toBeUndefined()
+    expect(await writeIntent(ctx, target('a.txt'), undefined)).toBeUndefined()
   })
 })

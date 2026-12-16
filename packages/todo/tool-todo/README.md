@@ -1,5 +1,5 @@
 ---
-description: "The model-facing todo_write tool over the DeepSeek Harness session log: whole-list replacement, per-session ownership, the todos projection, and opt-in stale-list update reminders, for users and maintainers choosing, configuring, or debugging the tool."
+description: "The model-facing todo_write tool over the DeepSeek Harness session log: whole-list replacement, per-session ownership, the todos projection, opt-in continuation at stop attempts, and opt-in list reminders, for users and maintainers choosing, configuring, or debugging the tool."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-tool-todo` gives the agent a structured task list to plan with: break multi-step work into concrete tasks, mark active work, and check items off as they finish. The list survives across turns and reopened sessions, so the agent and UI always see the latest plan. One flag controls parallel `in_progress` items, and an opt-in `reminder` policy (disabled by default) injects a bounded excerpt of the current list centered on the first unfinished item after unchanged assistant steps. Each update replaces the whole list, and only the owning agent session can change it.
+`dsh-tool-todo` gives the agent a structured task list to plan with: break multi-step work into concrete tasks, mark active work, and check items off as they finish. The list survives across turns and reopened sessions, so the agent and UI always see the latest plan. One flag controls parallel `in_progress` items, an opt-in `continueUntilDone` flag keeps the turn going while todos are open, and an opt-in `reminder` policy (disabled by default) injects a bounded excerpt of the current list after unchanged assistant steps and, when configured, nudges toward a first list. Each update replaces the whole list, and only the owning agent session can change it.
 
 ## Table of Contents
 
@@ -37,14 +37,20 @@ Choose it when one agent session should own the task list and whole-list updates
 
 `reminder` is optional and defaults to disabled (`enabled: false`), so compositions such as `dsh-base` keep reminders off until opted in. When `reminder.enabled` is `true`, `intervalSteps` sets how many completed `assistant/message` records must follow the latest Todo write or delivered reminder before injecting a nudge (default `64`), and `maxReminderChars` caps the complete model-visible reminder by JavaScript string length (default `16384`). The Loader rejects non-integer intervals, intervals below one, and character caps too small to preserve the fixed guidance and truncation notice.
 
+`continueUntilDone` is optional and defaults to false; see [Continuation at stop attempts](#continuation-at-stop-attempts). Three further `reminder` fields apply only while no unfinished list exists: `emptyListIntervalSteps` (default `0`, off) sets how many assistant messages without an unfinished list precede the empty-list reminder, `emptyListMaxPerTurn` (default `2`, at least `1`) caps reminders per turn while no unfinished list exists, and `promptNudge` (default `false`) adds the multi-deliverable reminder before the first model call of a request that lists several deliverables. The EvenDeeper Standard, PTC and Claude presets set `continueUntilDone: true`, `reminder.enabled: true`, `emptyListIntervalSteps: 2` and `promptNudge: true`.
+
 ```yaml
 - name: '@deepseek-ai/dsh-tool-todo'
   config:
     allowParallelInProgress: true
+    continueUntilDone: true
     reminder:
-      enabled: false
+      enabled: true
       intervalSteps: 64
       maxReminderChars: 16384
+      emptyListIntervalSteps: 2
+      emptyListMaxPerTurn: 2
+      promptNudge: true
 ```
 
 | Field | Default | Meaning |
@@ -53,6 +59,10 @@ Choose it when one agent session should own the task list and whole-list updates
 | `reminder.enabled` | `false` | Whether to inject stale-list update reminders on accepted model steps |
 | `reminder.intervalSteps` | `64` | Assistant messages between a Todo write or delivered reminder and the next reminder |
 | `reminder.maxReminderChars` | `16384` | Character cap for one complete model-visible reminder |
+| `continueUntilDone` | `false` | Continue the same turn when the agent tries to stop with open todos |
+| `reminder.emptyListIntervalSteps` | `0` | Assistant messages without an unfinished list before the empty-list reminder; `0` disables it |
+| `reminder.emptyListMaxPerTurn` | `2` | Reminders per turn while no unfinished list exists, counting the multi-deliverable reminder |
+| `reminder.promptNudge` | `false` | Inject the multi-deliverable reminder on a step whose entering user text lists several deliverables |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-todo) is the exhaustive source for the accepted field.
 
@@ -69,6 +79,15 @@ The task list belongs to the one agent session that created it — subagents and
 When `reminder.enabled` is `true`, a reminder becomes due only when the latest `todo/write` contains at least one `pending` or `in_progress` item, at least `reminder.intervalSteps` later `assistant/message` records exist, and the current agent's tool view still exposes `todo_write`. The plugin evaluates those conditions after downstream `agent/pre-step` listeners accept the step; rejection or cancellation adds nothing.
 
 Every `todo/write` resets the count. A replacement containing only `completed` items, or an empty replacement, also disarms reminders until a later unfinished list is written. A delivered reminder resets the count again, so an unchanged list can produce another reminder only after a full interval.
+
+### Empty-list reminder and prompt nudge
+
+While no unfinished list exists, and `reminder.enabled` is `true`, two nudges can fire on an accepted step, together at most `emptyListMaxPerTurn` times per turn. With `promptNudge: true`, a step whose entering user message looks multi-deliverable receives the multi-deliverable reminder, so it reaches the model before its first call. A request looks multi-deliverable when it has three or more list lines (`1.`, `1)`, `-`, `*`, `•`), three or more distinct file-like names with an extension of two to five characters, or two or more of the sequencing words "then", "after that", "afterwards" and "finally". Otherwise, with `emptyListIntervalSteps` above `0`, the empty-list reminder fires after that many assistant messages without an unfinished list; each later one in the same turn waits twice as long as the previous one (2, 4, 8 … with the preset value). The per-turn count resets at `turn/start`. Both nudges are advisory: the model may still skip the list.
+
+<a id="continuation-at-stop-attempts"></a>
+### Continuation at stop attempts
+
+With `continueUntilDone: true`, an `agent/turn-stopping` event for an agent that still sees `todo_write` and has open items steers a continuation message into the same turn. A stop attempt that does not reduce the open count is a stall. The fourth consecutive stall asks for a blocker report instead; on the fifth the plugin rejects the next pre-step so the turn ends. Cancellation adds nothing. Continuation cannot catch work the model never listed or marked complete too early.
 
 The session log is the scheduling authority. When reminders are enabled, the plugin registers a host-only `todoReminder` unit on `ctx.sessionProjections` that folds `todo/write`, its own `todo-reminder` snapshot messages, and `assistant/message` records without adding a wire view. A reopened Session, a compacted conversation, and a checkpoint-restored Session therefore preserve both the current writer-authored list and reminder cadence without a second authoritative Todo copy or a new session event. The client-facing `todos` projection clears at the next `turn/start`, and reminders deliberately do not read it because an unfinished writer-authored list can still need reconciliation in a later turn.
 
@@ -176,6 +195,22 @@ Current todo list:
 </system-reminder>
 ```
 
+##### Empty-list reminder template
+
+```markdown
+<system-reminder>
+No open task list is recorded for this work. If the task has three or more distinct steps or the user asked for several things, call `todo_write` now with one todo per step and keep it updated as you go. Skip it for questions and single small edits. Keep this maintenance note out of the response to the user.
+</system-reminder>
+```
+
+##### Multi-deliverable reminder template
+
+```markdown
+<system-reminder>
+This request lists several deliverables. Before your first other tool call, call `todo_write` with one todo per deliverable, then keep it updated as you go. Keep this maintenance note out of the response to the user.
+</system-reminder>
+```
+
 #### Token effect
 
 Zero tokens while `reminder.enabled` is `false` (default) or before a reminder is due. When enabled and due, each delivered reminder adds the fixed guidance plus a bounded excerpt of the current list centered on the first unfinished item to retained history until compaction shadows it; `reminder.intervalSteps` bounds frequency and `reminder.maxReminderChars` bounds each model-visible reminder.
@@ -183,6 +218,32 @@ Zero tokens while `reminder.enabled` is `false` (default) or before a reminder i
 #### KV Cache effect
 
 Append-only; the reminder follows the reusable request prefix. A later reminder adds another suffix, while compaction may replace an older visible span.
+
+### Continuation message
+
+#### What the model sees
+
+Only with `continueUntilDone: true`, a stop attempt with open items appends one steered user-role message to the same turn. The open-task JSON is cut at 8192 characters. After three stalls the first line is replaced by the blocker request.
+
+##### Continuation templates
+
+```markdown
+Continue the current request. Execute and verify the remaining work before stopping. Update todo_write with the full list. Respect cancellation, scope and approvals. Never clear an unresolved task to exit.
+Open tasks: <JSON array of open item contents>
+```
+
+```markdown
+No further progress. Report the concrete blocker and unfinished tasks. Do not claim success.
+Open tasks: <JSON array of open item contents>
+```
+
+#### Token effect
+
+One short message per stop attempt with open items; a stall run ends after at most five attempts.
+
+#### KV Cache effect
+
+Append-only; the message follows the reusable request prefix.
 
 ## Known Limitations and Deferred Work
 
@@ -193,7 +254,8 @@ These limits define when the tool or its optional reminder is a poor fit. They a
 - **Single-owner scope only** — the list belongs to the one calling agent session; subagent, shared, and swarm scopes are a deliberate cut, and a non-agent caller is rejected.
 - **The item shape is deliberately minimal** — `content` plus three-state `status`; whole-list replacement needs no stable id, priority, or active-form fields.
 - **Whole-list replacement is the only operation** — no partial updates, no read-back tool, and no per-item edits; the model must resend the entire list each call.
-- **Reminders are advisory and opt-in** — disabled by default (`reminder.enabled: false`); when enabled, reminders only suggest updates after an unfinished `todo/write` and `intervalSteps` assistant messages, never force first-list creation, block final answers, or certify completion, and may omit items outside the active excerpt boundary.
+- **Reminders are advisory and opt-in** — disabled by default (`reminder.enabled: false`); when enabled, stale-list reminders only suggest updates after an unfinished `todo/write` and `intervalSteps` assistant messages, the empty-list and multi-deliverable reminders only suggest a first list, and none of them blocks final answers or certifies completion; stale-list reminders may omit items outside the active excerpt boundary.
+- **Multi-deliverable detection is lexical** — the list-line, file-name and sequencing-word counts miss prose requests and can fire on a pasted list that is not a set of tasks.
 
 <a id="dev-note"></a>
 ### Dev Note

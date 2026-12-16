@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write research/README.md
+/how-claude-code-desktop-coordinates-work:
+  en: 5a88562d20bf6ec4
+  zh: 9d47172a209758d6
+/how-claude-code-desktop-coordinates-work/where-this-research-went:
+  en: f8c90c2d68ea2ff8
+  zh: ad530ea1b6a2fc82
+/how-claude-code-desktop-coordinates-work/follow-one-request-through-the-system:
+  en: 4075676d96f50fe2
+  zh: 4ff79043d01e3e10
+/how-claude-code-desktop-coordinates-work/what-the-local-traces-showed:
+  en: a178f3d0c26b6dd0
+  zh: 4171ca24033d23f9
+/how-claude-code-desktop-coordinates-work/the-deeper-mechanism-executable-workflows:
+  en: 093acf0e2d76b2d8
+  zh: ac9758ae3a8044ae
+/how-claude-code-desktop-coordinates-work/what-transfers-to-deepseek-harness:
+  en: 5cd4231eafb464e5
+  zh: 2e5a6a0719f609e2
+/how-claude-code-desktop-coordinates-work/how-to-test-the-difference:
+  en: 2fffd49b5003611d
+  zh: 3d493aafd975ddae
+/how-claude-code-desktop-coordinates-work/how-to-test-the-difference/local-evidence-locations:
+  en: 5529eb0a09d34453
+  zh: f4555d9a43f60e08

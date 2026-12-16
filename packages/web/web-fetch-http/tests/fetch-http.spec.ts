@@ -22,6 +22,15 @@ const limits: HttpFetchLimits = {
   timeoutMs: 5_000,
   maxRedirects: 5,
   userAgent: 'test-agent/1.0',
+  allowPrivateNetwork: true,
+  allowedHosts: [],
+  respectRobotsTxt: false,
+  robotsCacheTtlMs: 0,
+  rateLimitPerSecond: 1000,
+  rateLimitBurst: 1000,
+  maxRetryWaitMs: 0,
+  cacheTtlMs: 0,
+  cacheMaxEntries: 0,
 }
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void
@@ -401,9 +410,18 @@ describe('HttpFetchProvider redirects', () => {
 })
 
 describe('HttpFetchProvider invalid URLs and abort', () => {
-  it.each(['localhost', '127.0.0.1'])('fetches a non-public destination at %s', async (host) => {
+  it.each(['localhost', '127.0.0.1', '[::1]'])('refuses a non-public destination at %s by default', async (host) => {
     const { port } = server.address() as AddressInfo
-    const result = await provider().fetch({ url: `http://${host}:${port}/` })
+    let contacted = false
+    handler = (_req, res) => { contacted = true; res.end() }
+    await expect(provider({ allowPrivateNetwork: false }).fetch({ url: `http://${host}:${port}/` }))
+      .rejects.toThrow(expect.objectContaining({ code: 'WEB_BLOCKED_URL' }))
+    expect(contacted).toBe(false)
+  })
+
+  it('fetches a non-public destination when the operator allows private networks', async () => {
+    const { port } = server.address() as AddressInfo
+    const result = await provider({ allowPrivateNetwork: true }).fetch({ url: `http://localhost:${port}/` })
     expect(result.body).toEqual({ kind: 'text', content: 'default' })
   })
 
@@ -506,7 +524,7 @@ describe('web-fetch-http plugin registration', () => {
   it('registers the provider into ctx.web (HMR-safe)', async () => {
     const ctx = new Context()
     await ctx.plugin(WebRuntime, { fetchProvider: LOCAL_FETCH_PROVIDER_ID })
-    const fiber = await ctx.plugin(fetchPlugin, {})
+    const fiber = await ctx.plugin(fetchPlugin, { allowPrivateNetwork: true, respectRobotsTxt: false })
     await expect(ctx.web.fetch({ url: `${base}/` }))
       .resolves.toMatchObject({ statusCode: 200 })
     await fiber.dispose()
@@ -556,7 +574,7 @@ describe('web-fetch-http plugin registration', () => {
   it('accepts maxRedirects: 0 (follow no redirects) as valid config', async () => {
     const ctx = new Context()
     await ctx.plugin(WebRuntime, { fetchProvider: LOCAL_FETCH_PROVIDER_ID })
-    const fiber = await ctx.plugin(fetchPlugin, { maxRedirects: 0 })
+    const fiber = await ctx.plugin(fetchPlugin, { maxRedirects: 0, allowPrivateNetwork: true, respectRobotsTxt: false })
     await expect(ctx.web.fetch({ url: `${base}/` }))
       .resolves.toMatchObject({ statusCode: 200 })
     await fiber.dispose()

@@ -24,13 +24,13 @@ function field(text: string, rest: Partial<SettingsFieldState> = {}): SettingsFi
 /** Each official provider's registered description; the page shows the active language's entry. */
 const DESCRIPTIONS: Record<string, { en: string; zh: string }> = {
   'deepseek-search-api': {
-    en: 'Search API description. Incurs charges, billed to the DeepSeek account or DeepSeek API key that the Billing setting selects.',
-    zh: 'Search API 说明。会产生费用，按「计费方式」向 DeepSeek 账号或 DeepSeek API Key 计费。',
+    en: 'Search API description. Incurs charges, billed to the DeepSeek account or Provider API key that the Billing setting selects.',
+    zh: 'Search API 说明。会产生费用，按「计费方式」向 DeepSeek 账号或 API Key 计费。',
   },
   'http': { en: 'Direct fetch description.', zh: '本机获取说明' },
   'deepseek-fetch-api': {
-    en: 'Fetch API description. Incurs charges, billed to the DeepSeek account or DeepSeek API key that the Billing setting selects.',
-    zh: 'Fetch API 说明。会产生费用，按「计费方式」向 DeepSeek 账号或 DeepSeek API Key 计费。',
+    en: 'Fetch API description. Incurs charges, billed to the DeepSeek account or Provider API key that the Billing setting selects.',
+    zh: 'Fetch API 说明。会产生费用，按「计费方式」向 DeepSeek 账号或 API Key 计费。',
   },
 }
 
@@ -45,7 +45,7 @@ const FETCH_OPTIONS = options('http', 'deepseek-fetch-api')
 /** The locale service's resolution, with Chinese active. */
 const resolveText = vi.fn((text: string | { en: string; [locale: string]: string }) => typeof text === 'string' ? text : text.zh ?? text.en)
 
-/** The shipped selection: the DeepSeek Search API with local fetch. */
+/** The shipped selection: the Provider search API with local fetch. */
 function shipped(): WebSearchCardState {
   return {
     ...settled,
@@ -121,12 +121,12 @@ describe('WebSearchCard billing', () => {
   it('shows each DeepSeek API billing menu with the selected billing and its explanation', () => {
     renderPage(apis())
     expect(billingMenu(en.searchSection).textContent).toBe('Automatic')
-    expect(billingMenu(en.fetchSection).textContent).toBe('Signed-in DeepSeek account')
+    expect(billingMenu(en.fetchSection).textContent).toBe('Signed-in provider account')
     expect(region(en.searchSection).getByText(
-      "Follows the conversation's DeepSeek account or API key; with other models, uses the API key first, then the signed-in account.",
+      "Uses the model credentials when supported. Otherwise the API key takes priority over the signed-in account.",
       { exact: true },
     )).toBeTruthy()
-    expect(region(en.fetchSection).getByText('Requires signing in to DeepSeek.', { exact: true }))
+    expect(region(en.fetchSection).getByText('Sign in to use account billing.', { exact: true }))
       .toBeTruthy()
     expect(screen.queryByText(/^Overridden by /)).toBeNull()
   })
@@ -153,8 +153,8 @@ describe('WebSearchCard billing', () => {
     const { actions } = renderPage(apis())
     fireEvent.click(billingMenu(en.fetchSection))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['Automatic', 'Signed-in DeepSeek account', 'DeepSeek API key'])
-    fireEvent.click(screen.getByRole('menuitem', { name: 'DeepSeek API key' }))
+      .toEqual(['Automatic', 'Signed-in provider account', 'Provider API key'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Provider API key' }))
     fireEvent.click(billingMenu(en.searchSection))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Automatic' }))
     expect(actions.selectBilling.mock.calls).toEqual([['fetch', 'api-key']])
@@ -162,7 +162,7 @@ describe('WebSearchCard billing', () => {
 
   it('explains API-key billing', () => {
     renderPage({ ...shipped(), searchBilling: { value: 'api-key', overridden: true, advancedOverride: [] } })
-    expect(billingMenu(en.searchSection).textContent).toBe('DeepSeek API key')
+    expect(billingMenu(en.searchSection).textContent).toBe('Provider API key')
     expect(region(en.searchSection).getByText('Uses the API key from the Models page; set one first.', { exact: true }))
       .toBeTruthy()
   })
@@ -186,18 +186,18 @@ describe('WebSearchCard billing', () => {
 
   it('carries the approved billing copy in both locales', () => {
     expect([en.billing, en.billingAuto, en.billingAccount, en.billingApiKey])
-      .toEqual(['Billing', 'Automatic', 'Signed-in DeepSeek account', 'DeepSeek API key'])
+      .toEqual(['Billing', 'Automatic', 'Signed-in provider account', 'Provider API key'])
     expect([zh.billing, zh.billingAuto, zh.billingAccount, zh.billingApiKey])
-      .toEqual(['计费方式', '自动', '已登录的 DeepSeek 账号', 'DeepSeek API Key'])
+      .toEqual(['计费方式', '自动', '已登录的 服务商账号', 'API Key'])
     expect([zh.billingAutoHint, zh.billingAccountHint, zh.billingApiKeyHint, zh.billingAdvancedOverride]).toEqual([
-      '跟随当前会话的 DeepSeek 账号或 API Key；会话用其他模型时，优先用 API Key，没有则用已登录账号。',
-      '需要先登录 DeepSeek 账号。',
+      '跟随当前会话的 服务商账号或 API Key；会话用其他模型时，优先用 API Key，没有则用已登录账号。',
+      '需要先登录服务商账号。',
       '使用「模型」页配置的 API Key，需要先配置。',
       '已被 {fields} 覆盖',
     ])
     expect([en.billingAutoHint, en.billingAccountHint, en.billingApiKeyHint, en.billingAdvancedOverride]).toEqual([
-      "Follows the conversation's DeepSeek account or API key; with other models, uses the API key first, then the signed-in account.",
-      'Requires signing in to DeepSeek.',
+      "Uses the model credentials when supported. Otherwise the API key takes priority over the signed-in account.",
+      'Sign in to use account billing.',
       'Uses the API key from the Models page; set one first.',
       'Overridden by {fields}',
     ])
@@ -207,8 +207,8 @@ describe('WebSearchCard billing', () => {
 describe('WebSearchCard', () => {
   it('offers legacy search in both locales and renders its own settings', () => {
     const { actions } = renderPage(legacy())
-    expect(searchMenu().textContent).toBe('DeepSeek server-side search')
-    expect(zh.providerLegacy).toBe('DeepSeek 服务端搜索')
+    expect(searchMenu().textContent).toBe('Provider search')
+    expect(zh.providerLegacy).toBe('服务端搜索')
     expect(screen.queryByLabelText(en.count)).toBeNull()
     fireEvent.change(screen.getByLabelText(en.credential), { target: { value: 'new-key' } })
     fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://messages.test/v1' } })
@@ -264,7 +264,7 @@ describe('WebSearchCard', () => {
     expect(region(en.fetchSection).queryByRole('textbox')).toBeNull()
   })
 
-  it('shows the DeepSeek Fetch API description under its provider menu, and its billing panel after it', () => {
+  it('shows the Provider fetch API description under its provider menu, and its billing panel after it', () => {
     renderPage(apis())
     expect(fetchMenu().textContent).toBe(en.providerDeepSeekFetch)
     expect(region(en.fetchSection).getByText(DESCRIPTIONS['deepseek-fetch-api']!.zh)).toBeTruthy()

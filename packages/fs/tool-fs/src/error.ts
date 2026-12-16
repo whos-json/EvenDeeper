@@ -6,28 +6,37 @@
  */
 
 import { FsError } from '@deepseek-ai/dsh-fs'
+import type { ToolExecution } from '@deepseek-ai/dsh-tools'
+import { homePathHint } from './home-hint.ts'
 
 /**
  * Render the stable model-facing diagnostic for a guarded-mutation failure.
  * `FS_STALE_VERSION` keeps the provider's reason and appends its re-read
  * remedy. `FS_NOT_OBSERVED` replaces operation-specific policy/provider text
  * with one path-aware reason and read remedy. The original error remains the
- * cause, and both diagnostics preserve its code for machine routing. Anything
- * else passes through untouched.
+ * cause, and both diagnostics preserve its code for machine routing.
+ * `FS_NOT_FOUND` under another user's home folder gains the real home path.
+ * Anything else passes through untouched.
  * @param error - the caught value from a write/edit execution.
  * @param displayPath - the resolved target path shown to the model.
- * @returns a remediated `FsError` for the two guarded-mutation codes, else the original value.
+ * @param exec - the tool execution; only a local call gets the home path hint, and none without it.
+ * @returns a remediated `FsError` for the guarded-mutation and hinted not-found codes, else the original value.
  */
-export function remediateFsError(error: FsError, displayPath: string): FsError
+export function remediateFsError(error: FsError, displayPath: string, exec?: Pick<ToolExecution, 'host'>): FsError
 /**
  * Remediate a caught value, preserving non-filesystem failures.
  * @param error - value thrown by an execution.
  * @param displayPath - resolved target path shown to the model.
+ * @param exec - the tool execution; only a local call gets the home path hint, and none without it.
  * @returns a remediated filesystem error, or the unchanged caught value.
  */
-export function remediateFsError(error: unknown, displayPath: string): unknown
-export function remediateFsError(error: unknown, displayPath: string): unknown {
+export function remediateFsError(error: unknown, displayPath: string, exec?: Pick<ToolExecution, 'host'>): unknown
+export function remediateFsError(error: unknown, displayPath: string, exec?: Pick<ToolExecution, 'host'>): unknown {
   if (!(error instanceof FsError)) return error
+  if (error.code === 'FS_NOT_FOUND' && exec !== undefined) {
+    const hint = homePathHint(displayPath, exec)
+    return hint === '' ? error : new FsError(`${error.message}${hint}`, error.code, { cause: error })
+  }
   if (error.code === 'FS_NOT_OBSERVED') {
     return new FsError(
       `cannot modify "${displayPath}": file has not been read — read the file, then retry`,

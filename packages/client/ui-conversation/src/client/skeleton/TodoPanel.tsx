@@ -7,8 +7,7 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 // free of host value imports, so no host Context merge enters this program.
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import {
-  IconChecklistOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, StateDot,
-  type StateDotState,
+  IconChecklistOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { NS } from '../locales.ts'
 import css from './TodoPanel.module.css'
@@ -26,12 +25,29 @@ function assertNever(value: never): never {
   throw new Error(`unreachable todo status: ${String(value)}`)
 }
 
-/** Map Todo lifecycle state onto the shared compact status language. */
-function statusDotState(status: TodoItem['status']): StateDotState {
+/** Decorative status marker: a filled check when done, a spinning ring while active, a dashed ring while pending. */
+function StatusGlyph({ status }: { status: TodoItem['status'] }) {
   switch (status) {
-    case 'completed': return 'done'
-    case 'in_progress': return 'ongoing'
-    case 'pending': return 'idle'
+    case 'completed':
+      return (
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden className={css.glyphDone}>
+          <circle cx="8" cy="8" r="7" fill="currentColor" />
+          <path d="M4.8 8.2l2.1 2.1 4.3-4.6" fill="none" stroke="var(--dsw-specific-menu, #1f1f1f)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+    case 'in_progress':
+      return (
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden className={css.glyphActive}>
+          <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.5" />
+          <path d="M8 1.75a6.25 6.25 0 0 1 6.25 6.25" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      )
+    case 'pending':
+      return (
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden className={css.glyphPending}>
+          <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.2 2.2" />
+        </svg>
+      )
     /* v8 ignore next -- closed TodoItem status union */
     default: return assertNever(status)
   }
@@ -63,7 +79,7 @@ function progressLabel(todos: readonly TodoItem[], t: TodoPanelProps['t']): stri
 }
 
 export function TodoPanel({ todos, t }: TodoPanelProps) {
-  const [collapsed, setCollapsed] = useState(true)
+  const [collapsed, setCollapsed] = useState(false)
   if (todos.length === 0) return null
 
   return (
@@ -87,7 +103,7 @@ export function TodoPanel({ todos, t }: TodoPanelProps) {
             {todos.map(item => (
               <li key={item.content} className={css.item} data-status={item.status}>
                 <span className={css.glyph} role="img" aria-label={statusLabel(item.status, t)}>
-                  <StateDot state={statusDotState(item.status)} />
+                  <StatusGlyph status={item.status} />
                 </span>
                 <span className={css.content}>{item.content}</span>
               </li>

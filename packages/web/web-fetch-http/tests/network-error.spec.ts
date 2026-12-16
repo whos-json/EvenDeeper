@@ -13,6 +13,15 @@ const provider = new HttpFetchProvider({
   timeoutMs: 5_000,
   maxRedirects: 0,
   userAgent: 'test-agent/1.0',
+  allowPrivateNetwork: true,
+  allowedHosts: [],
+  respectRobotsTxt: false,
+  robotsCacheTtlMs: 0,
+  rateLimitPerSecond: 1000,
+  rateLimitBurst: 1000,
+  maxRetryWaitMs: 0,
+  cacheTtlMs: 0,
+  cacheMaxEntries: 0,
 })
 
 /** A Node-style system error carrying `code`. */

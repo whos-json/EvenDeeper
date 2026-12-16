@@ -6,6 +6,7 @@ export type BuiltInPresetCopyKey =
   | 'presetStandardName' | 'presetStandardDescription'
   | 'presetChatName' | 'presetChatDescription'
   | 'presetPtcName' | 'presetPtcDescription'
+  | 'presetClaudeName' | 'presetClaudeDescription'
   | 'presetMinimalName' | 'presetMinimalDescription'
   | 'presetCordisName' | 'presetCordisDescription'
 

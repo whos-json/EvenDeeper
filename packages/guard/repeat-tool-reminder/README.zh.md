@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包帮助模型跳出以相同参数反复调用同一工具却没有进展的循环。达到配置的重复次数时，它会要求模型检查上一次结果并改变方法或结束任务。提醒只是建议，绝不会阻止或延迟合理的重复调用。每个 agent 的重复分别跟踪，新的用户消息会清除计数。`dsh` 基础组合包默认启用本包，并在重复 3、5、8 次时提醒。
+本包帮助模型跳出以相同参数反复调用同一工具却没有进展的循环。达到配置的重复次数时，它会要求模型检查上一次结果并改变方法或结束任务；默认情况下绝不阻止调用。每个 agent 的重复分别跟踪，新的用户消息会清除计数。`dsh` 基础组合包在重复 3、5、8 次时提醒。可选设置还能检测编辑抖动，并在循环比提醒更持久时拒绝本轮余下的工具调用。
 
 ## 目录
 
@@ -43,6 +43,11 @@ kind: "package-reference"
     exclude: [todo_write]        # never track these tools
     restartCountAfter: [wait_agent] # these calls restart the count without counting
     argumentsPreviewChars: 500   # cap on arguments shown in the detailed reminder
+    thrash:
+      enabled: false             # opt in to edit-thrash reminders
+      revertRepeats: 2           # remind when a file returns to earlier content this often
+      failureRepeats: 3          # remind after this many fixes end in the same failure
+    escalate: false              # opt in to refusing tools after a loop outlives a reminder
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -52,12 +57,22 @@ kind: "package-reference"
 | `exclude` | `[]` | 绝不跟踪这些工具；对它们的调用既不计数也不重置 |
 | `restartCountAfter` | `[]` | 对这些工具的成功调用会结束当前计数且自身不计数，失败的调用照常计数；`dsh` 基础组合包列出 `wait_agent`、`job_output` 和 `ask_user_question`，因此等待 subagent、后台任务或用户回答不会收到提醒 |
 | `argumentsPreviewChars` | `500` | 详细提醒中显示多少字符的重复参数 |
+| `thrash.enabled` | `false` | 编辑抖动检测结果是否产生提醒 |
+| `thrash.revertRepeats` | `2` | 同一文件回到先前内容状态多少次后提醒 |
+| `thrash.failureRepeats` | `3` | 连续多少次编辑尝试都以同一失败结束后提醒 |
+| `escalate` | `false` | 同一轮内提醒之后再次检测到循环时，是否拒绝后续工具调用 |
 
-无效配置会在启动时以清晰错误失败——空的 `thresholds` 列表、小于 2 的重复次数或重复值——绝不会静默改变行为。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-repeat-tool-reminder)记录每个受支持的值。
+无效配置会在启动时以清晰错误失败——空的 `thresholds` 列表、小于 2 的重复次数、重复值或小于 1 的 `thrash` 次数——绝不会静默改变行为。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-repeat-tool-reminder)记录每个受支持的值。
 
 ### 你会得到什么
 
 按默认值，以相同参数重复同一调用的模型会在第三次重复时收到简短提醒——先分析上一次结果再调用——并在第五次和第八次收到详细提醒，列出工具与重复参数，使其决定改变方法、收集更多证据还是结束任务。只统计模型直接发起的调用，包括 `run_code`；PTC 程序内部的调用既不递增也不重置计数。新的用户消息会清零计数，因此全新指令绝不会被当作循环。`dsh` 基础组合包还把 `wait_agent`、`job_output` 和 `ask_user_question` 列入 `restartCountAfter`，因此反复等待 subagent、后台任务或用户回答不会收到提醒；并把 `todo_write`、`team_task_update` 和 `update_goal` 列入 `exclude`，因此穿插在重复调用之间的这些更新不会掩盖循环。提醒出现在重复调用的结果之后、归属于插件，模型像阅读任何其他消息一样阅读它。
+
+### 编辑抖动与升级
+
+启用 `thrash.enabled` 后，guard 还会观察其值带有 `path` 与 `after` 文本的工具结果，即 `edit` 和 `write`。当同一文件回到已有内容达到 `revertRepeats` 次，或同一命令在连续 `failureRepeats` 次编辑尝试后都以相同的规范化错误行失败时，会触发提醒。失败指失败的工具结果，或 `exitCode` 非零的命令结果（如 `bash`）；未经编辑的重跑不计数，命令通过一次即结束其连续计数。提醒要求模型停止编辑、说明根因假设，并在再次编辑前阅读错误与代码。
+
+启用 `escalate` 后，一轮中第一次重复或抖动检测照常提醒，同一轮的下一次检测则改为指示模型停止调用工具，并向用户报告自己卡住了，说明尝试过什么、持续存在的错误、假设以及需要什么。从那时起直到本轮结束，模型直接发起的工具调用都会以 `TOOL_LOOP_STUCK` 失败。如果模型在该指示之后仍调用工具，本轮会在下一次模型请求前以 blocked 结束。下一轮开始时工具恢复可用。
 
 -----
 
@@ -73,7 +88,7 @@ kind: "package-reference"
 
 guard 建立在四项承诺之上：
 
-- **仅建议，不否决。** guard 用模型上下文丰富 post-execute 决策；它从不阻止或改写调用，因此 `PostToolDecision` 阻止仍是后续监听器的事。
+- **仅建议，不否决。** guard 用模型上下文丰富 post-execute 决策；它从不阻止或改写调用，因此 `PostToolDecision` 阻止仍是后续监听器的事。可选的 `escalate` 模式通过 `ctx.tools.guard()` 注册拒绝调用，并通过 `agent/pre-step` 的 reject 结束本轮，绝不经由 post-execute 决策。
 - **在 post-execute 中计数。** 检测运行在 `tools/post-execute` 上，被拒绝的调用同样会经过它；在那里计数让一个监听器即可覆盖所有尝试，无需跨事件状态。
 - **精确匹配规范化。** 参数以循环的 `JSON.parse` 输出（或畸形参数 JSON 的原始字符串回退）到达 guard，因此 JSON 的值域就是全部输入域，深度键排序加 `JSON.stringify` 是完整、确定性的同一性判定——不存在 bigint、循环引用或 `undefined` 处理，因为没有输入路径能产生它们。
 - **加载时快速失败。** `thresholds` 与 `argumentsPreviewChars` 在 `apply` 中校验并抛出错误，绝不回退到默认值。
@@ -97,7 +112,8 @@ guard 建立在四项承诺之上：
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | 插件入口：`Config` schema、快速失败校验、链监听器 |
+| [`src/index.ts`](src/index.ts) | 插件入口：`Config` schema、快速失败校验、链监听器、升级 guard |
+| [`src/thrash.ts`](src/thrash.ts) | 按 agent 的文件回退与同一失败检测 |
 
 </details>
 
@@ -161,6 +177,40 @@ The repeated calls are not making progress. Do not call this tool with these exa
 
 仅追加；新出现的内容位于可复用请求前缀之后，不会使现有 KV Cache 条目失效。
 
+### 抖动提醒与卡住指示
+
+#### 模型看到什么
+
+启用 `thrash.enabled` 后，抖动检测结果会加入下列首行之一，后接共享指导。启用 `escalate` 后，同一轮内提醒之后的检测会改为加入卡住指示。
+
+##### 回退提醒
+
+```markdown
+Edit loop detected: <path> has returned to an earlier content state <count> times. Stop editing. State your root-cause hypothesis, then do a read-only diagnostic pass: read the complete error output and inspect the code involved before you edit again. Repeating the same change will not produce a different result.
+```
+
+##### 失败提醒
+
+```markdown
+Fix loop detected: <count> consecutive edit attempts ended with the same failure from <toolName>:
+<normalized error lines>
+Stop editing. State your root-cause hypothesis, then do a read-only diagnostic pass: read the complete error output and inspect the code involved before you edit again. Repeating the same change will not produce a different result.
+```
+
+##### 卡住指示
+
+```markdown
+You are still looping after a loop reminder, so further tool calls in this turn are refused. Do not call any tool. Reply to the user now with an honest status: say that you are stuck, what you tried, the error or behavior that persists, your root-cause hypothesis, and what information or decision you need to continue.
+```
+
+#### Token 影响
+
+选项关闭或未检测到时为零 token。规范化错误行上限为 400 字符。
+
+#### KV Cache 影响
+
+仅追加；新出现的内容位于可复用请求前缀之后，不会使现有 KV Cache 条目失效。
+
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -170,7 +220,8 @@ The repeated calls are not making progress. Do not call this tool with these exa
 
 - **仅精确匹配检测**——规范化是深度键排序，因此近似变体（稍作修改的路径、值内多余的空白）会绕过链；在没有需求证据前，不采用模糊匹配。
 - **压缩（compaction）不会重置链**——跨越压缩检查点的链会继续计数。
-- **仅提供建议**——尚未实现高阈值时升级为阻止形式，但 `PostToolDecision` 已支持阻止。
+- **升级是可选的且限于本轮**——未启用 `escalate` 时 guard 只提供建议；启用后拒绝持续到本轮结束，卡住报告由模型撰写，因此改为调用工具的模型会得到一个没有最终消息的 blocked 轮次。
+- **抖动检测只覆盖 `path`/`after` 值**——`apply_patch` 与 `str_replace_editor` 的结果不携带文件内容，因此看不到它们的回退；失败签名是基于行的启发式，可能合并或拆分不同的失败。
 - **subagent 之间不共享链**——链始终按 agent 隔离；父 agent 与其 subagent 重复相同调用也绝不合并。
 - **合理的幂等轮询超过阈值后仍会收到提醒**，除非其工具列在 `restartCountAfter` 中——可通过 `thresholds`／`exclude`／`restartCountAfter` 配置释放压力。
 - **`restartCountAfter` 只匹配工具名**——列出 `job_output` 也会停止对重复非阻塞读取（未设置 `wait`）的提醒，jobs 提示词已劝阻这种用法。

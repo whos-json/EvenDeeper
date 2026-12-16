@@ -41,6 +41,8 @@ function validateConfig(config: Config): void {
 export interface RetryInternals {
   /** Random sample in the inclusive zero-to-one range used for jitter. */
   random?: () => number
+  /** Wall clock compared with Session event time for the outage budget. */
+  now?: () => number
 }
 
 type DownstreamOutcome =
@@ -57,11 +59,11 @@ async function settleDownstream(
   }
 }
 
-function localDelay(config: ResolvedRetryPolicy, retry: number, random: () => number): number {
+function localDelay(config: ResolvedRetryPolicy, retry: number, random: () => number, maxDelayMs = config.maxDelayMs): number {
   const exponent = Math.min(retry - 1, 1024)
-  const exponential = Math.min(config.initialDelayMs * 2 ** exponent, config.maxDelayMs)
+  const exponential = Math.min(config.initialDelayMs * 2 ** exponent, maxDelayMs)
   const jitter = 1 - config.jitterRatio + 2 * config.jitterRatio * random()
-  return Math.min(exponential * jitter, config.maxDelayMs)
+  return Math.min(exponential * jitter, maxDelayMs)
 }
 
 function retryPolicyKey(policy: ResolvedRetryPolicy): string {
@@ -99,6 +101,8 @@ function cancellableDelay(delayMs: number, signal: AbortSignal): Promise<boolean
 interface RetryStateEntry {
   retry: number
   retryId: RetryId
+  /** Session time of the chain's first `llm/retry`; absent in state folded before outage retry existed. */
+  since?: number
 }
 
 type LlmRetryState = Record<string, RetryStateEntry>
@@ -107,6 +111,7 @@ type LlmRetryState = Record<string, RetryStateEntry>
 const llmRetryStateSchema: zod.ZodType<LlmRetryState> = zod.record(zod.string(), zod.object({
   retry: zod.number().int().nonnegative(),
   retryId: zod.string(),
+  since: zod.number().optional(),
 })) as unknown as zod.ZodType<LlmRetryState>
 
 /**
@@ -131,10 +136,12 @@ export async function apply(ctx: Context, config: Config = {}, internals: RetryI
       const key = retryStateKey(event.data.provider, event.data.policyKey)
       const entry = state[key]
       if (entry?.retry === event.data.retry && entry.retryId === event.data.retryId) return state
-      return { ...state, [key]: { retry: event.data.retry, retryId: event.data.retryId } }
+      const since = entry?.retryId === event.data.retryId ? entry.since ?? event.time : event.time
+      return { ...state, [key]: { retry: event.data.retry, retryId: event.data.retryId, since } }
     },
   })
   const random = internals.random ?? Math.random
+  const now = internals.now ?? Date.now
   const lifetime = new AbortController()
   const active = new Set<Promise<RequestErrorAction>>()
 
@@ -210,7 +217,11 @@ export async function apply(ctx: Context, config: Config = {}, internals: RetryI
       if (downstream.type === 'decision' && downstream.decision?.kind === 'retry') {
         return downstream.decision
       }
-    } else if (!policy.retryableCodes.includes(failure.code)) {
+    }
+    const outage = policy.mode === 'normal' && policy.outage.budgetMs > 0 && policy.outage.codes.includes(failure.code)
+      ? policy.outage
+      : undefined
+    if (policy.mode === 'normal' && outage === undefined && !policy.retryableCodes.includes(failure.code)) {
       return next()
     }
 
@@ -218,21 +229,28 @@ export async function apply(ctx: Context, config: Config = {}, internals: RetryI
     const retryState = llmRetryProjectionHandle.stateOf(agent.session)
     const previous = retryState[retryStateKey(provider, policyKey)]
     const previousRetry = previous?.retry ?? 0
-    if (policy.mode === 'normal' && previousRetry >= policy.maxRetries) return next()
+    const counted = policy.mode === 'always'
+      || (previousRetry < policy.maxRetries && policy.retryableCodes.includes(failure.code))
+    // Remaining outage budget; a chain's first retry has spent nothing yet.
+    const remainingMs = outage === undefined ? 0 : outage.budgetMs - (now() - (previous?.since ?? now()))
+    if (!counted && remainingMs <= 0) return next()
+    const maxDelayMs = outage === undefined ? policy.maxDelayMs : Math.max(policy.maxDelayMs, outage.maxDelayMs)
     const retry = previousRetry + 1
     const retryId = previous?.retryId ?? brandString<RetryId>(randomUUID())
     let delayMs: number
     if (failure.providerRetryAfterMs !== undefined
       && Number.isFinite(failure.providerRetryAfterMs)
       && failure.providerRetryAfterMs > 0) {
-      if (failure.providerRetryAfterMs > policy.maxDelayMs) {
-        if (policy.mode === 'normal') return next()
-        delayMs = localDelay(policy, retry, random)
+      if (failure.providerRetryAfterMs > maxDelayMs) {
+        if (policy.mode === 'normal' && failure.providerRetryAfterMs > remainingMs) return next()
+        delayMs = policy.mode === 'normal' ? failure.providerRetryAfterMs : localDelay(policy, retry, random)
       } else {
         delayMs = failure.providerRetryAfterMs
       }
     } else {
-      delayMs = localDelay(policy, retry, random)
+      delayMs = localDelay(policy, retry, random, maxDelayMs)
+      // The last outage retry lands at the end of the budget instead of past it.
+      if (!counted) delayMs = Math.min(delayMs, remainingMs)
     }
 
     return backoff(agent, turn, step, failure, provider, policy, policyKey, retry, retryId, delayMs, signal)

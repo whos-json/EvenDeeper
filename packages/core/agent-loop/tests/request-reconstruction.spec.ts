@@ -132,6 +132,42 @@ describe('request stability across the loop', () => {
       event.type === 'request/header' ? [event.data.reason] : [])).toEqual(['initial'])
   })
 
+  it('keeps per-step dynamic facts out of the system head so consecutive requests share the static prefix', async () => {
+    const adapter = new MockAdapter([
+      toolCallResponse('c1', 'echo', { text: 'one' }, 'first'),
+      textResponse('done'),
+      textResponse('again'),
+    ])
+    const ctx = await harness(adapter)
+    registerEcho(ctx)
+    ctx.systemPrompt.section({ name: 'project', order: 5_000, text: 'Static project instructions.' })
+    let tick = 0
+    ctx.systemPrompt.context({ name: 'clock', order: 0, text: () => `Tick ${++tick}; cwd /work/${tick}.` })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('dynamic'), { provider: 'mock', model: 'mock' })
+
+    send(agent, 'first')
+    await waitForIdle(ctx, agent)
+    send(agent, 'second')
+    await waitForIdle(ctx, agent)
+
+    expect(adapter.requests).toHaveLength(3)
+    const [first, second, third] = adapter.requests as [GenerateOptions, GenerateOptions, GenerateOptions]
+    expectPrefixExtension(first, second)
+    expectPrefixExtension(second, third)
+    const text = (message: GenerateOptions['messages'][number]) =>
+      message.content.map(block => block.type === 'text' ? block.text : '').join('')
+    for (const request of adapter.requests) {
+      const systems = request.messages.filter(message => message.role === 'system')
+      expect(systems).toEqual([first.messages[0]])
+      expect(text(systems[0]!)).toContain('Static project instructions.')
+      expect(text(systems[0]!)).not.toMatch(/Tick|cwd/)
+    }
+    // The first dynamic part is a trailing user-role snapshot after the static head.
+    const firstDynamic = first.messages.findIndex(message => text(message).includes('Tick'))
+    expect(firstDynamic).toBeGreaterThan(0)
+    expect(first.messages[firstDynamic]?.role).toBe('user')
+  })
+
   it('starts a new request series only when the admitted step explicitly asks for one', async () => {
     const adapter = new MockAdapter([textResponse('one'), textResponse('two')])
     const ctx = await harness(adapter)

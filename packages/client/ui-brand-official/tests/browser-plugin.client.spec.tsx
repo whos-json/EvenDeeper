@@ -3,6 +3,8 @@ import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
+import { en } from '../src/client/locales.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { OfficialBrandMark, OfficialBrandName } from '../src/client/Brand.tsx'
 import { apply as hostApply } from '../src/index.ts'
@@ -27,6 +29,9 @@ async function bench(declare = true) {
   // The plugin injects `theme` because the whale reads the `useTheme` standard prop that service's owner publishes.
   ctx.provide('theme', {} as never)
   const slots = ctx.get('slots') as SlotRegistry
+  const locale = new LocaleRuntime(ctx)
+  ctx.provide('locale', locale)
+  slots.installLocale(locale)
   const declareHoles = () => slots.register({
     name: 'root',
     children: Object.fromEntries([...HOLES, HERO_HOLE, 'conversation.hero.frame'].map(name => [name, {
@@ -43,8 +48,8 @@ describe('official browser-brand plugin', () => {
     expect(hostApply).not.toThrow()
   })
 
-  it('declares the slot registry and the theme owner of the useTheme prop', () => {
-    expect(inject).toEqual(['slots', 'theme'])
+  it('declares the slot registry, the theme owner of the useTheme prop and the locale owner of the name', () => {
+    expect(inject).toEqual(['slots', 'theme', 'locale'])
   })
 
   it('registers EvenDeeper in local builds without the old hero artwork', async () => {
@@ -103,7 +108,7 @@ describe('official browser-brand plugin', () => {
   })
 
   it('renders the official name independently from both requested mark sizes', () => {
-    const name = render(<OfficialBrandName />)
+    const name = render(<OfficialBrandName t={(key: keyof typeof en) => en[key]} />)
     expect(name.container.textContent).toBe('EvenDeeper')
     name.unmount()
 

@@ -48,6 +48,10 @@ kind: "package-reference"
 
 **插件 → 子智能体**页面的限制部分编辑 Host 的 `subagent` 设置分节。用户值覆盖本插件的组合配置；恢复默认会删除用户覆盖。`maxDepth` 默认为 `1`，在委派工具自身未配置深度时提供默认值。工具显式指定的深度（包括 `provider-managed`）优先。深度 `0` 禁止继承此设置的工具委派；深度 `1` 只允许直接子代理。修改在下一次委派时生效。直接调用服务的调用方仍自行提供可选的请求深度。
 
+### 步数预算
+
+在 Host 插件上设置 `maxSteps`，限制进程内子代理每个轮次的模型步数。默认值为 `15`；`0` 关闭限制。达到预算的那一步会收到 `subagent-step-budget` 通知，要求按“Done”“Remaining”“Findings”给出部分报告；此后子代理除 `structured_output` 外的工具调用都会被拒绝。下一条回复作为 activation 的普通最终答案返回，停止原因为 `completed`，父级可以用 `send_message` 让子代理继续，或改派剩余工作。若子代理在报告步仍调用工具，会在下一步之前被停止，停止原因为 `refusal`。每个轮次（包括后续消息）重新计算预算；修改对之后创建的子代理生效。进程外后端使用各自的轮次限制。
+
 ### Activation 容量
 
 在 Host 插件上设置 `maxActiveSubagents`，限制每棵 subagent 树中在线和正在创建的子级数量。默认值为 `8`，接受正安全整数。顶层父级建立由本地和外部后代共享的池，根父级不占名额。新建和冷恢复在让出执行前预留名额，资源释放完成后才归还。为选模型进行的维护恢复不预留名额。有待处理收件箱内容以及正在停止的 activation 仍计入容量；向驻留子级发送消息复用其名额。委派深度是独立策略。
@@ -119,6 +123,7 @@ kind: "package-reference"
 | [`src/manager.ts`](src/manager.ts) | 统一管理启动、消息准入、冷恢复、运行归属、结算与释放 |
 | [`src/activation.ts`](src/activation.ts) | 执行期记录、容量槽、子级锁与本地输出捕获 |
 | [`src/continuation-messages.ts`](src/continuation-messages.ts) | agent 消息、返回指引与结算通知 |
+| [`src/step-budget.ts`](src/step-budget.ts) | 子代理每轮步数预算、部分报告通知，以及 headless 运行预算复用的通用 `attachReportBudget` |
 | [`src/structured.ts`](src/structured.ts) | Activation 局部结构化捕获与保护 |
 | [`src/types.ts`](src/types.ts) | 公开的请求、结果与提供方约定 |
 | [`src/descriptor.ts`](src/descriptor.ts) | 版本化的 `subagent/descriptor` 会话事件词汇 |

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('../../',import.meta.url)))
 fs.mkdirSync('tools/dashboard/.runs',{recursive:true})
-const suites={evtest2:['packages/llm/llm-pi-ai/tests/adapter.spec.ts','packages/llm/llm-deepseek/tests/adapter.spec.ts','packages/goal/goal-round-driver/tests','packages/llm/llm/tests/stable-tools.spec.ts','packages/llm/llm-pi-ai/tests/cache-options.spec.ts'],evtodo:['packages/todo/tool-todo/tests'],evbrand2:['packages/client/ui-brand-official/tests/browser-plugin.client.spec.tsx'],'browser-test':null,memory:['packages/context/agent-instructions/tests/agent-instructions.spec.ts']}
+const suites={evtest2:['packages/llm/llm-pi-ai/tests/adapter.spec.ts','packages/llm/llm-deepseek/tests/adapter.spec.ts','packages/goal/goal-round-driver/tests','packages/llm/llm-pi-ai/tests/cache-options.spec.ts'],evtodo:['packages/todo/tool-todo/tests'],evbrand2:['packages/client/ui-brand-official/tests/browser-plugin.client.spec.tsx'],'browser-test':null,memory:['packages/context/agent-instructions/tests/agent-instructions.spec.ts']}
 for(const [id,paths] of Object.entries(suites)){
  const base='tools/dashboard/.runs/'+id
  const save=(status,count=0)=>{fs.writeFileSync(base+'.tmp',JSON.stringify({pid:process.pid,time:Date.now(),status,count}));fs.renameSync(base+'.tmp',base+'.json')}

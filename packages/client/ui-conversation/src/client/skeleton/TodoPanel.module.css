@@ -94,7 +94,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 180px;
+  max-height: 260px;
   overflow-y: auto;
 }
 
@@ -122,4 +122,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.item[data-status='completed'] { color: var(--dsw-alias-label-tertiary); }
+.item[data-status='in_progress'] { color: var(--dsw-alias-label-primary); }
+.item[data-status='pending'] { color: var(--dsw-alias-label-secondary); }
+
+.glyphDone { color: var(--dsw-alias-label-tertiary); }
+.glyphPending { color: var(--dsw-alias-label-tertiary); }
+.glyphActive { color: var(--dsw-alias-label-secondary); animation: todo-spin 0.9s linear infinite; }
+
+@keyframes todo-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .glyphActive { animation: none; }
 }

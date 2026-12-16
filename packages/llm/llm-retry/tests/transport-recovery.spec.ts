@@ -11,6 +11,7 @@ import type { MockLlmBehavior, MockLlmServer } from '@deepseek-ai/dsh-llm-mock-s
 import { startMockLlmServer } from '@deepseek-ai/dsh-llm-mock-server'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { OutageRetryConfig } from '@deepseek-ai/dsh-llm'
 import * as Retry from '../src/index.ts'
 import DeepSeekAuth from '@deepseek-ai/dsh-deepseek-auth'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -50,7 +51,7 @@ function start(
 
 async function harness(
   baseURL: string,
-  options: { streamIdleTimeoutMs?: number; initialDelayMs?: number } = {},
+  options: { streamIdleTimeoutMs?: number; initialDelayMs?: number; outage?: OutageRetryConfig } = {},
 ): Promise<Context> {
   vi.stubEnv('DEEPSEEK_API_KEY', 'mock-key')
   const ctx = new Context()
@@ -67,6 +68,8 @@ async function harness(
         maxDelayMs: options.initialDelayMs ?? 10,
         jitterRatio: 0,
       },
+      // Count-bounded tests opt out of the time-budgeted outage continuation.
+      outage: options.outage ?? { budgetMs: 0 },
     },
   })
   await ctx.plugin(Retry)
@@ -319,5 +322,85 @@ describe('bounded retry through the real DeepSeek HTTP/SSE adapter', () => {
     if (end?.type === 'turn/end' && end.data.reason.kind === 'error') {
       expect(end.data.reason.error.message).toBe('DeepSeek Messages transport failed')
     }
+  })
+})
+
+describe('outage retry through the real DeepSeek HTTP/SSE adapter', () => {
+  it('keeps retrying a refused endpoint past maxRetries until it comes back within the outage budget', async () => {
+    const port = await unusedPort()
+    context = await harness(`http://127.0.0.1:${port}`, { outage: { budgetMs: 30_000, maxDelayMs: 40 } })
+    const agent = await context.agentLoop.create(brandString<SessionId>('wire-outage-recovered'), {
+      provider: 'deepseek-official',
+      model: 'mock-model',
+    })
+    let recoveryServer: Promise<MockLlmServer> | undefined
+    context.on('session/event', (session, event) => {
+      if (session !== agent.session || event.type !== 'llm/retry' || event.data.retry !== 6) return
+      recoveryServer = start(['success'], { port, apiKey: 'mock-key', successText: 'back after the outage' })
+    })
+
+    await sendAndWait(context, agent)
+
+    expect((await recoveryServer)?.requests).toHaveLength(1)
+    const retries = agent.session.snapshotEvents().filter(event => event.type === 'llm/retry')
+    expect(retries.length).toBeGreaterThanOrEqual(6)
+    expect(new Set(retries.map(event => event.data.retryId)).size).toBe(1)
+    expect(retries.every(event => event.data.failure.code === 'TRANSPORT')).toBe(true)
+    expect(finalAssistantText(agent)).toBe('back after the outage')
+  })
+
+  it('retries 503 responses past maxRetries and succeeds when the server recovers', async () => {
+    const server = await start(['service_unavailable', 'service_unavailable', 'service_unavailable', 'service_unavailable', 'success'], {
+      apiKey: 'mock-key',
+      successText: 'served again',
+    })
+    context = await harness(server.baseURL, { outage: { budgetMs: 30_000, maxDelayMs: 40 } })
+    const agent = await context.agentLoop.create(brandString<SessionId>('wire-outage-503'), {
+      provider: 'deepseek-official',
+      model: 'mock-model',
+    })
+
+    await sendAndWait(context, agent)
+
+    expect(server.requests).toHaveLength(5)
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'llm/retry').map(event => event.data.failure.code))
+      .toEqual(['SERVER', 'SERVER', 'SERVER', 'SERVER'])
+    expect(finalAssistantText(agent)).toBe('served again')
+  })
+
+  it('surfaces the transport failure once the outage budget is spent', async () => {
+    const port = await unusedPort()
+    context = await harness(`http://127.0.0.1:${port}`, { outage: { budgetMs: 300, maxDelayMs: 40 } })
+    const agent = await context.agentLoop.create(brandString<SessionId>('wire-outage-spent'), {
+      provider: 'deepseek-official',
+      model: 'mock-model',
+    })
+    const started = Date.now()
+
+    await sendAndWait(context, agent)
+
+    expect(Date.now() - started).toBeGreaterThanOrEqual(300)
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'llm/retry').length).toBeGreaterThan(2)
+    expect(agent.session.snapshotEvents().at(-1)).toMatchObject({
+      type: 'turn/end',
+      data: { reason: { kind: 'error', error: { code: 'TRANSPORT' } } },
+    })
+  })
+
+  it('does not retry a 401 client error during an outage budget', async () => {
+    const server = await start(['success'], { apiKey: 'other-key' })
+    context = await harness(server.baseURL, { outage: { budgetMs: 30_000, maxDelayMs: 40 } })
+    const agent = await context.agentLoop.create(brandString<SessionId>('wire-outage-auth'), {
+      provider: 'deepseek-official',
+      model: 'mock-model',
+    })
+
+    await sendAndWait(context, agent)
+
+    expect(agent.session.snapshotEvents().some(event => event.type === 'llm/retry')).toBe(false)
+    expect(agent.session.snapshotEvents().at(-1)).toMatchObject({
+      type: 'turn/end',
+      data: { reason: { kind: 'error', error: { code: 'AUTH' } } },
+    })
   })
 })

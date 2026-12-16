@@ -63,8 +63,14 @@ const DEEPSEEK_MODEL_ROUTES: ReadonlySet<string> = new Set(['deepseek-official',
  */
 const DEEPSEEK_ROUTE_SEARCH_PROVIDER = 'deepseek-official'
 
-/** Search provider preferred on every other route and outside a model request while none is configured. */
+/**
+ * Search provider preferred on every other route and outside a model request while none is configured, unless
+ * exactly one usable non-DeepSeek provider is registered.
+ */
 const OTHER_ROUTE_SEARCH_PROVIDER = 'deepseek-search-api'
+
+/** The DeepSeek search providers; any other search provider is usable only once an operator configured it. */
+const DEEPSEEK_SEARCH_PROVIDERS: ReadonlySet<string> = new Set([DEEPSEEK_ROUTE_SEARCH_PROVIDER, OTHER_ROUTE_SEARCH_PROVIDER])
 
 /**
  * Config for the web seam. `searchProvider` / `fetchProvider` pin which provider
@@ -95,8 +101,9 @@ export interface WebRuntimeConfig {
  *   `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.
  * - No search id configured, and the provider assigned to the route of the model request
  *   the search serves is usable → that provider: `deepseek-official` (Messages search) on the
- *   `deepseek-official` and `deepseek-account` routes, `deepseek-search-api` on every other
- *   route and outside a model request.
+ *   `deepseek-official` and `deepseek-account` routes; on every other route and outside a model
+ *   request, the single usable non-DeepSeek provider (such as `searxng`) when exactly one is
+ *   registered, otherwise `deepseek-search-api`.
  * - No id configured, exactly one registered usable provider → that provider.
  * - No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.
  * - No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.
@@ -228,9 +235,11 @@ export class WebRuntime extends TypertRemoteService {
    */
   private selectSearchProvider(llmProvider: string | undefined): WebSearchProvider {
     const configuredId = this.config.searchProvider.get() ?? this.searchProviderEnv
+    const independent = [...this.searchProviders.values()]
+      .filter(provider => !DEEPSEEK_SEARCH_PROVIDERS.has(provider.id) && provider.available())
     const preferredId = llmProvider !== undefined && DEEPSEEK_MODEL_ROUTES.has(llmProvider)
       ? DEEPSEEK_ROUTE_SEARCH_PROVIDER
-      : OTHER_ROUTE_SEARCH_PROVIDER
+      : independent.length === 1 ? independent[0]!.id : OTHER_ROUTE_SEARCH_PROVIDER
     return resolveProvider({
       providers: this.searchProviders,
       preferredId,

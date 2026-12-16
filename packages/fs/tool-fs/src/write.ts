@@ -12,7 +12,7 @@ import type { FsWriteOutcome } from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-fs'
 import { computeHunkDiffs, diffsFromMeta, pathFromMeta } from './diff.ts'
 import { remediateFsError } from './error.ts'
-import { mutationResult } from './mutation-result.ts'
+import { FILE_STATE_CURRENT_NOTE, mutationResult } from './mutation-result.ts'
 import type { CallFileSelection } from './exec-host.ts'
 import type { FsSandboxController } from './sandbox.ts'
 
@@ -38,7 +38,7 @@ export function formatWriteOutput(displayPath: string, outcome: Pick<FsWriteOutc
   return `<path>${displayPath}</path>
 <type>file</type>
 <content>
-${verb} file
+${verb} file ${FILE_STATE_CURRENT_NOTE}
 </content>`
 }
 
@@ -125,7 +125,7 @@ export function applyWriteTool(ctx: Context, sandbox: FsSandboxController, withE
         // A sandbox denial becomes the shared [sandbox: …] marker (the model
         // recognizes it from bash); guarded mutation failures receive their
         // stable model-facing diagnostic; anything else passes through.
-        throw remediateFsError(sandbox.mapError(error, policy), target.displayPath)
+        throw remediateFsError(sandbox.mapError(error, policy), target.displayPath, exec)
       }
       return mutationResult(ctx, files.fs, target, outcome, exec)
     },

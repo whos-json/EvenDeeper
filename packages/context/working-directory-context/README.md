@@ -1,5 +1,5 @@
 ---
-description: "Required runtime context that names the Session's working directory in every model request, for users and maintainers composing the directory service."
+description: "Required runtime context that names the Session's working directory in every model request, plus an optional platform, shell and git environment entry, for users and maintainers composing the directory service."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-working-directory-context` tells the model which directory it works in. Every request of an Agent carries the required runtime-context line `Current working directory: "<path>".`, which stays when optional runtime context is off and never enters the system prompt. Before each request the plugin validates the Session's directory through [`dsh-working-directory`](../../session/working-directory/README.md), so a directory that disappeared is replaced by the original project first. The `dsh-base` and `dsh-sdk-minimal` bundles mount it beside the directory service.
+`dsh-working-directory-context` tells the model which directory it works in. Every request of an Agent carries the required runtime-context line `Current working directory: "<path>".`, which stays when optional runtime context is off and never enters the system prompt. Before each request the plugin validates the Session's directory through [`dsh-working-directory`](../../session/working-directory/README.md), so a directory that disappeared is replaced by the original project first. With `environment: true` it also adds an optional entry naming the platform, the shell tool and a git snapshot taken at session start. The `dsh-base` and `dsh-sdk-minimal` bundles mount it beside the directory service with the environment entry off.
 
 ## Table of Contents
 
@@ -25,11 +25,21 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this plugin in a composition with `@deepseek-ai/dsh-working-directory` and `@deepseek-ai/dsh-system-prompt`, the two services it injects. It takes no configuration.
+Mount this plugin in a composition with `@deepseek-ai/dsh-working-directory` and `@deepseek-ai/dsh-system-prompt`, the two services it injects. Without configuration it adds only the working-directory line.
 
 ```yaml
 - name: '@deepseek-ai/dsh-working-directory-context'
+  config:
+    environment: true
+    gitTimeoutMs: 3000
 ```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `environment` | `false` | Add the optional `working-directory:environment` runtime-context entry: platform, shell tool and git snapshot |
+| `gitTimeoutMs` | `3000` | Milliseconds each git command may run before the snapshot reports git as unavailable |
+
+The environment entry is optional runtime context, so `includeRuntimeContext: false` on `dsh-system-prompt` removes it. Its text differs per machine and per checkout, so compositions with recorded golden output, such as the headless profile, leave it off.
 
 The line names the directory `ctx.workingDirectory.get(session)` reports after validation. With the experimental [`dsh-tool-exec-host`](../../experimental/tool-exec-host/README.md) plugin and `allowHostSwitch: false`, an execution host that the Session selected is the Agent's only machine, and the line names the directory on that host instead.
 
@@ -47,7 +57,9 @@ This section explains the design of the plugin; the observable behavior is cover
 
 The plugin registers the required `working-directory:current` entry at the `WORKING_DIRECTORY` context order, 100, without variable interpolation, and a `system-prompt/assemble` listener with `prepend: true`, which makes it the outermost listener. For an assembly with an Agent, the listener awaits `ctx.workingDirectory.ensure(agent, signal)`, which may commit a recovery and queue its notice, runs the inner listeners, and then writes the entry with the current text: it adds the entry when an inner listener removed it and overwrites replaced text. Assemblies without an Agent carry no entry. Each assembly reads the optional `ctx.toolExecHosts` service through `ctx.get`, so the plugin has no runtime dependency on tool-exec-host.
 
-Disposing the plugin removes the entry and the listener. An assembly that is in progress when the plugin is disposed rejects with `WorkingDirectoryError` `WORKING_DIRECTORY_UNAVAILABLE`.
+With `environment: true`, the plugin also registers the optional `working-directory:environment` entry at the `ENVIRONMENT` context order, 105. The first assembly for a Session runs `git status --porcelain=v1 --branch` and `git log -1 --format=%s` in the validated directory, each bounded by `gitTimeoutMs`, and keeps the resulting text until the Session's directory changes. The shell tool is the first of `bash` and `pwsh` that the Agent's tool registry exposes. A failed or timed-out git command yields the "not a git repository, or git is unavailable" sentence; an aborted snapshot is retried by the next assembly. A Session with a selected execution host gets no environment text, because platform and git describe this process's machine.
+
+Disposing the plugin removes the entries and the listener. An assembly that is in progress when the plugin is disposed rejects with `WorkingDirectoryError` `WORKING_DIRECTORY_UNAVAILABLE`.
 
 ### Source map
 
@@ -86,13 +98,27 @@ One required runtime-context line for every request of an Agent, also when optio
 Current working directory: "<path>".
 ```
 
+##### Environment entry
+
+Only with `environment: true` and no selected execution host. `<platform>` is Node's `process.platform`; the shell clause is absent when neither `bash` nor `pwsh` is visible to the Agent. The git sentence is one of the three forms below.
+
+```markdown
+Platform: <platform>. Shell tool: <bash|pwsh>. Git snapshot at session start (not updated as you work): branch "<branch>", <clean|N uncommitted changes>, last commit "<subject>".
+```
+
+```markdown
+Git: not a git repository, or git is unavailable.
+```
+
+A repository without commits ends with `, no commits.` instead of the last-commit clause. Commit subjects are cut at 120 characters.
+
 #### Token effect
 
-One short line in each runtime-context snapshot. A changed directory, a recovery, or a host selection that changes the named directory appends one snapshot; an unchanged directory adds nothing.
+One short line in each runtime-context snapshot; the environment entry adds one more line when enabled. A changed directory, a recovery, or a host selection that changes the named directory appends one snapshot; an unchanged directory adds nothing.
 
 #### KV Cache effect
 
-The line stays out of the system prompt, so the cached prefix is the same in every directory; a changed value appends one runtime-context snapshot after retained history.
+The line stays out of the system prompt, so the cached prefix is the same in every directory; a changed value appends one runtime-context snapshot after retained history. The environment text is computed once per Session directory, so it changes the snapshot only when the directory changes.
 
 ## Known Limitations and Deferred Work
 
@@ -100,6 +126,7 @@ The line stays out of the system prompt, so the cached prefix is the same in eve
 
 - **Missing original project** — when the Session's directory and the original project are both unavailable, `ensure` rejects and every model turn fails until a directory is [restored or selected](../../session/working-directory/README.md#known-limitations-and-deferred-work).
 - **Local directory validated while an execution host is named** — the plugin calls `ensure` for the Session's local directory even while the line names an execution host's directory. A recovery records a `workspace-root/change` without `host`, which selects the local host, so the line and the following tool calls return to this machine.
+- **Git snapshot is not refreshed** — the environment entry describes the checkout at the first assembly for a directory; commits and edits during the Session are not reflected, and the text says so.
 - **Host directory not revalidated** — the line names the execution host's directory as the selection recorded it; nothing checks before a request that the directory still exists on that host.
 
 <a id="dev-note"></a>

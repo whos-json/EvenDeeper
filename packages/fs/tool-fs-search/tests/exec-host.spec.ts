@@ -277,12 +277,12 @@ describe.each(kinds)('exec-host search %s', (_label, execHosts) => {
   it.each([
     ['glob', { pattern: '[' }, 'SEARCH_INVALID_PATTERN'],
     ['glob', { pattern: '{a' }, 'SEARCH_INVALID_PATTERN'],
-    ['grep', { pattern: '(' }, 'SEARCH_INVALID_PATTERN'],
+    ['grep', { output_mode: 'content', pattern: '(' }, 'SEARCH_INVALID_PATTERN'],
     // ripgrep's default engine has no look-around.
-    ['grep', { pattern: 'needle(?=s)' }, 'SEARCH_INVALID_PATTERN'],
-    ['grep', { pattern: 'x', include: '[' }, 'SEARCH_INVALID_PATTERN'],
+    ['grep', { output_mode: 'content', pattern: 'needle(?=s)' }, 'SEARCH_INVALID_PATTERN'],
+    ['grep', { output_mode: 'content', pattern: 'x', include: '[' }, 'SEARCH_INVALID_PATTERN'],
     ['glob', { pattern: '*', path: 'missing' }, 'SEARCH_FAILED'],
-    ['grep', { pattern: 'x', path: 'missing' }, 'SEARCH_FAILED'],
+    ['grep', { output_mode: 'content', pattern: 'x', path: 'missing' }, 'SEARCH_FAILED'],
   ])('fails %s %j like the local search', async (name, args, expected) => {
     const [local, execHostResult] = [await callLocal(ctx, name, args), await callOnExecHost(ctx, name, args)]
     expect([code(local), code(execHostResult)]).toEqual([expected, expected])
@@ -343,7 +343,7 @@ describe('exec-host search', () => {
   it('fails as SEARCH_RAW_OUTPUT_OVERFLOW past the output cap, locally and on the exec host', async () => {
     for (const execHosts of [inProcess(), 'daemon'] as const) {
       const ctx = await owned(execHosts, { rawOutputMaxBytes: 64 })
-      for (const [name, args] of [['glob', { pattern: '**' }], ['grep', { pattern: 'needle' }]] as const) {
+      for (const [name, args] of [['glob', { pattern: '**' }], ['grep', { output_mode: 'content', pattern: 'needle' }]] as const) {
         const [local, execHostResult] = [await callLocal(ctx, name, args), await callOnExecHost(ctx, name, args)]
         expect([code(local), code(execHostResult)]).toEqual(['SEARCH_RAW_OUTPUT_OVERFLOW', 'SEARCH_RAW_OUTPUT_OVERFLOW'])
         expect(text(execHostResult)).toMatch(/over the 64-byte cap; narrow pattern, path, or include and retry/)
@@ -357,9 +357,9 @@ describe('exec-host search', () => {
       const ctx = await owned(execHosts)
       await file('many/list.txt', Array.from({ length: 4000 }, (_, index) => `needle ${index}`).join('\n'))
       try {
-        const local = await callLocal(ctx, 'grep', { pattern: 'needle', path: 'many' })
+        const local = await callLocal(ctx, 'grep', { output_mode: 'content', pattern: 'needle', path: 'many' })
         expect((local.value as { matches: Match[] }).matches).toHaveLength(4000)
-        const result = await callOnExecHost(ctx, 'grep', { pattern: 'needle', path: 'many' })
+        const result = await callOnExecHost(ctx, 'grep', { output_mode: 'content', pattern: 'needle', path: 'many' })
         expect(code(result)).toBe('SEARCH_RAW_OUTPUT_OVERFLOW')
         expect(text(result)).toContain('grep produced more raw output than the exec host returns, so the exec host discarded earlier output; narrow pattern, path, or include and retry')
       } finally {
@@ -378,7 +378,7 @@ describe('exec-host search', () => {
 
   it('fails as SEARCH_FAILED on a machine without ripgrep, naming its platform', async () => {
     const ctx = await owned(inProcess({ ripgrep: undefined }))
-    const result = await callOnExecHost(ctx, 'grep', { pattern: 'needle' })
+    const result = await callOnExecHost(ctx, 'grep', { output_mode: 'content', pattern: 'needle' })
     expect(code(result)).toBe('SEARCH_FAILED')
     expect(text(result)).toContain(`grep search failed: ripgrep is not installed on this ${process.platform} machine: its exec-host provider could not install it, or @vscode/ripgrep has no build for its architecture; the Harness log names the cause`)
   })
@@ -398,13 +398,13 @@ describe('exec-host search', () => {
     expect(define).toHaveBeenCalledTimes(2)
     define.mockClear()
     expect((await callOnExecHost(ctx, 'glob', { pattern: '*.ts', path: 'src' })).isError).toBe(false)
-    expect((await callOnExecHost(ctx, 'grep', { pattern: 'needle', path: 'src' })).isError).toBe(false)
+    expect((await callOnExecHost(ctx, 'grep', { output_mode: 'content', pattern: 'needle', path: 'src' })).isError).toBe(false)
     expect(define).not.toHaveBeenCalled()
     await fiber.dispose()
     expect(code(await callOnExecHost(ctx, 'glob', { pattern: '*' }))).toBe('HOST_UNAVAILABLE')
     await ctx.plugin(DaemonExecHost)
     expect(define).toHaveBeenCalledTimes(2)
-    expect(sorted((await callOnExecHost(ctx, 'grep', { pattern: '^needle$', path: 'src' })).value)).toEqual([
+    expect(sorted((await callOnExecHost(ctx, 'grep', { output_mode: 'content', pattern: '^needle$', path: 'src' })).value)).toEqual([
       { path: path.join('src', 'a.ts'), lineNumber: 1, line: 'needle' }, { path: path.join('src', 'b.ts'), lineNumber: 1, line: 'needle' },
       { path: path.join('src', 'deep', 'c.ts'), lineNumber: 1, line: 'needle' },
     ])
@@ -419,7 +419,7 @@ describe('exec-host search', () => {
 
   it('passes exec-host failures through', async () => {
     const ctx = await owned(inProcess({ fail: new HarnessError('unreachable', 'EXEC_HOST_UNREACHABLE') }))
-    expect(code(await callOnExecHost(ctx, 'grep', { pattern: 'x' }))).toBe('EXEC_HOST_UNREACHABLE')
+    expect(code(await callOnExecHost(ctx, 'grep', { output_mode: 'content', pattern: 'x' }))).toBe('EXEC_HOST_UNREACHABLE')
   })
 
   it.each([

@@ -9,8 +9,8 @@
   en: add59e0d04eb964d
   zh: d5224b61ea4e9413
 /deepseek-ai-dsh-repeat-tool-reminder/summary:
-  en: 36ac7ba52bc4fee0
-  zh: 39894a1c067754c4
+  en: 891d1b4a3a86d39e
+  zh: fe29869a630c7ad5
 /deepseek-ai-dsh-repeat-tool-reminder/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -21,17 +21,20 @@
   en: c6b47c1f0034c021
   zh: 5a2097425754d8b0
 /deepseek-ai-dsh-repeat-tool-reminder/use-this-package/setting-the-thresholds-and-scope:
-  en: 7607aba97759fabd
-  zh: 890f055255699beb
+  en: ed407fadd4bbf29f
+  zh: f2619f2b9aef5360
 /deepseek-ai-dsh-repeat-tool-reminder/use-this-package/what-you-get:
-  en: fbae1e5d16a701ec
-  zh: 3a82a7b204cd503e
+  en: 6fdf910e46eae61b
+  zh: 34e248764aea719d
+/deepseek-ai-dsh-repeat-tool-reminder/use-this-package/edit-thrash-and-escalation:
+  en: c7e060fc5cfa09ef
+  zh: 6f40b520673ccca4
 /deepseek-ai-dsh-repeat-tool-reminder/understand-the-implementation:
   en: dd6d7a1571af5a9a
   zh: eba00095dfc1c92a
 /deepseek-ai-dsh-repeat-tool-reminder/understand-the-implementation/design-philosophy:
-  en: 7bca56e3cba01338
-  zh: 530fda764d226f39
+  en: fbe0d6993914fe60
+  zh: b570028cbe8fe02d
 /deepseek-ai-dsh-repeat-tool-reminder/understand-the-implementation/detection-the-repeat-chain:
   en: fb766150c393345e
   zh: 973e5ba9d49fbfc9
@@ -39,8 +42,8 @@
   en: e11bb31ae82954cd
   zh: 14f9c32ca93e7096
 /deepseek-ai-dsh-repeat-tool-reminder/understand-the-implementation/source-map:
-  en: ba2eb423e165510d
-  zh: db5155503a8504cb
+  en: 6209df9b337050dd
+  zh: df93c479194db0cb
 /deepseek-ai-dsh-repeat-tool-reminder/further-exploration:
   en: 77b646e29c1aefa8
   zh: f63b7df7412e524d
@@ -77,9 +80,30 @@
 /deepseek-ai-dsh-repeat-tool-reminder/model-experience/later-threshold-context-message/kv-cache-effect:
   en: f5d5f97a153f7c70
   zh: 51155536aab03002
+/deepseek-ai-dsh-repeat-tool-reminder/model-experience/thrash-reminder-and-stuck-instruction:
+  en: 630639f1e3b84af3
+  zh: b572e4bdccd4d5f3
+/deepseek-ai-dsh-repeat-tool-reminder/model-experience/thrash-reminder-and-stuck-instruction/what-the-model-sees:
+  en: 9b580aca1930ddad
+  zh: c86e2f02812462e4
+/deepseek-ai-dsh-repeat-tool-reminder/model-experience/thrash-reminder-and-stuck-instruction/what-the-model-sees/revert-reminder:
+  en: 82e6a2d88121f44e
+  zh: 29399523aa05cade
+/deepseek-ai-dsh-repeat-tool-reminder/model-experience/thrash-reminder-and-stuck-instruction/what-the-model-sees/failure-reminder:
+  en: 3b0004ad6c889667
+  zh: eadbd85a47ff4d44
+/deepseek-ai-dsh-repeat-tool-reminder/model-experience/thrash-reminder-and-stuck-instruction/what-the-model-sees/stuck-instruction:
+  en: b002549b55bb6443
+  zh: dd10f50b896f2df6
+/deepseek-ai-dsh-repeat-tool-reminder/model-experience/thrash-reminder-and-stuck-instruction/token-effect:
+  en: 7492b76a7fbae318
+  zh: 95106079e7f226d5
+/deepseek-ai-dsh-repeat-tool-reminder/model-experience/thrash-reminder-and-stuck-instruction/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: 51155536aab03002
 /deepseek-ai-dsh-repeat-tool-reminder/known-limitations-and-deferred-work:
-  en: 7c2b26d3e9e22ba4
-  zh: 0c540e6f07cc1c41
+  en: 872108bf288c3e76
+  zh: 0542c78ccdf9eceb
 /deepseek-ai-dsh-repeat-tool-reminder/known-limitations-and-deferred-work/dev-note:
   en: ef308dcf213685c7
   zh: 5830b6bbeea9863f

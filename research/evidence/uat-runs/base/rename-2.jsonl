@@ -1,0 +1,6 @@
+{"type":"session","sessionId":"session-68234298-5aae-4444-860f-329b664f63db","cwd":"C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-hYIizp"}
+{"type":"status","phase":"turn_start","turn":1}
+{"type":"status","phase":"step_start","turn":1,"step":1}
+{"type":"status","phase":"step_end","turn":1,"step":1,"usage":{"inputTokens":0,"outputTokens":0,"totalTokens":0}}
+{"type":"status","phase":"turn_end","turn":1,"reason":{"kind":"error","error":{"message":"RAM low (5529 MiB free < 6144 MiB guard): request stopped; other programs took 3482 MiB since the engine was ready","code":"PI_AI_ERROR","requestId":"chatcmpl-519647e9582b441abc223670"}}}
+{"type":"final","sessionId":"session-68234298-5aae-4444-860f-329b664f63db","reason":{"kind":"error","error":{"message":"RAM low (5529 MiB free < 6144 MiB guard): request stopped; other programs took 3482 MiB since the engine was ready","code":"PI_AI_ERROR","requestId":"chatcmpl-519647e9582b441abc223670"}},"text":""}

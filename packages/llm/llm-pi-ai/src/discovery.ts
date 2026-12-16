@@ -25,9 +25,9 @@
 
 import { normalizeApiKey } from '@deepseek-ai/dsh-credentials'
 import { INVALID_CREDENTIAL_CODE, LlmError } from '@deepseek-ai/dsh-llm'
-import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-ai/dsh-llm'
+import type { LlmDiscoveredModel, LlmModelDiscoveryOperation, ModelModality } from '@deepseek-ai/dsh-llm'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
-import { catalogModels } from './catalog.ts'
+import { catalogModels, MODALITIES } from './catalog.ts'
 
 /**
  * Protocols whose model listing this module can read. OpenAI protocols use
@@ -77,6 +77,19 @@ interface ListingTopProvider {
   max_completion_tokens?: unknown
 }
 
+/** Server-runtime facts llama.cpp-family servers nest under each entry. */
+interface ListingMeta {
+  /** Context the server was started with (Basalt, llama.cpp forks). */
+  n_ctx?: unknown
+  /** Context the model was trained for; an upper bound, used only when nothing smaller is reported. */
+  n_ctx_train?: unknown
+}
+
+/** Modalities OpenRouter-style listings nest under each entry. */
+interface ListingArchitecture {
+  input_modalities?: unknown
+}
+
 /** One entry of a supported `GET /models` reply. */
 interface ListingEntry {
   id?: unknown
@@ -87,6 +100,13 @@ interface ListingEntry {
   contextWindow?: unknown
   context_window?: unknown
   context_length?: unknown
+  /** vLLM and sglang. */
+  max_model_len?: unknown
+  /** LM Studio. */
+  max_context_length?: unknown
+  n_ctx?: unknown
+  meta?: ListingMeta | null
+  architecture?: ListingArchitecture | null
   max_input_tokens?: unknown
   maxOutputTokens?: unknown
   max_tokens?: unknown
@@ -102,6 +122,17 @@ function capacity(...candidates: readonly unknown[]): number | undefined {
     if (typeof candidate === 'number' && Number.isInteger(candidate) && candidate > 0) return candidate
   }
   return undefined
+}
+
+/**
+ * The modalities this build understands from a declared list, or `undefined`
+ * when the entry declares none or a list without text: every protocol here
+ * carries text, so a list lacking it is not a usable answer.
+ */
+function modalities(candidate: unknown): ModelModality[] | undefined {
+  if (!Array.isArray(candidate)) return undefined
+  const known = MODALITIES.filter(modality => (candidate as readonly unknown[]).includes(modality))
+  return known.includes('text') ? known : undefined
 }
 
 /** A non-empty string field of a listing entry, or `undefined`. */
@@ -219,8 +250,13 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
       entry?.contextWindow,
       entry?.context_window,
       entry?.context_length,
+      entry?.max_model_len,
+      entry?.max_context_length,
+      entry?.n_ctx,
+      entry?.meta?.n_ctx,
       entry?.max_input_tokens,
       entry?.limit?.context,
+      entry?.meta?.n_ctx_train,
     )
     const maxTokens = capacity(
       entry?.maxOutputTokens,
@@ -230,11 +266,13 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
       entry?.limit?.output,
       entry?.top_provider?.max_completion_tokens,
     )
+    const inputModalities = modalities(entry?.architecture?.input_modalities)
     models.push({
       id,
       name,
       ...contextWindow === undefined ? {} : { contextWindow },
       ...maxTokens === undefined ? {} : { maxTokens },
+      ...inputModalities === undefined ? {} : { inputModalities },
     })
   }
   return models

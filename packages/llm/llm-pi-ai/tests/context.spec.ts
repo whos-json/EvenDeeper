@@ -10,9 +10,10 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { createDeveloperMessage, type ToolCallId, createAssistantMessage, createMessage, createToolResultMessage, createUserMessage, offloadedImageText } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, GenerateOptions, Message, RequestUserInput } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
-import { toPiContext } from '../src/context.ts'
+import { toPiContext, withoutCompletedTurnThinking } from '../src/context.ts'
 import type { PiImageRequestContext } from '../src/context.ts'
 import { toPiAssistant } from '../src/replay.ts'
+import type { AssistantMessage as PiAssistant, Context as PiContext } from '@earendil-works/pi-ai'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -764,5 +765,41 @@ describe('pi-ai system prompt source', () => {
     const read = vi.fn()
     await expect(toPiContext(options, imageContext(projectionStore(read)))).rejects.toThrow(error)
     expect(read).not.toHaveBeenCalled()
+  })
+})
+
+describe('withoutCompletedTurnThinking', () => {
+  const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost }
+  const assistant = (content: PiAssistant['content']): PiAssistant => ({
+    role: 'assistant', content, api: 'openai-completions', provider: 'p', model: 'm', usage, stopReason: 'stop', timestamp: 0,
+  })
+  const call = { type: 'toolCall' as const, id: 'c1', name: 'read', arguments: {} }
+  const thinking = (text: string) => ({ type: 'thinking' as const, thinking: text })
+
+  it('drops thinking of completed turns and keeps the open tool round of the current turn', () => {
+    const context: PiContext = { messages: [
+      { role: 'user', content: 'first', timestamp: 0 },
+      assistant([thinking('t1 tool'), call]),
+      { role: 'toolResult', toolCallId: 'c1', toolName: 'read', content: [{ type: 'text', text: 'r' }], isError: false, timestamp: 0 },
+      assistant([thinking('t1 final'), { type: 'text', text: 'answer' }]),
+      { role: 'user', content: 'second', timestamp: 0 },
+      assistant([thinking('t2 tool'), { ...call, id: 'c2' }]),
+      { role: 'toolResult', toolCallId: 'c2', toolName: 'read', content: [{ type: 'text', text: 'r' }], isError: false, timestamp: 0 },
+    ] }
+    const result = withoutCompletedTurnThinking(context)
+    const thoughts = result.messages.flatMap(message => message.role === 'assistant'
+      ? message.content.flatMap(block => block.type === 'thinking' ? [block.thinking] : [])
+      : [])
+    expect(thoughts).toEqual(['t2 tool'])
+    expect(context.messages[1]).toMatchObject({ content: [thinking('t1 tool'), call] })
+  })
+
+  it('returns the same context when no completed turn carries thinking', () => {
+    const context: PiContext = { messages: [
+      { role: 'user', content: 'first', timestamp: 0 },
+      assistant([thinking('open'), call]),
+    ] }
+    expect(withoutCompletedTurnThinking(context)).toBe(context)
   })
 })

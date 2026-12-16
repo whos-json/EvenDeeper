@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Werkzeug-Berechtigungsregeln",
+    "description": "Prüft vor jedem Werkzeugaufruf Verweigern-, Nachfragen- und Erlauben-Regeln, mit Shell-Befehlsprüfung und Nur-Lese-Modus."
+  }
+}

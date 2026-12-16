@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SearXNG・Brave・Tavily 検索",
+    "description": "セルフホストの SearXNG インスタンス、または Brave Search や Tavily の API キーでウェブを検索します。"
+  }
+}

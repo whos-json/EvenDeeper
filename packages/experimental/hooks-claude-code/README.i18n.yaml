@@ -17,18 +17,21 @@
 /deepseek-ai-dsh-hooks-claude-code/use-this-package:
   en: 7534e384c3ba85f2
   zh: dd28c3a11d096796
+/deepseek-ai-dsh-hooks-claude-code/use-this-package/default-user-settings-file:
+  en: 0ed1967d0186faba
+  zh: 94c356d76f8339c1
 /deepseek-ai-dsh-hooks-claude-code/use-this-package/when-to-choose-it:
   en: 5fdf4ff17e6d9a2e
   zh: 82979c137758005d
 /deepseek-ai-dsh-hooks-claude-code/use-this-package/smallest-working-setup:
-  en: b2724490aee1f8e0
-  zh: abbcb0eebb3207a4
+  en: 12fa6a2b19a4dc62
+  zh: e223cd55dbc9a010
 /deepseek-ai-dsh-hooks-claude-code/use-this-package/what-your-hooks-can-do:
-  en: 6c3b126e6607c311
-  zh: 33199f443edb2824
+  en: 5a5fc3bbcde83f96
+  zh: 3ebd92856154b5ab
 /deepseek-ai-dsh-hooks-claude-code/use-this-package/how-hooks-run-and-fail:
-  en: d2da19a016554a19
-  zh: 5c579bc80b04e7a4
+  en: 9de6edb2d1948ab2
+  zh: f8ad221a7352ef5d
 /deepseek-ai-dsh-hooks-claude-code/understand-the-implementation:
   en: d33ddd080880b3f5
   zh: 64328f5239c26752
@@ -39,8 +42,8 @@
   en: 0389b516653c7f45
   zh: 15ec2182113a9aa4
 /deepseek-ai-dsh-hooks-claude-code/understand-the-implementation/matcher-subjects-and-serial-execution:
-  en: 0f30690502687688
-  zh: 19d4ec653c19f00e
+  en: 63d1d5c62ba49614
+  zh: b381ed1e254eef77
 /deepseek-ai-dsh-hooks-claude-code/understand-the-implementation/detached-runs-and-disposal:
   en: b04f07b845653345
   zh: 9159c4a908e292cb
@@ -81,8 +84,8 @@
   en: f84fa6c0511cd113
   zh: f6ce9cdd47a72684
 /deepseek-ai-dsh-hooks-claude-code/known-limitations-and-deferred-work:
-  en: 23ab8cf19542ea03
-  zh: e56f896b4393c1c5
+  en: 545c14e77f87fc48
+  zh: c4f65e61b336b704
 /deepseek-ai-dsh-hooks-claude-code/known-limitations-and-deferred-work/dev-note:
-  en: b1e9a373ae8b7bb0
-  zh: 30446fe59d5ec8be
+  en: 5be5477455c5eb5d
+  zh: ee8f93089ce9dba4

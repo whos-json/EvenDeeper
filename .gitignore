@@ -60,3 +60,6 @@ native/system/test/bin/
 /research/local-only/
 EVENDEEPER.local.md
 /EvenDeeper-win-x64.zip
+
+# Raw request captures can hold account details and private instructions; keep them local.
+research/evidence/capture/

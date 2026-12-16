@@ -1,17 +1,25 @@
 /**
- * Bounded HTTP(S) retrieval for `ctx.web`: validates URLs, follows only same-origin redirects,
- * enforces time and size limits, classifies and decodes text, and leaves presentation to
- * `@deepseek-ai/dsh-tool-web`. Requests carry no browser cookies
- * or ambient credentials.
+ * Bounded HTTP(S) retrieval for `ctx.web`: validates URLs, refuses non-public destinations unless
+ * configured otherwise, follows only same-origin redirects, honours robots.txt, paces requests per
+ * host, caches successful reads briefly, enforces time and size limits, classifies and decodes text,
+ * and leaves presentation to `@deepseek-ai/dsh-tool-web`. Requests carry no browser cookies or
+ * ambient credentials.
  * @module @deepseek-ai/dsh-web-fetch-http/provider
  */
 
 import { WebError } from '@deepseek-ai/dsh-web'
 import type { WebFetchBody, WebFetchProvider, WebFetchRequest, WebFetchResult } from '@deepseek-ai/dsh-web'
 import { deadline, timeoutOf } from '@deepseek-ai/dsh-timeout'
-import type { Response } from 'undici'
+import { proxyRouteFor } from '@deepseek-ai/dsh-http-proxy'
+import { setTimeout as sleep } from 'node:timers/promises'
+import type { Dispatcher, Response } from 'undici'
 import { classifyTransportFailure } from './transport-failure.ts'
 import { classifyContentType, decoderForCharset, isSameOrigin, parseCharset, validateFetchUrl } from './policy.ts'
+import { assertVisiblyPublic, guardedLookup, isAllowedHost } from './netguard.ts'
+import type { DnsLookup } from './netguard.ts'
+import { HostRateLimiter, parseRetryAfter, TtlCache } from './host-limits.ts'
+import { ALLOW_ALL, DISALLOW_ALL, parseRobots } from './robots.ts'
+import type { RobotsPolicy } from './robots.ts'
 
 /** Resolved provider limits (the plugin's schemastery Config supplies defaults). */
 export interface HttpFetchLimits {
@@ -23,8 +31,40 @@ export interface HttpFetchLimits {
   timeoutMs: number
   /** Maximum number of (same-origin) redirect hops to follow. */
   maxRedirects: number
-  /** `User-Agent` header sent on every request. */
+  /** `User-Agent` header sent on every request; its first product token also selects the robots.txt group. */
   userAgent: string
+  /** Allow loopback, private, link-local and other non-public destinations. */
+  allowPrivateNetwork: boolean
+  /** Hosts (`name` or `name:port`) reachable even when non-public. */
+  allowedHosts: readonly string[]
+  /** Refuse URLs that the destination's robots.txt disallows for this user agent. */
+  respectRobotsTxt: boolean
+  /** Lifetime of a cached robots.txt policy per origin, in milliseconds. */
+  robotsCacheTtlMs: number
+  /** Sustained requests per second to one host. */
+  rateLimitPerSecond: number
+  /** Requests one host may receive back to back before pacing applies. */
+  rateLimitBurst: number
+  /** Longest `Retry-After` the provider waits out once before failing with `WEB_RATE_LIMITED`. */
+  maxRetryWaitMs: number
+  /** Lifetime of a cached successful response, in milliseconds; zero disables the cache. */
+  cacheTtlMs: number
+  /** Responses kept in the cache. */
+  cacheMaxEntries: number
+}
+
+/** Injected collaborators; tests replace DNS and the clock. */
+export interface HttpFetchDependencies {
+  /** Resolver behind the connect-time destination check; defaults to `dns.lookup`. */
+  readonly lookup?: DnsLookup
+  /** Clock in epoch ms; defaults to `Date.now`. */
+  readonly now?: () => number
+}
+
+/** The decoded result and whether the response allows caching. */
+interface ReadOutcome {
+  readonly result: WebFetchResult
+  readonly cacheable: boolean
 }
 
 /** Stable id this provider registers under. */
@@ -35,18 +75,35 @@ export class HttpFetchProvider implements WebFetchProvider {
   readonly id = LOCAL_FETCH_PROVIDER_ID
   /** Picker description: what this provider suits and what it costs or cannot do. */
   readonly description: NonNullable<WebFetchProvider['description']> = {
-    en: 'Free, and can reach intranet and local addresses. Does not support pages that need JavaScript or sign-in, or PDFs.',
-    zh: '免费，可访问内网和本机。不支持需要 JavaScript 或登录的页面，也不支持 PDF。',
-    ja: '無料で、イントラネットやローカルのアドレスにもアクセスできます。JavaScript やログインが必要なページ、PDF には対応しません。',
-    es: 'Gratis y puede acceder a direcciones de la intranet y locales. No admite páginas que requieran JavaScript o inicio de sesión, ni PDF.',
-    fr: 'Gratuit, et accède aux adresses intranet et locales. Ne prend pas en charge les pages nécessitant JavaScript ou une connexion, ni les PDF.',
-    de: 'Kostenlos und erreicht auch Intranet- und lokale Adressen. Keine Seiten, die JavaScript oder eine Anmeldung erfordern, und keine PDFs.',
-    ru: 'Бесплатно, доступны адреса интрасети и локальные адреса. Не поддерживает страницы, требующие JavaScript или входа, а также PDF.',
-    pt: 'Gratuito e acessa endereços da intranet e locais. Não oferece suporte a páginas que exigem JavaScript ou login, nem a PDFs.',
+    en: 'Free. Reaches public addresses only unless an operator allows private hosts. Does not support pages that need JavaScript or sign-in, or PDFs.',
+    zh: '免费。默认只访问公网地址，除非管理员允许私有主机。不支持需要 JavaScript 或登录的页面，也不支持 PDF。',
+    ja: '無料です。管理者がプライベートホストを許可しない限り、公開アドレスのみにアクセスします。JavaScript やログインが必要なページ、PDF には対応しません。',
+    es: 'Gratis. Solo accede a direcciones públicas salvo que un operador permita hosts privados. No admite páginas que requieran JavaScript o inicio de sesión, ni PDF.',
+    fr: 'Gratuit. N’accède qu’aux adresses publiques, sauf si un opérateur autorise des hôtes privés. Ne prend pas en charge les pages nécessitant JavaScript ou une connexion, ni les PDF.',
+    de: 'Kostenlos. Erreicht nur öffentliche Adressen, sofern ein Betreiber keine privaten Hosts erlaubt. Keine Seiten, die JavaScript oder eine Anmeldung erfordern, und keine PDFs.',
+    ru: 'Бесплатно. Доступны только публичные адреса, если оператор не разрешил частные хосты. Не поддерживает страницы, требующие JavaScript или входа, а также PDF.',
+    pt: 'Gratuito. Acessa apenas endereços públicos, a menos que um operador permita hosts privados. Não oferece suporte a páginas que exigem JavaScript ou login, nem a PDFs.',
   }
 
-  /** @param limits - resolved transport and response limits. */
-  constructor(private readonly limits: HttpFetchLimits) {}
+  private readonly now: () => number
+  private readonly lookup: DnsLookup | undefined
+  private readonly limiter: HostRateLimiter
+  private readonly cache: TtlCache<WebFetchResult>
+  private readonly robots: TtlCache<RobotsPolicy>
+  /** Connector-pinned agent for direct requests to checked destinations, created on first use. */
+  private guardedAgent: Promise<Dispatcher> | undefined
+
+  /**
+   * @param limits - resolved transport, destination, pacing and response limits.
+   * @param dependencies - optional resolver and clock replacements.
+   */
+  constructor(private readonly limits: HttpFetchLimits, dependencies: HttpFetchDependencies = {}) {
+    this.now = dependencies.now ?? Date.now
+    this.lookup = dependencies.lookup
+    this.limiter = new HostRateLimiter(limits.rateLimitPerSecond, limits.rateLimitBurst, this.now)
+    this.cache = new TtlCache(limits.cacheMaxEntries, limits.cacheTtlMs, this.now)
+    this.robots = new TtlCache(ROBOTS_CACHE_ENTRIES, limits.robotsCacheTtlMs, this.now)
+  }
 
   /** No credentials to check — an anonymous fetcher is always usable. */
   available(): boolean {
@@ -55,20 +112,27 @@ export class HttpFetchProvider implements WebFetchProvider {
 
   async fetch(request: WebFetchRequest, signal?: AbortSignal): Promise<WebFetchResult> {
     if (signal?.aborted) throw new WebError('web fetch aborted', 'WEB_ABORTED')
+    const url = validateFetchUrl(request.url)
+    // Paging re-fetches one URL; the cache keeps every page of a read on the same snapshot.
+    const cached = this.cache.get(url.href)
+    if (cached !== undefined) return cached
 
     // One signal stops both the request and body read. The deadline's TimeoutReason later
     // distinguishes this provider's timeout from caller or outer-deadline cancellation.
     using d = deadline(signal, this.limits.timeoutMs, 'WEB_FETCH_TIMEOUT')
-    return await this.followAndRead(request.url, d.signal)
+    const { result, cacheable } = await this.followAndRead(url, d.signal)
+    if (cacheable) this.cache.set(url.href, result)
+    return result
   }
 
   /** Follow same-origin redirects up to the hop cap, then read the final response. */
-  private async followAndRead(initialUrl: string, signal: AbortSignal): Promise<WebFetchResult> {
-    let currentUrl = validateFetchUrl(initialUrl)
+  private async followAndRead(initialUrl: URL, signal: AbortSignal): Promise<ReadOutcome> {
+    let currentUrl = initialUrl
     let redirectsFollowed = 0
 
     for (;;) {
-      const response = await this.requestOnce(currentUrl, signal)
+      if (this.limits.respectRobotsTxt) await this.assertRobotsAllow(currentUrl, signal)
+      const response = await this.requestPaced(currentUrl, signal)
       if (isRedirectStatus(response.status)) {
         // Enforce the redirect budget before validating the next hop.
         if (redirectsFollowed >= this.limits.maxRedirects) {
@@ -109,23 +173,107 @@ export class HttpFetchProvider implements WebFetchProvider {
     }
   }
 
-  /** Send one GET through the process-wide dispatcher, which applies the installed proxy policy. */
+  /**
+   * Refuse a URL the origin's robots.txt disallows for this user agent. The policy is cached per
+   * origin; 401, 403 and 5xx answers refuse everything, other 4xx answers allow everything.
+   */
+  private async assertRobotsAllow(url: URL, signal: AbortSignal): Promise<void> {
+    let policy = this.robots.get(url.origin)
+    if (policy === undefined) {
+      policy = await this.loadRobots(url, signal)
+      this.robots.set(url.origin, policy)
+    }
+    if (!policy.isAllowed(`${url.pathname}${url.search}`)) {
+      throw new WebError(
+        `${url.origin}/robots.txt disallows fetching ${url.pathname} for this user agent; do not retry this URL`,
+        'WEB_ROBOTS_DISALLOWED',
+      )
+    }
+  }
+
+  /** Fetch and evaluate one origin's robots.txt through the same destination checks and pacing. */
+  private async loadRobots(url: URL, signal: AbortSignal): Promise<RobotsPolicy> {
+    const response = await this.requestPaced(new URL('/robots.txt', url), signal)
+    const status = response.status
+    if (status === 401 || status === 403 || status >= 500) {
+      await response.body?.cancel()
+      return DISALLOW_ALL
+    }
+    if (status < 200 || status >= 300) {
+      // shortcut: a redirected robots.txt is treated as absent; follow it if hosts commonly redirect it to the same origin.
+      await response.body?.cancel()
+      return ALLOW_ALL
+    }
+    const { bytes } = await this.readCapped(response, signal)
+    return parseRobots(new TextDecoder().decode(bytes), productToken(this.limits.userAgent))
+  }
+
+  /**
+   * Send one GET after the host's pacing allows it. A 429, or a 503 with `Retry-After`, blocks the
+   * host; a delay within `maxRetryWaitMs` is waited out once, otherwise the call fails with
+   * `WEB_RATE_LIMITED` naming the delay.
+   */
+  private async requestPaced(url: URL, signal: AbortSignal): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+      await this.waitForToken(url.host, signal)
+      const response = await this.requestOnce(url, signal)
+      const retryAfter = parseRetryAfter(response.headers.get('retry-after'), this.now())
+      if (response.status !== 429 && !(response.status === 503 && retryAfter !== undefined)) return response
+      await response.body?.cancel()
+      if (retryAfter !== undefined) this.limiter.block(url.host, this.now() + retryAfter)
+      if (attempt === 0 && retryAfter !== undefined && retryAfter <= this.limits.maxRetryWaitMs) continue
+      const hint = retryAfter === undefined ? '' : `; the server asked to retry after ${Math.ceil(retryAfter / 1000)} s`
+      throw new WebError(`${url.host} answered HTTP ${response.status} (rate limited)${hint}`, 'WEB_RATE_LIMITED')
+    }
+  }
+
+  /** Wait until the host's token bucket and any `Retry-After` block allow one request. */
+  private async waitForToken(host: string, signal: AbortSignal): Promise<void> {
+    for (let wait = this.limiter.take(host); wait > 0; wait = this.limiter.take(host)) {
+      try {
+        await sleep(wait, signal)
+      } catch (error: unknown) {
+        throw translateAbortOrNetwork(error, signal)
+      }
+    }
+  }
+
+  /**
+   * Send one GET. A proxied destination goes through the proxy policy's dispatcher; the proxy
+   * resolves names, so only address literals and `localhost` are refused locally. A direct
+   * destination goes through an agent whose connect-time lookup refuses non-public addresses.
+   */
   private async requestOnce(url: URL, signal: AbortSignal): Promise<Response> {
     const headers = {
       'user-agent': this.limits.userAgent,
       'accept': 'text/html,application/xhtml+xml,text/*;q=0.9,application/json;q=0.8',
     }
+    const guarded = !this.limits.allowPrivateNetwork && !isAllowedHost(url, this.limits.allowedHosts)
+    if (guarded) assertVisiblyPublic(url)
     try {
       // Keep the Node-only transport out of browser-worker startup; a real request loads it here.
       const { fetch } = await import('undici')
-      return await fetch(url, { method: 'GET', redirect: 'manual', headers, signal })
+      const route = proxyRouteFor(url)
+      const dispatcher = route.proxied ? route.dispatcher : guarded ? await this.agent() : undefined
+      return await fetch(url, { method: 'GET', redirect: 'manual', headers, signal, ...dispatcher === undefined ? {} : { dispatcher } })
     } catch (error: unknown) {
       throw translateAbortOrNetwork(error, signal)
     }
   }
 
+  /** The agent that pins each direct connection to the address its guarded lookup checked. */
+  private async agent(): Promise<Dispatcher> {
+    this.guardedAgent ??= (async () => {
+      const [{ Agent }, dns] = await Promise.all([import('undici'), import('node:dns')])
+      const lookup = guardedLookup(this.lookup ?? ((hostname, options, callback) => { dns.lookup(hostname, options, callback) }))
+      // proxy-exempt: only direct routes use this agent; it carries the connect-time destination check the global dispatcher lacks.
+      return new Agent({ connect: { lookup } })
+    })()
+    return await this.guardedAgent
+  }
+
   /** Read, byte-cap, classify, and decode the final response body. */
-  private async readBody(response: Response, finalUrl: URL, signal: AbortSignal): Promise<WebFetchResult> {
+  private async readBody(response: Response, finalUrl: URL, signal: AbortSignal): Promise<ReadOutcome> {
     const contentType = response.headers.get('content-type')
     const kind = classifyContentType(contentType)
     if (kind === undefined) {
@@ -157,12 +305,14 @@ export class HttpFetchProvider implements WebFetchProvider {
     const content = truncatedByChars ? decoded.slice(0, this.limits.maxBodyChars) : decoded
     const body: WebFetchBody = kind === 'html' ? { kind: 'html', content } : { kind: 'text', content }
 
-    return {
+    const result: WebFetchResult = {
       url: finalUrl.toString(),
       statusCode: response.status,
       body,
       truncated: truncatedByBytes || truncatedByChars,
     }
+    const cacheable = response.status === 200 && !/no-store/iu.test(response.headers.get('cache-control') ?? '')
+    return { result, cacheable }
   }
 
   /**
@@ -227,6 +377,14 @@ export class HttpFetchProvider implements WebFetchProvider {
   }
 }
 
+/** Origins whose robots.txt policy is kept. */
+const ROBOTS_CACHE_ENTRIES = 256
+
+/** The first product token of a `User-Agent`, such as `EvenDeeper` in `EvenDeeper/1.0 (+url)`. */
+function productToken(userAgent: string): string {
+  return /^[^\s/]+/u.exec(userAgent)?.[0] ?? userAgent
+}
+
 /** HTTP redirect status codes that carry a `Location`. */
 function isRedirectStatus(status: number): boolean {
   return status === 301 || status === 302 || status === 303 || status === 307 || status === 308
@@ -243,6 +401,20 @@ function resolveRedirect(location: string, base: URL): URL {
 }
 
 /**
+ * The `WebError` a guarded lookup raised, found in a transport rejection's cause chain.
+ * @param error - the rejection.
+ * @returns the destination refusal, or `undefined`.
+ */
+function webErrorCause(error: unknown): WebError | undefined {
+  let current = error
+  for (let hop = 0; hop < 6 && current instanceof Error; hop++) {
+    if (current instanceof WebError) return current
+    current = current.cause
+  }
+  return undefined
+}
+
+/**
  * Translate a thrown fetch/stream error into a `WebError`, classified by the
  * deadline signal rather than the thrown value (which differs by phase: the
  * request-phase `fetch` rejects with the abort reason, while the read-phase
@@ -253,6 +425,9 @@ function resolveRedirect(location: string, base: URL): URL {
  * transport failure, classified by {@link classifyTransportFailure}.
  */
 function translateAbortOrNetwork(error: unknown, signal: AbortSignal): WebError {
+  if (error instanceof WebError) return error
+  const blocked = webErrorCause(error)
+  if (blocked !== undefined) return blocked
   const timeout = timeoutOf(signal, 'WEB_FETCH_TIMEOUT')
   if (timeout !== undefined) return new WebError('web fetch timed out', 'WEB_FETCH_TIMEOUT', { cause: timeout })
   if (signal.aborted) return new WebError('web fetch aborted', 'WEB_ABORTED', { cause: error })

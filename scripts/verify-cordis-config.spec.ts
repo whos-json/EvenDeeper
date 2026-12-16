@@ -81,6 +81,7 @@ describe('workspace Bundle discovery and product dependency closures', () => {
       { id: 'native', name: '@deepseek-ai/dsh-tool-registry-native' },
       { id: 'ptc', name: '@deepseek-ai/dsh-tool-registry-ptc' },
       { id: 'tools', name: '@deepseek-ai/dsh-tools' },
+      { id: 'off', name: '@deepseek-ai/dsh-fs-observation-policy', disabled: true },
       { id: 'group', name: 'cordis:group', group: true, config: [
         { id: 'tool-registry-ptc', name: '@deepseek-ai/dsh-tool-fs' },
       ] },

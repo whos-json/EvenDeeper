@@ -18,11 +18,11 @@ Consider a settings dialog that closes but loses the saved value.
 
 ## Request and cache design
 
-The [dispatch path](../packages/llm/llm/src/index.ts) first projects files, images and provider-supported tool updates. It then orders tool declarations by name without sorting messages, changing schemas or mutating history. A change in plugin load order should no longer change the resulting declaration sequence. Changing a definition still changes the prefix.
+The [dispatch path](../packages/llm/llm/src/index.ts) first projects files, images and provider-supported tool updates. Upstream already orders tool declarations through its tool catalog and explicit `toolOrder`. A name sort added early in the fork was removed after the [dispatch benchmark](benchmarks/dispatch.mjs) showed it overrode `toolOrder` in 68 of 68 catalogs and moved the cached prefix in 6 of 7 deferred-tool additions. Changing a definition still changes the prefix; a [prefix-stability test](../packages/core/agent-loop/tests/request-reconstruction.spec.ts) checks that each step's request starts with the previous step's bytes.
 
 On the Anthropic Messages route the [adapter](../packages/llm/llm-pi-ai/src/adapter.ts) selects short retention unless a profile overrides it. The installed SDK already emits cache controls for tools, system content and eligible conversation history. The native Messages serializer retains its own thinking signatures, tool IDs and matching results. We do not inject vendor-specific cache fields into every request. See [Anthropic prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) and [automatic prefix caching](https://api-docs.deepseek.com/guides/kv_cache/).
 
-Measure warm and cold requests separately. Compare provider-reported cache reads, writes, uncached input, latency and billed cost. Keep credentials, model, tool definitions and conversation fixed. Add one turn, then perturb tool registration order. Repeat after changing one tool description as a negative control. The local tests establish ordering and option selection. They cannot establish remote hit rates or cost savings.
+Measure warm and cold requests separately. Compare provider-reported cache reads, writes, uncached input, latency and billed cost. Keep credentials, model, tool definitions and conversation fixed. Add one turn, then perturb tool registration order. Repeat after changing one tool description as a negative control. The local tests establish prefix stability and option selection. They cannot establish remote hit rates or cost savings.
 
 ## Research behind the choices
 
@@ -37,11 +37,11 @@ Measure warm and cold requests separately. Compare provider-reported cache reads
 
 ## Evaluation plan
 
-Start with ten frozen tasks across UI, persistence, error recovery and multi-file refactors. Use fresh workspaces and three repetitions per condition. Compare the upstream revision with the same model and budget, then add planning, stop enforcement, preview checks and stable requests individually. Randomize order. Capture the first runnable draft and final result. Use held-out tests and blind visual review. Record false completion, blocked runs, unnecessary retries, time and cost per passing task. Count an exhausted budget as unfinished. Do not score a tool call as success.
+Start with ten frozen tasks across UI, persistence, error recovery and multi-file refactors. Use fresh workspaces and three repetitions per condition. Compare the upstream revision with the same model and budget, then add planning, stop enforcement, preview checks and the enforcement plugins individually. Randomize order. Capture the first runnable draft and final result. Use held-out tests and blind visual review. Record false completion, blocked runs, unnecessary retries, time and cost per passing task. Count an exhausted budget as unfinished. Do not score a tool call as success.
 
-## Provenance and coverage
+## Origin and coverage
 
-The baseline is the MIT-licensed [upstream repository](https://github.com/deepseek-ai/deepseek-harness) at 5cbf6b8d614020bb10f4c1343b0f26c61a40767f. The fork keeps attribution, provider names, package paths, compatibility identifiers and historical fixtures. Branding work covers the sidebar, desktop PNGs and product strings. Legacy assets, documentation and distribution metadata still need review before a public release.
+The baseline is the MIT-licensed [upstream repository](https://github.com/deepseek-ai/deepseek-harness) at release 0.3.0-rc.2 (upstream pull request 10513; see [how to resolve the base commit](../docs/CHANGES-FROM-DSH.md#how-to-read-this-page)). The fork keeps attribution, provider names, package paths, compatibility identifiers and historical fixtures. Branding work covers the sidebar, desktop PNGs and product strings. Legacy assets, documentation and distribution metadata still need review before a public release.
 
 [scan.py](inventory/scan.py) inventories Git-tracked and nonignored files, excludes its own report and classifies each UTF-8 line by keyword. The [CSV](inventory/coverage.csv) is a snapshot during development. Hashes identify the exact revisions scanned. Binary entries receive hashes only. This is automated triage, not a manual audit. Manual study concentrated on preset configuration, loop termination, task state, provider dispatch, replay and preview verification.
 See the [research ledger](LEDGER.md) for raw evidence locations, tests and reproduction commands.

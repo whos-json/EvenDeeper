@@ -114,6 +114,11 @@ describe('ui-settings-general apply', () => {
     // The shared developer-tool control belongs to General; onboarding remains feature-owned.
     expect(c.ctx.slots.spec('settings.general.group')).toEqual({ kind: 'list', scope: 'root' })
     expect(c.ctx.slots.entries('settings.general.group.display.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['even-behavior', 'developer-tools'])
+    // Without the Desktop power bridge the attention row offers no keep-awake switch.
+    const attention = c.ctx.slots.entries('settings.general.group.notifications.item').filter(row => row.locale === NS)
+    expect(attention.map(row => (row.inject!() as { fields: readonly string[] }).fields)).toEqual([['chime', 'notify']])
+    const sendKey = c.ctx.slots.entries('settings.general.group.interaction.item').filter(row => row.locale === NS)
+    expect(sendKey.map(row => (row.inject!() as { fields: readonly string[] }).fields)).toEqual([['ctrlSend']])
     const updatesRows = c.ctx.slots.entries('settings.general.group.updates.item').filter(row => row.locale === NS)
     expect(updatesRows.map(row => row.options.id)).toEqual(['current-version'])
     expect(updatesRows[0]!.inject!().unlock).toBeUndefined()

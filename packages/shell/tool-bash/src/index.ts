@@ -129,14 +129,18 @@ function validateBashArgs(args: BashToolArgs, effectiveMode: SandboxMode | undef
   validateEscalationArgs(args.sandbox_permissions, justification)
 }
 
-function bashDescription(): string {
+function bashDescription(platform: NodeJS.Platform = process.platform): string {
   return 'Execute a bash command (`bash -c`) and return its stdout/stderr. '
+    + (platform === 'win32'
+      ? 'On Windows this is Git Bash: use POSIX syntax, `/dev/null` instead of `NUL`, and drive paths as `C:/...` or `/c/...`. '
+      : '')
     + 'Each call runs in a fresh shell; pass `workdir` instead of using `cd`. '
     + `Managed \`$${DSH_ENV_PREFIX}*\` variables expose current harness environment facts. `
     + 'Long output is truncated to its tail; the full output is saved to a file whose path is reported when available. '
     + 'Provide `description` before `command` in the arguments. '
     + 'Before any delete or move, verify that the resolved absolute target path is the intended one; never run it against a computed path you have not checked. '
     + 'An unset variable expands to an empty string, so guard variables in such paths with `${VAR:?}`. '
+    + 'Git: never use interactive flags (`git rebase -i`, `git add -i`) or commands that open an editor; pass commit messages with `-m` or a heredoc, and use `gh` for GitHub operations (pull requests, issues, API). '
     + 'Commands may run under a file sandbox; a blocked file operation is reported as `[sandbox: file access denied under <mode> mode]`, a policy denial: do not retry another way.'
 }
 

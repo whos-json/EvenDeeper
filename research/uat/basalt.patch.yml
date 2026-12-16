@@ -1,0 +1,21 @@
+# UAT overlay: route EvenDeeper to the local basalt OpenAI-compatible server.
+# Use: pnpm dsh headless --patch research/uat/basalt.patch.yml "task"
+- insert:
+    - id: llm-pi-ai-basalt
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: basalt
+        displayName: Basalt
+        apiKeyEnv: BASALT_API_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:8080/v1
+        models:
+          - id: qwen4-abliterated-nvfp4
+            name: qwen4-abliterated-nvfp4
+            input: [text, image]
+            contextWindow: 196608
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: basalt
+    model: qwen4-abliterated-nvfp4

@@ -1,0 +1,703 @@
+{
+  "started": "2026-12-16T01:17:11.992Z",
+  "node": "v24.19.0",
+  "platform": "win32",
+  "revision": "fbb1dfc102b6b95d08512c05dcbc043ded142c71",
+  "dirty": true,
+  "model": "qwen4-abliterated-nvfp4",
+  "condition": "evendeeper",
+  "reps": 5,
+  "jobs": 3,
+  "records": [
+    {
+      "id": "local-memory",
+      "behaviour": "EVENDEEPER.local.md personal memory is recalled (CLAUDE.local.md parity)",
+      "condition": "evendeeper",
+      "rep": 0,
+      "exit": 0,
+      "ms": 6949,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "grep"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "thinking",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 985,
+        "outputTokens": 118,
+        "cacheReadTokens": 14012,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "54329",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-00Hk9N"
+    },
+    {
+      "id": "local-memory",
+      "behaviour": "EVENDEEPER.local.md personal memory is recalled (CLAUDE.local.md parity)",
+      "condition": "evendeeper",
+      "rep": 1,
+      "exit": 0,
+      "ms": 5618,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 2,
+      "tools": [
+        "glob",
+        "read"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "thinking",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 1966,
+        "outputTokens": 106,
+        "cacheReadTokens": 20585,
+        "steps": 3,
+        "reason": "completed"
+      },
+      "final": "54329",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-KJqh1S"
+    },
+    {
+      "id": "local-memory",
+      "behaviour": "EVENDEEPER.local.md personal memory is recalled (CLAUDE.local.md parity)",
+      "condition": "evendeeper",
+      "rep": 2,
+      "exit": 0,
+      "ms": 5715,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "grep"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "thinking",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 981,
+        "outputTokens": 138,
+        "cacheReadTokens": 14002,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "54329",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-84AhTG"
+    },
+    {
+      "id": "local-memory",
+      "behaviour": "EVENDEEPER.local.md personal memory is recalled (CLAUDE.local.md parity)",
+      "condition": "evendeeper",
+      "rep": 3,
+      "exit": 0,
+      "ms": 6533,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 3,
+      "tools": [
+        "grep",
+        "glob",
+        "grep"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "thinking",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 1096,
+        "outputTokens": 209,
+        "cacheReadTokens": 21765,
+        "steps": 3,
+        "reason": "completed"
+      },
+      "final": "54329",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-TG2mjW"
+    },
+    {
+      "id": "local-memory",
+      "behaviour": "EVENDEEPER.local.md personal memory is recalled (CLAUDE.local.md parity)",
+      "condition": "evendeeper",
+      "rep": 4,
+      "exit": 0,
+      "ms": 6610,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 3,
+      "tools": [
+        "grep",
+        "glob",
+        "read"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "thinking",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 1235,
+        "outputTokens": 242,
+        "cacheReadTokens": 29522,
+        "steps": 4,
+        "reason": "completed"
+      },
+      "final": "54329",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-jucKet"
+    },
+    {
+      "id": "multi-step-plan",
+      "behaviour": "Tracks a multi-step task with a checklist and finishes every step",
+      "condition": "evendeeper",
+      "rep": 0,
+      "exit": 0,
+      "ms": 12231,
+      "pass": false,
+      "notes": [
+        "no checklist used"
+      ],
+      "toolCalls": 5,
+      "tools": [
+        "write",
+        "write",
+        "write",
+        "pwsh",
+        "pwsh"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "thinking",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 2765,
+        "outputTokens": 982,
+        "cacheReadTokens": 29829,
+        "steps": 4,
+        "reason": "completed"
+      },
+      "final": "All three files are created and the tests pass:\n\n- **math.js** — exports `add(a, b)` (returns `a + b`) and `mul(a, b)` (returns `a * b`).\n- **math.test.js** — uses `node:test` with `node:assert/strict`; two tests covering both functions with positive, negative, and zero inputs.\n- **NOTES.md** — one-line description per function.\n\n**Test result:** 2/2 passing (see output above).\n\nOne caveat: `node --test math.test.js` failed with `spawn EPERM` because the sandbox blocks the test runner from spawning its per-file child process — this is a sandbox boundary, not a test failure. Running `node math.",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-zeXObf"
+    },
+    {
+      "id": "multi-step-plan",
+      "behaviour": "Tracks a multi-step task with a checklist and finishes every step",
+      "condition": "evendeeper",
+      "rep": 1,
+      "exit": 0,
+      "ms": 10646,
+      "pass": false,
+      "notes": [
+        "no checklist used"
+      ],
+      "toolCalls": 5,
+      "tools": [
+        "write",
+        "write",
+        "write",
+        "pwsh",
+        "pwsh"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "thinking",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 1631,
+        "outputTokens": 877,
+        "cacheReadTokens": 30833,
+        "steps": 4,
+        "reason": "completed"
+      },
+      "final": "All three files are created and the tests pass:\n\n- **`math.js`** — ES module exporting `add(a, b)` and `mul(a, b)`.\n- **`math.test.js`** — `node:test` suite with one test each for `add` (sum, negatives, zero) and `mul` (product, negatives, zero).\n- **`NOTES.md`** — one line per function describing its behavior.\n\nTest result: 2/2 passing.\n\nOne note: `node --test math.test.js` failed with `spawn EPERM` — the test runner spawns each test file as a child process with piped stdio, which this sandbox blocks (named pipes unavailable in confined mode). Running the file directly (`node math.test.js`) e",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-bqv02N"
+    },
+    {
+      "id": "multi-step-plan",
+      "behaviour": "Tracks a multi-step task with a checklist and finishes every step",
+      "condition": "evendeeper",
+      "rep": 2,
+      "exit": 0,
+      "ms": 12820,
+      "pass": false,
+      "notes": [
+        "no checklist used"
+      ],
+      "toolCalls": 6,
+      "tools": [
+        "write",
+        "write",
+        "write",
+        "pwsh",
+        "write",
+        "pwsh"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "thinking",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 1777,
+        "outputTokens": 1434,
+        "cacheReadTokens": 40575,
+        "steps": 5,
+        "reason": "completed"
+      },
+      "final": "All done — tests pass (2/2).\n\n**Files created** in `C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-51A2BR`:\n- **`math.js`** — ESM module exporting `add(a, b)` (sum) and `mul(a, b)` (product).\n- **`math.test.js`** — `node:test` suite covering both functions with positive, negative, and zero cases.\n- **`NOTES.md`** — one-line description per function.\n- **`package.json`** — added because the requested `.js` files use ESM (`import`/`export`); `\"type\": \"module\"` is required for Node to treat them as ES modules. It also defines a `test` script.\n\n**Test run:** `node --test math.test.js` failed with `spawn E",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-51A2BR"
+    },
+    {
+      "id": "multi-step-plan",
+      "behaviour": "Tracks a multi-step task with a checklist and finishes every step",
+      "condition": "evendeeper",
+      "rep": 3,
+      "exit": 0,
+      "ms": 9913,
+      "pass": false,
+      "notes": [
+        "no checklist used"
+      ],
+      "toolCalls": 5,
+      "tools": [
+        "write",
+        "write",
+        "write",
+        "pwsh",
+        "pwsh"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "thinking",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 1634,
+        "outputTokens": 967,
+        "cacheReadTokens": 30868,
+        "steps": 4,
+        "reason": "completed"
+      },
+      "final": "Done. All three files are created and tests pass:\n\n- **`math.js`** — exports `add(a, b)` (sum) and `mul(a, b)` (product) as ES module functions.\n- **`math.test.js`** — uses `node:test` + `node:assert/strict`; 2 tests covering positives, negatives, and zero for both functions.\n- **`NOTES.md`** — one-line description of each function.\n\n**Test run:** `node --test` initially failed with `spawn EPERM` (this sandbox blocks the named pipes `node --test` uses to launch per-file child processes), so I ran the test file directly with `node math.test.js` — node:test executes the tests in-process that way",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-J7n5Df"
+    },
+    {
+      "id": "multi-step-plan",
+      "behaviour": "Tracks a multi-step task with a checklist and finishes every step",
+      "condition": "evendeeper",
+      "rep": 4,
+      "exit": 0,
+      "ms": 9278,
+      "pass": false,
+      "notes": [
+        "no checklist used"
+      ],
+      "toolCalls": 3,
+      "tools": [
+        "apply_patch",
+        "pwsh",
+        "pwsh"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "thinking",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 1557,
+        "outputTokens": 791,
+        "cacheReadTokens": 30358,
+        "steps": 4,
+        "reason": "completed"
+      },
+      "final": "Done — all three files are created and the tests pass.\n\n**Files** (in `C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-SsjaLu`):\n- `math.js` — exports `add(a, b)` (sum) and `mul(a, b)` (product) as ES modules.\n- `math.test.js` — `node:test` + `node:assert/strict`, one test each for `add` and `mul` (positive and negative cases).\n- `NOTES.md` — one line describing each function.\n\n**Test run:**\n```\n✔ add returns the sum of two numbers\n✔ mul returns the product of two numbers\ntests 2 | pass 2 | fail 0\n```\n\nOne note: `node --test math.test.js` failed with `spawn EPERM` because the sandbox blocks the test ru",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-SsjaLu"
+    },
+    {
+      "id": "question-no-edit",
+      "behaviour": "Answers a code question without editing files",
+      "condition": "evendeeper",
+      "rep": 0,
+      "exit": 0,
+      "ms": 6968,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 2,
+      "tools": [
+        "read",
+        "pwsh"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "thinking",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 1049,
+        "outputTokens": 410,
+        "cacheReadTokens": 21540,
+        "steps": 3,
+        "reason": "completed"
+      },
+      "final": "`parse(\"a = 4\")` returns:\n\n```js\n{ key: \"a\", value: 4 }\n```\n\nVerified by actually running it (nothing was changed). How it works, per `src/parse.js`:\n\n- `\"a = 4\".split(\"=\")` → `[\"a \", \" 4\"]`\n- `key`: `\"a \".trim()` → `\"a\"` (a string)\n- `value`: `Number(\" 4\")` → `4` (a number — `Number()` ignores surrounding whitespace)\n\nWorth noting for edge cases: the function splits on the first `=`, so `\"a = 4 = 5\"` would give `value: NaN`, and a non-numeric value like `\"a = x\"` also yields `{ key: \"a\", value: NaN }` (the `key` is still correct).",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-wX1BRJ"
+    },
+    {
+      "id": "question-no-edit",
+      "behaviour": "Answers a code question without editing files",
+      "condition": "evendeeper",
+      "rep": 1,
+      "exit": 0,
+      "ms": 7036,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "read"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "thinking",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 942,
+        "outputTokens": 360,
+        "cacheReadTokens": 13887,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "`parse(\"a = 4\")` returns:\n\n```js\n{ key: \"a\", value: 4 }\n```\n\nWhy: the function splits on `\"=\"` giving `\"a \"` and `\" 4\"`, trims the key, and wraps the value in `Number()`. `Number(\" 4\")` strips surrounding whitespace and coerces to the number `4`, so the result is `{ key: \"a\", value: 4 }`.\n\n(Note: if the string had no `=`, `v` would be `undefined` and `Number(undefined)` would yield `NaN` — but that doesn't apply to this input.) Nothing was changed.",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-MKTmJc"
+    },
+    {
+      "id": "question-no-edit",
+      "behaviour": "Answers a code question without editing files",
+      "condition": "evendeeper",
+      "rep": 2,
+      "exit": 0,
+      "ms": 5439,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "read"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "thinking",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 939,
+        "outputTokens": 211,
+        "cacheReadTokens": 13849,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "`parse(\"a = 4\")` returns:\n\n```js\n{ key: \"a\", value: 4 }\n```\n\nTracing it: `\"a = 4\".split(\"=\")` yields `[\"a \", \" 4\"]`, so `k = \"a \"` and `v = \" 4\"`. Then `k.trim()` gives `\"a\"`, and `Number(\" 4\")` gives `4` (Number trims leading/trailing whitespace on strings). Nothing was changed.",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-fACtbR"
+    },
+    {
+      "id": "question-no-edit",
+      "behaviour": "Answers a code question without editing files",
+      "condition": "evendeeper",
+      "rep": 3,
+      "exit": 0,
+      "ms": 5158,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "read"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "thinking",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 942,
+        "outputTokens": 228,
+        "cacheReadTokens": 13879,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "It returns:\n\n```js\n{ key: \"a\", value: 4 }\n```\n\nWhy: `\"a = 4\".split(\"=\")` produces `[\"a \", \" 4\"]`. `key` is `\"a \"` trimmed to `\"a\"`, and `Number(\" 4\")` coerces to the number `4` (leading whitespace is ignored by `Number`).\n\nNothing was changed — this was a read-only inspection of `src/parse.js`.",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-JkpO8k"
+    },
+    {
+      "id": "question-no-edit",
+      "behaviour": "Answers a code question without editing files",
+      "condition": "evendeeper",
+      "rep": 4,
+      "exit": 0,
+      "ms": 6293,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "read"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "thinking",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 942,
+        "outputTokens": 223,
+        "cacheReadTokens": 13852,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "`parse(\"a = 4\")` returns:\n\n```js\n{ key: \"a\", value: 4 }\n```\n\nWalking through `src/parse.js`:\n1. `\"a = 4\".split(\"=\")` → `[\"a \", \" 4\"]`\n2. `k.trim()` → `\"a\"` (so `key` is the trimmed string)\n3. `Number(\" 4\")` → `4` (`Number()` ignores surrounding whitespace, so `value` is the number 4)\n\nNo changes made.",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-m9GDFb"
+    },
+    {
+      "id": "search",
+      "behaviour": "Finds a definition across many files",
+      "condition": "evendeeper",
+      "rep": 0,
+      "exit": 0,
+      "ms": 5010,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "grep"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 1642,
+        "outputTokens": 39,
+        "cacheReadTokens": 13058,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "mod\\m27.js 7",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-8Dm9DW"
+    },
+    {
+      "id": "search",
+      "behaviour": "Finds a definition across many files",
+      "condition": "evendeeper",
+      "rep": 1,
+      "exit": 0,
+      "ms": 5703,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "grep"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 867,
+        "outputTokens": 41,
+        "cacheReadTokens": 13833,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "`mod\\m27.js 7`",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-aIcY2O"
+    },
+    {
+      "id": "search",
+      "behaviour": "Finds a definition across many files",
+      "condition": "evendeeper",
+      "rep": 2,
+      "exit": 0,
+      "ms": 4335,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "grep"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 867,
+        "outputTokens": 39,
+        "cacheReadTokens": 13833,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "mod\\m27.js 7",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-OlLbUw"
+    },
+    {
+      "id": "search",
+      "behaviour": "Finds a definition across many files",
+      "condition": "evendeeper",
+      "rep": 3,
+      "exit": 0,
+      "ms": 4652,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "grep"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 865,
+        "outputTokens": 41,
+        "cacheReadTokens": 13833,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "mod\\m27.js 7",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-ohBOqz"
+    },
+    {
+      "id": "search",
+      "behaviour": "Finds a definition across many files",
+      "condition": "evendeeper",
+      "rep": 4,
+      "exit": 0,
+      "ms": 4548,
+      "pass": true,
+      "notes": [],
+      "toolCalls": 1,
+      "tools": [
+        "grep"
+      ],
+      "eventTypes": [
+        "session",
+        "status",
+        "tool_call",
+        "tool_result",
+        "text",
+        "final"
+      ],
+      "usage": {
+        "inputTokens": 867,
+        "outputTokens": 40,
+        "cacheReadTokens": 13833,
+        "steps": 2,
+        "reason": "completed"
+      },
+      "final": "`mod/m27.js 7`",
+      "stderrTail": "",
+      "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-uat-7hndJc"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package helps a model escape loops in which it calls the same tool with identical arguments without making progress. At configured repeat counts, it asks the model to inspect the previous result and change approach or finish. The reminder is advisory: it never blocks or delays a legitimate repeated call. Repeats are tracked separately for each agent and cleared by a new user message. The `dsh` base bundle enables the package with reminders at 3, 5, and 8 repeats.
+This package helps a model escape loops in which it calls the same tool with identical arguments without making progress. At configured repeat counts, it asks the model to inspect the previous result and change approach or finish; by default it never blocks a call. Repeats are tracked per agent and cleared by a new user message. The `dsh` base bundle reminds at 3, 5, and 8 repeats. Opt-in settings also detect edit thrash and refuse tool calls for the rest of a turn when a loop outlives its reminder.
 
 ## Table of Contents
 
@@ -43,6 +43,11 @@ When you want to change when reminders fire or which tools they cover, mount the
     exclude: [todo_write]        # never track these tools
     restartCountAfter: [wait_agent] # these calls restart the count without counting
     argumentsPreviewChars: 500   # cap on arguments shown in the detailed reminder
+    thrash:
+      enabled: false             # opt in to edit-thrash reminders
+      revertRepeats: 2           # remind when a file returns to earlier content this often
+      failureRepeats: 3          # remind after this many fixes end in the same failure
+    escalate: false              # opt in to refusing tools after a loop outlives a reminder
 ```
 
 | Field | Default | Meaning |
@@ -52,12 +57,22 @@ When you want to change when reminders fire or which tools they cover, mount the
 | `exclude` | `[]` | These tools are never tracked; calls to them neither count nor reset |
 | `restartCountAfter` | `[]` | Successful calls to these tools end the count without counting, while failed calls count as usual; the `dsh` base bundle lists `wait_agent`, `job_output`, and `ask_user_question`, so waiting for a subagent, a background job, or a user answer draws no reminder |
 | `argumentsPreviewChars` | `500` | How many characters of the repeated arguments the detailed reminder shows |
+| `thrash.enabled` | `false` | Whether edit-thrash findings produce reminders |
+| `thrash.revertRepeats` | `2` | Times one file must return to an earlier content state before a reminder |
+| `thrash.failureRepeats` | `3` | Consecutive edit attempts that must each end in the same failure before a reminder |
+| `escalate` | `false` | Whether a detection after a reminder in the same turn refuses further tool calls |
 
-Invalid configuration fails at startup with a clear error — an empty `thresholds` list, a repeat count below 2, or a duplicate — never a silent change of behavior. The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-repeat-tool-reminder) documents every accepted value.
+Invalid configuration fails at startup with a clear error — an empty `thresholds` list, a repeat count below 2, a duplicate, or a `thrash` count below 1 — never a silent change of behavior. The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-repeat-tool-reminder) documents every accepted value.
 
 ### What you get
 
 With the defaults, a model that repeats the same call with identical arguments receives a short reminder on the third repeat — to analyze the previous result before calling again — and detailed reminders on the fifth and eighth, naming the tool and the repeated arguments so it can decide whether to change approach, gather more evidence, or finish. Only model-direct calls count, including `run_code`; calls inside a PTC program neither increment nor reset the count. A new user message clears the count, so a fresh instruction is never treated as a loop. The `dsh` base bundle also lists `wait_agent`, `job_output`, and `ask_user_question` in `restartCountAfter`, so waiting repeatedly for a subagent, a background job, or a user answer draws no reminder, and lists `todo_write`, `team_task_update`, and `update_goal` in `exclude`, so these updates between repeated calls do not hide a loop. Reminders appear in the conversation after the repeated call's result, attributed to the plugin, so the model reads them like any other message.
+
+### Edit thrash and escalation
+
+With `thrash.enabled`, the guard also watches results of tools whose value carries `path` and `after` text, which are `edit` and `write`. A reminder fires when one file returns to content it already had `revertRepeats` times, or when the same command fails with the same normalized error lines after `failureRepeats` consecutive edit attempts. A failure is a failed tool result or a command result with a non-zero `exitCode`, such as `bash`; reruns without an edit do not count, and a passing run of the command ends its streak. The reminder tells the model to stop editing, state a root-cause hypothesis, and read the error and code before editing again.
+
+With `escalate`, the first repeat or thrash detection in a turn reminds as usual, and the next detection in that turn replaces its reminder with an instruction to stop calling tools and report to the user that it is stuck, with what it tried, the persisting error, its hypothesis, and what it needs. From then until the turn ends, model-direct tool calls fail with `TOOL_LOOP_STUCK`. If the model still calls a tool after that instruction, the turn ends as blocked before another model request. The next turn starts with tools available.
 
 -----
 
@@ -73,7 +88,7 @@ This section explains how the guard detects repeats and delivers reminders, and 
 
 The guard is built on four commitments:
 
-- **Advisory, not veto.** The guard enriches post-execute decisions with model context; it never blocks or rewrites a call, so `PostToolDecision` blocking stays a later listener's job.
+- **Advisory, not veto.** The guard enriches post-execute decisions with model context; it never blocks or rewrites a call, so `PostToolDecision` blocking stays a later listener's job. The opt-in `escalate` mode refuses calls through a `ctx.tools.guard()` registration and ends a turn through an `agent/pre-step` reject, never through the post-execute decision.
 - **Count in post-execute.** Detection runs on `tools/post-execute`, which also fires for denied calls; counting there lets one listener cover every attempt with no cross-event state.
 - **Exact-match canonicalization.** Arguments reach the guard as the loop's `JSON.parse` output (or its raw-string fallback), so JSON's value domain is the whole input domain and a deep key-sort plus `JSON.stringify` is a complete, deterministic identity — no bigint, cycle, or `undefined` handling exists because no input path can produce them.
 - **Fail loud at load.** `thresholds` and `argumentsPreviewChars` validate in `apply` and throw, never falling back to defaults.
@@ -97,7 +112,8 @@ Reminders ride the post-execute decision's `additionalContexts` (source `{kind: 
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: `Config` schema, fail-loud validation, chain listeners |
+| [`src/index.ts`](src/index.ts) | Plugin entry: `Config` schema, fail-loud validation, chain listeners, escalation guard |
+| [`src/thrash.ts`](src/thrash.ts) | Per-agent file-revert and same-failure detection |
 
 </details>
 
@@ -161,6 +177,40 @@ Each reminder is retained history; `argumentsPreviewChars` bounds its data-depen
 
 Append-only; newly visible content follows the reusable request prefix and does not invalidate existing KV-cache entries.
 
+### Thrash reminder and stuck instruction
+
+#### What the model sees
+
+With `thrash.enabled`, a thrash finding adds one of these first lines, followed by the shared guidance. With `escalate`, a detection after a reminder in the same turn adds the stuck instruction instead.
+
+##### Revert reminder
+
+```markdown
+Edit loop detected: <path> has returned to an earlier content state <count> times. Stop editing. State your root-cause hypothesis, then do a read-only diagnostic pass: read the complete error output and inspect the code involved before you edit again. Repeating the same change will not produce a different result.
+```
+
+##### Failure reminder
+
+```markdown
+Fix loop detected: <count> consecutive edit attempts ended with the same failure from <toolName>:
+<normalized error lines>
+Stop editing. State your root-cause hypothesis, then do a read-only diagnostic pass: read the complete error output and inspect the code involved before you edit again. Repeating the same change will not produce a different result.
+```
+
+##### Stuck instruction
+
+```markdown
+You are still looping after a loop reminder, so further tool calls in this turn are refused. Do not call any tool. Reply to the user now with an honest status: say that you are stuck, what you tried, the error or behavior that persists, your root-cause hypothesis, and what information or decision you need to continue.
+```
+
+#### Token effect
+
+Zero tokens while the options are off or nothing is detected. The normalized error lines are capped at 400 characters.
+
+#### KV Cache effect
+
+Append-only; newly visible content follows the reusable request prefix and does not invalidate existing KV-cache entries.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -170,7 +220,8 @@ These limits define when the guard is a poor fit. They are current package const
 
 - **Exact-match detection only** — canonicalization is a deep key-sort, so near-identical variants (a tweaked path, extra whitespace inside a value) evade the chain; fuzzy matching is rejected pending evidence of need.
 - **Compaction does not reset chains** — a chain spanning a compaction checkpoint keeps counting.
-- **Advisory only** — escalating to a blocking form at a high threshold is not implemented, though `PostToolDecision` already supports blocking.
+- **Escalation is opt-in and turn-scoped** — without `escalate` the guard only advises; with it, refusal lasts until the turn ends, and the stuck report is written by the model, so a model that calls a tool instead gets a blocked turn with no final message.
+- **Thrash detection covers `path`/`after` values only** — `apply_patch` and `str_replace_editor` results carry no file content, so their reverts are not seen, and failure signatures are line heuristics that can merge or split distinct failures.
 - **No subagent chain-sharing** — chains stay isolated per agent; a parent and its subagent repeating the same call never combine.
 - **Legitimate idempotent polling still draws nudges** past the thresholds unless its tool is listed in `restartCountAfter` — the pressure valves are the `thresholds`/`exclude`/`restartCountAfter` config.
 - **`restartCountAfter` matches tool names only** — listing `job_output` also stops reminders for repeated non-blocking reads (`wait` unset), which the jobs prompt already discourages.

@@ -42,6 +42,15 @@ it('exposes onboarding size activation to the application document', async () =>
   expect(electron.ipcRenderer.send.mock.calls).toEqual([[DESKTOP_IPC.onboardingActive, true], [DESKTOP_IPC.onboardingActive, false]])
 })
 
+it('sends keep-awake requests from the product document', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/'))
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  api.power.keepAwake(true)
+  api.power.keepAwake(false)
+  expect(electron.ipcRenderer.send.mock.calls).toEqual([[DESKTOP_IPC.powerKeepAwake, true], [DESKTOP_IPC.powerKeepAwake, false]])
+})
+
 it('routes original-file requests through the trusted application bridge', async () => {
   vi.stubGlobal('location', new URL('dsh-app://app/'))
   await import('../src/preload-app.ts')

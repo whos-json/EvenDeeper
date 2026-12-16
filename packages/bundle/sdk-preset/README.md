@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use `dsh --profile sdk-preset` when an SDK client needs Agents composed like the Web app's agent presets. The profile layers this bundle over `dsh-base` and `dsh-sdk-app`: it switches off the Host rows that the presets declare and enables the preset registry with the five declarations the Web bundle ships (`standard`, `chat`, `ptc`, `minimal`, `cordis`). Each new Session mounts the registry default, `standard` unless a launch patch selects another. Live configuration reload runs as in the Web app. The `sdk` profile is unchanged and keeps composing its Agent on the Host.
+Use `dsh --profile sdk-preset` when an SDK client needs Agents composed like the Web app's agent presets. The profile layers this bundle over `dsh-base` and `dsh-sdk-app`: it switches off the Host rows that the presets declare and enables the preset registry with the six declarations the Web bundle ships (`standard`, `claude`, `chat`, `ptc`, `minimal`, `cordis`). Each new Session mounts the registry default, `standard` unless a launch patch selects another. Live configuration reload runs as in the Web app. The `sdk` profile is unchanged and keeps composing its Agent on the Host.
 
 ## Table of Contents
 

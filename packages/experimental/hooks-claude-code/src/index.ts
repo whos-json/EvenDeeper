@@ -9,7 +9,8 @@
  */
 
 import type {} from '@deepseek-ai/dsh-working-directory'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
@@ -36,30 +37,47 @@ import {
   HOOK_ERROR_NAME,
   mergeHookOutputs,
   runHook,
-  selectHookGroups,
+  matchesMatcher,
   type HookOutput,
   type MergedHookOutcome,
 } from '@deepseek-ai/dsh-hook-protocol'
 // Pulls in the declaration-merged subagent events and the identity pairing their
 // start/end edges.
-import type { SubagentRunId } from '@deepseek-ai/dsh-subagent'
-import { parseClaudeCodeConfig, type ClaudeCodeHookConfig } from './config.ts'
+import { delegationDepthOf, type SubagentRunId } from '@deepseek-ai/dsh-subagent'
+import { claudeToolAliases, parseClaudeCodeConfig, type ClaudeCodeHookConfig, type SubstitutionVars } from './config.ts'
 
 export const name = 'hooks-claude-code'
 // `shell` runs hooks and `agents` supplies turn numbers; the rest
 // are read opportunistically via ctx.get so a deployment can omit them.
 export const inject = ['shell', 'agents', 'workingDirectory']
 
+/**
+ * Project settings files read after `configPath`, relative to the project root: the shared files a
+ * repository commits, then the local files it ignores.
+ */
+export const DEFAULT_PROJECT_SETTINGS_FILES: readonly string[] = [
+  '.claude/settings.json', '.evendeeper/settings.json', '.claude/settings.local.json', '.evendeeper/settings.local.json',
+]
+
 /** Plugin config: where the CC hook config lives + substitution roots. */
 export interface Config {
   /**
-   * Path to a `hooks.json` or a settings file whose `hooks` key holds the config.
-   * Process-level: read once at load, a relative path resolves against the process
-   * launch cwd, so one config applies to the whole process.
-   * TODO(per-session-hook-config): per-session discovery of a project-local
-   * `hooks.json` from each `session/new.cwd`.
+   * Path to a user-level `hooks.json` or a settings file whose `hooks` key holds the config.
+   * Read at load and re-read when it changes; a relative path resolves against the process
+   * launch cwd. Its top-level `trustedProjects` lists the project roots whose project hooks run. A missing file adds no hooks and logs only at debug level; any other read or
+   * parse failure warns and adds no hooks from that file.
    */
   configPath: string
+  /**
+   * Project settings files, relative to the calling agent's project root (the nearest ancestor
+   * of its directory holding `.git`, else the directory itself), whose `hooks` run after the
+   * `configPath` hooks: hooks concatenate across files. Each file is read on first use and
+   * re-read when it changes; an unusable file warns and adds nothing. These commands come from
+   * the repository the agent works in, so they run only when the project root is listed in the
+   * `configPath` file's top-level `trustedProjects`; otherwise the bridge warns once per root. A
+   * `trustedProjects` list in a project file is ignored. `[]` turns project hooks off.
+   */
+  projectSettingsFiles?: string[]
   /**
    * Replaces `${CLAUDE_PLUGIN_ROOT}` in command strings (the plugin's root dir).
    */
@@ -80,11 +98,37 @@ export interface Config {
 
 export const Config: z<Config> = z.object({
   configPath: z.string().required(),
+  projectSettingsFiles: z.array(z.string()).default([...DEFAULT_PROJECT_SETTINGS_FILES]),
   pluginRoot: z.string(),
   projectDir: z.string(),
   defaultTimeoutMs: z.number().default(DEFAULT_HOOK_TIMEOUT_MS),
   stderrSummaryMaxChars: z.number().default(DEFAULT_STDERR_SUMMARY_MAX_CHARS),
 })
+
+/** The nearest ancestor of `cwd` (itself included) holding a `.git` entry, else `cwd`. */
+function projectRoot(cwd: string): string {
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) return dir
+    if (dirname(dir) === dir) return resolve(cwd)
+  }
+}
+
+/** Comparison key of a project directory: its real path, case-folded on Windows. */
+function projectKey(path: string): string {
+  let real = resolve(path)
+  try {
+    real = realpathSync.native(real)
+  } catch (error) {
+    // `error` needs no handling: a missing or unreadable directory keeps its resolved spelling as its key.
+  }
+  return process.platform === 'win32' ? real.toLowerCase() : real
+}
+
+/** One parsed config file: its hooks and, honored only for the user file, its trusted project keys. */
+interface LoadedFile {
+  readonly hooks: ClaudeCodeHookConfig
+  readonly trusted: ReadonlySet<string>
+}
 
 /** A stable per-handler id so an invoked/result pair correlates in the log. */
 let handlerCounter = 0
@@ -103,25 +147,77 @@ function assertPositiveInteger(name: string, value: number): void {
 }
 
 export function apply(ctx: Context, config: Config): void {
-  // Validate before config parsing so a bad value cannot be hidden by its early return.
+  // Validate before config parsing so a bad value fails the load.
   const stderrSummaryMaxChars = config.stderrSummaryMaxChars ?? DEFAULT_STDERR_SUMMARY_MAX_CHARS
   assertPositiveInteger('stderrSummaryMaxChars', stderrSummaryMaxChars)
   const defaultTimeoutMs = config.defaultTimeoutMs ?? DEFAULT_HOOK_TIMEOUT_MS
-  // Parse once at load. A read or parse failure logs and registers nothing.
-  let parsed: ClaudeCodeHookConfig = {}
-  try {
-    const raw: unknown = JSON.parse(readFileSync(config.configPath, 'utf8'))
-    const result = parseClaudeCodeConfig(raw, {
-      ...config.pluginRoot !== undefined ? { pluginRoot: config.pluginRoot } : {},
-      ...config.projectDir !== undefined ? { projectDir: config.projectDir } : {},
-    })
-    parsed = result.config
-    for (const s of result.skipped) {
-      ctx.logger.warn(`hooks-claude-code: skipping unsupported "${s.type}" hook on ${s.event} (only command hooks run)`)
+  const vars: SubstitutionVars = {
+    ...config.pluginRoot !== undefined ? { pluginRoot: config.pluginRoot } : {},
+    ...config.projectDir !== undefined ? { projectDir: config.projectDir } : {},
+  }
+  const files = new Map<string, LoadedFile & { readonly stamp: string }>()
+  const none: LoadedFile = { hooks: {}, trusted: new Set() }
+  /**
+   * Current hooks of one config file, re-parsed only when its modification time or size changes.
+   * A missing file yields none; an unusable one warns once per version and yields none.
+   */
+  const load = (path: string): LoadedFile => {
+    const stat = statSync(path, { throwIfNoEntry: false })
+    if (stat === undefined) {
+      files.delete(path)
+      return none
     }
-  } catch (error: unknown) {
-    ctx.logger.warn(`hooks-claude-code: could not load hook config "${config.configPath}": ${String(error)} — no hooks registered`)
-    return
+    const stamp = `${stat.mtimeMs}:${stat.size}`
+    const cached = files.get(path)
+    if (cached?.stamp === stamp) return cached
+    let loaded = none
+    try {
+      const raw: unknown = JSON.parse(readFileSync(path, 'utf8'))
+      const result = parseClaudeCodeConfig(raw, vars)
+      const list = (raw as { trustedProjects?: unknown } | null)?.trustedProjects
+      const trusted = Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string').map(projectKey) : []
+      loaded = { hooks: result.config, trusted: new Set(trusted) }
+      for (const s of result.skipped) {
+        ctx.logger.warn(`hooks-claude-code: skipping unsupported "${s.type}" hook on ${s.event} in "${path}" (only command hooks run)`)
+      }
+    } catch (error: unknown) {
+      ctx.logger.warn(`hooks-claude-code: could not load hook config "${path}": ${String(error)} — no hooks registered from it`)
+    }
+    files.set(path, { ...loaded, stamp })
+    return loaded
+  }
+  // Load the user file now so its problems are reported at startup.
+  if (!existsSync(config.configPath)) ctx.logger.debug(`hooks-claude-code: no hook config at "${config.configPath}" — no hooks registered from it`)
+  load(config.configPath)
+  const projectFiles = config.projectSettingsFiles ?? DEFAULT_PROJECT_SETTINGS_FILES
+  // shortcut: a directory's project root is resolved once, so a repository created mid-session is not seen; key on the root's mtime if that matters.
+  const roots = new Map<string, { readonly path: string; readonly key: string }>()
+  const warnedUntrusted = new Set<string>()
+  /**
+   * Hook configs in force for a directory: the user file, then the project files of its root when the
+   * user file's `trustedProjects` lists that root. An untrusted root with project hooks warns once.
+   */
+  const layersFor = (cwd: string | undefined): ClaudeCodeHookConfig[] => {
+    const user = load(config.configPath)
+    if (cwd === undefined || projectFiles.length === 0) return [user.hooks]
+    let root = roots.get(cwd)
+    if (root === undefined) {
+      const path = projectRoot(cwd)
+      roots.set(cwd, root = { path, key: projectKey(path) })
+    }
+    const { path: rootPath, key } = root
+    const userFile = resolve(config.configPath)
+    // A project file that is also the user file runs its hooks once, as the user file.
+    const project = projectFiles.map(file => resolve(rootPath, file)).filter(file => file !== userFile)
+      .map(file => ({ file, hooks: load(file).hooks })).filter(layer => Object.keys(layer.hooks).length > 0)
+    if (project.length === 0) return [user.hooks]
+    if (user.trusted.has(key)) return [user.hooks, ...project.map(layer => layer.hooks)]
+    if (!warnedUntrusted.has(key)) {
+      warnedUntrusted.add(key)
+      ctx.logger.warn(`hooks-claude-code: not running hooks from untrusted project "${rootPath}" (${project.map(layer => layer.file).join(', ')}); `
+        + `add ${JSON.stringify(rootPath)} to "trustedProjects" in "${config.configPath}" to run them`)
+    }
+    return [user.hooks]
   }
 
   // Emit-shaped points run detached, so track their chains; disposal aborts
@@ -141,15 +237,19 @@ export function apply(ctx: Context, config: Config): void {
    * an open turn. Detached lifecycle points omit the pair. Returns the merged outcome (a neutral,
    * already-most-restrictive view) for the caller to map onto its extension point
    * decision. `matchQuery` is the event's matcher subject (tool name, session
-   * source, …); `''` for events that ignore matchers.
+   * source, …), or several subjects of which any may match (a tool name and its
+   * Claude Code aliases); `''` for events that ignore matchers.
    */
   async function runPoint(
     point: string,
-    matchQuery: string,
+    matchQuery: string | readonly string[],
     payload: Record<string, unknown>,
     opts: { agent?: Agent; turn?: number; directory?: 'committed'; readonly signal: AbortSignal },
   ): Promise<MergedHookOutcome> {
-    const groups = selectHookGroups(parsed[point], matchQuery, 'claude-code')
+    const queries = typeof matchQuery === 'string' ? [matchQuery] : matchQuery
+    const cwd = opts.agent === undefined ? undefined : ctx.workingDirectory.get(opts.agent.session)
+    const groups = layersFor(cwd).flatMap(layer => layer[point] ?? []).filter(group => group.hooks.length > 0
+      && queries.some(query => matchesMatcher(group.matcher, query, 'claude-code')))
     if (groups.length === 0) return mergeHookOutputs([])
     const outputs: HookOutput[] = []
     const workdir = opts.agent === undefined ? undefined
@@ -209,7 +309,10 @@ export function apply(ctx: Context, config: Config): void {
     return [ours, ...theirs ?? []]
   }
 
+  // SessionStart, UserPromptSubmit, and Stop fire for top-level agents only, as in Claude Code;
+  // delegated children are covered by SubagentStart / SubagentStop.
   ctx.on('agent/created', async ({ agent, source, signal }) => {
+    if (delegationDepthOf(agent) > 0) return
     const ownerSignal = signal === undefined ? detached.signal : AbortSignal.any([signal, detached.signal])
     const run = runPoint('SessionStart', source, sessionStartPayload(agent, source), { agent, signal: ownerSignal })
       .then((merged) => {
@@ -226,7 +329,7 @@ export function apply(ctx: Context, config: Config): void {
   // --- UserPromptSubmit → PreStepDecision. The prompt text is the payload; no
   // matcher subject (CC ignores matchers for this event). ---
   ctx.on('agent/pre-step', async ({ agent, messages, turn, signal }, next): Promise<PreStepDecision> => {
-    if (messages.length === 0) return next()
+    if (messages.length === 0 || delegationDepthOf(agent) > 0) return next()
     const content = messages.flatMap(message => message.content)
     const merged = await runPoint('UserPromptSubmit', '', promptPayload(agent, content), { agent, turn, signal })
     if (merged.decision === 'deny') {
@@ -246,7 +349,7 @@ export function apply(ctx: Context, config: Config): void {
   // --- PreToolUse → PreToolDecision. Matcher subject is the tool name. ---
   ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
     const turn = lastTurn(ctx, exec.agent)
-    const merged = await runPoint('PreToolUse', exec.name, preToolPayload(exec), { ...exec.agent ? { agent: exec.agent } : {}, turn, signal: exec.signal })
+    const merged = await runPoint('PreToolUse', toolSubjects(exec.name), preToolPayload(exec), { ...exec.agent ? { agent: exec.agent } : {}, turn, signal: exec.signal })
     if (merged.decision === 'deny') return { kind: 'deny', reason: merged.reason ?? 'blocked by PreToolUse hook', info: { name: HOOK_ERROR_NAME, code: HOOK_DENIED } }
     if (merged.decision === 'ask') return { kind: 'ask', ...merged.reason !== undefined ? { reason: merged.reason } : {} }
     return next()
@@ -255,7 +358,7 @@ export function apply(ctx: Context, config: Config): void {
   // --- PostToolUse → PostToolDecision. Matcher subject is the tool name. ---
   ctx.on('tools/post-execute', async (exec, result, next): Promise<PostToolDecision> => {
     const turn = lastTurn(ctx, exec.agent)
-    const merged = await runPoint('PostToolUse', exec.name, postToolPayload(exec, result), { ...exec.agent ? { agent: exec.agent } : {}, turn, signal: exec.signal })
+    const merged = await runPoint('PostToolUse', toolSubjects(exec.name), postToolPayload(exec, result), { ...exec.agent ? { agent: exec.agent } : {}, turn, signal: exec.signal })
     const context = contextFrom(merged)
     if (merged.decision === 'deny') {
       return {
@@ -282,6 +385,7 @@ export function apply(ctx: Context, config: Config): void {
   // machine observe pending input and run another step.
   // TODO(stop-loop-guard): cap consecutive forced continuations; hooks must self-limit meanwhile.
   ctx.on('agent/turn-stopping', async ({ agent, turn, signal }): Promise<void> => {
+    if (delegationDepthOf(agent) > 0) return
     const merged = await runPoint('Stop', '', stopPayload(agent), { agent, turn, signal })
     if (merged.decision === 'deny') {
       // A blocking Stop hook forces continuation.
@@ -344,11 +448,23 @@ function sessionStartPayload(agent: Agent, source: string): Record<string, unkno
 function promptPayload(agent: Agent, content: ContentBlock[]): Record<string, unknown> {
   return { ...base(agent, 'UserPromptSubmit'), prompt: extractTextContent(content) }
 }
+/** Matcher subjects for a tool: its EvenDeeper name, then its Claude Code aliases. */
+function toolSubjects(toolName: string): readonly string[] {
+  return [toolName, ...claudeToolAliases(toolName)]
+}
+/**
+ * Tool identity fields: `tool_name` is the preferred Claude Code alias when one exists (what
+ * unmodified Claude Code hooks compare against), else the EvenDeeper name; `dsh_tool_name` is
+ * always the EvenDeeper name. `tool_input` keeps the EvenDeeper argument fields.
+ */
+function toolIdentity(exec: ToolExecution): Record<string, unknown> {
+  return { tool_name: claudeToolAliases(exec.name)[0] ?? exec.name, dsh_tool_name: exec.name }
+}
 function preToolPayload(exec: ToolExecution): Record<string, unknown> {
-  return { ...base(exec.agent, 'PreToolUse'), tool_name: exec.name, tool_input: exec.arguments, tool_use_id: exec.callId }
+  return { ...base(exec.agent, 'PreToolUse'), ...toolIdentity(exec), tool_input: exec.arguments, tool_use_id: exec.callId }
 }
 function postToolPayload(exec: ToolExecution, result: ToolExecutionResult): Record<string, unknown> {
-  return { ...base(exec.agent, 'PostToolUse'), tool_name: exec.name, tool_input: exec.arguments, tool_use_id: exec.callId, tool_response: extractTextContent(result.content) }
+  return { ...base(exec.agent, 'PostToolUse'), ...toolIdentity(exec), tool_input: exec.arguments, tool_use_id: exec.callId, tool_response: extractTextContent(result.content) }
 }
 function stopPayload(agent: Agent): Record<string, unknown> {
   return { ...base(agent, 'Stop'), stop_hook_active: false }

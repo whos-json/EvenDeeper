@@ -514,6 +514,8 @@ export interface Config {
 export interface Config {
   /** Default working directory for commands (default: process.cwd()). */
   cwd: Volatile<string | undefined>
+  /** Explicit bash executable; else Git for Windows `bash.exe` on Windows, then `bash` on PATH. */
+  bashPath: Volatile<string | undefined>
   /** Default foreground timeout in milliseconds. */
   timeoutMs: Volatile<number>
   /** Upper bound for per-call timeout overrides. */
@@ -548,6 +550,65 @@ export interface Config {
 export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bash-sandbox -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-claude-mode -->
+<a id="deepseek-aidsh-claude-mode"></a>
+
+## `@deepseek-ai/dsh-claude-mode`
+
+- `inject`: `tools` · `subagents` · `systemPrompt` · `sessionProjections`
+- `source`: [`packages/preset/claude-mode/src/index.ts`](../packages/preset/claude-mode/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration. Every optional coordinator check is off by default. */
+export interface Config {
+  /** `ctx.subagents` provider children start on. */
+  provider: string
+  /** Model-facing delegation tool name. */
+  toolName: string
+  /** Inject the per-turn route notice into root agents. */
+  routeReminder: boolean
+  /** Request length at or above which a change request routes to coordination. */
+  largeTextChars: number
+  /** Workers (agent types that can change files) one parent may run at once. */
+  maxParallelWorkers: number
+  /** Extra delegations one ledger item may receive after a partial report before escalation. */
+  maxRedelegations: number
+  /** Extra `subagent_type` values that start a child under the named agent preset, such as `{ ptc: ptc }`. */
+  presetTypes: Record<string, string>
+  /** User agent directory (Claude Code `~/.claude/agents` equivalent); omitted reads none. */
+  userAgentsDir?: string
+  /** Project agent directories relative to the project root. */
+  projectAgentsDirs: string[]
+  /** Coordinator ledger files. */
+  ledger: LedgerConfig
+  /** Refuse a task whose last two reports carried identical evidence. */
+  noProgressGuard: boolean
+  /** Delegations per root Session; 0 is unlimited. */
+  roundBudget: number
+  /** Append partial (cut-off) reports to the ledger notes file. */
+  cutoffNotes: boolean
+  /** Require the coordinator to rerun a delegated item's check, and pass, before marking it completed. */
+  verifier: boolean
+  /** After the round budget, allow one final worker that produces the best complete state and an honest report. */
+  finalizer: boolean
+  /** Ask the coordinator to delegate one read-only brainstorm before the first worker of a large task. */
+  brainstorm: boolean
+}
+
+/** Optional coordinator ledger files under the project root. */
+export interface LedgerConfig {
+  /** Give workers the plan and notes files as curated context, and cap writes to them. */
+  enabled: boolean
+  /** Directory, relative to the project root, holding `<session id>/plan.md` and `notes.md`. */
+  dir: string
+  /** Largest plan file a write may produce, in characters. */
+  planMaxChars: number
+  /** Largest notes file a write may produce, in characters. */
+  notesMaxChars: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-claude-mode -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cli-account -->
 <a id="deepseek-aidsh-cli-account"></a>
@@ -888,6 +949,24 @@ export type OnboardingProcess = 'compact' | 'standard' | 'detailed'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-settings-account -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-settings-instructions -->
+<a id="deepseek-aidsh-client-ui-settings-instructions"></a>
+
+## `@deepseek-ai/dsh-client-ui-settings-instructions`
+
+- `source`: [`packages/client/ui-settings-instructions/src/index.ts`](../packages/client/ui-settings-instructions/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the instruction-file service. */
+export interface Config {
+  /** Absolute path of the user file; the shipped profile sets `$DSH_HOME/AGENTS.md`. */
+  readonly userFile: string
+  /** Inclusive byte cap on one file's UTF-8 content, for reads and writes alike. */
+  readonly maxBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-settings-instructions -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-settings-models -->
 <a id="deepseek-aidsh-client-ui-settings-models"></a>
 
@@ -1018,6 +1097,10 @@ export interface BasicCompactionConfig extends CompactionPolicyConfig {
   modelPolicies?: ModelCompactPolicyConfig[]
   /** Enable automatic step-boundary pressure and overflow-recovery listeners. Defaults to `true`. */
   auto?: boolean
+  /** Most recent file paths, with line ranges, in each checkpoint's `<recent-files>` manifest; `0` disables it. Defaults to `20`. */
+  manifestFiles?: number
+  /** Tail length of the latest failing tool output in each checkpoint's `<latest-failure>` block; `0` disables it. Defaults to `2000`. */
+  manifestOutputChars?: number
 }
 
 /** Policy fields shared by the default policy and exact model overrides. */
@@ -1250,6 +1333,8 @@ export type ConsentMode = 'allow' | 'elicit'
 ```ts config-catalog
 /** Windows native waiting policy, alongside shared CUA resource limits. */
 export interface Config extends CuaConfig {
+  /** Leave the native provider unregistered on hosts dedicated to isolated testing. */
+  backgroundOnly?: boolean
   /** Per-action quiet interval, wait budget and input events checked before desktop dispatch. */
   inputGap: ReturnType<typeof InputGapConfig>
   /** Window watch duration after a successful read or dispatch, in milliseconds. 'off' retains pre-dispatch input protection. */
@@ -2405,6 +2490,12 @@ export interface Config {
   permissionMode?: string
   /** Approval behavior applied after preset selection; an explicit CLI flag takes precedence. Omission keeps current policy. */
   approvalPolicy?: ApprovalPolicy
+  /** Root-agent model-step budget across the run; an explicit CLI flag takes precedence. Omission is unbounded. */
+  maxSteps?: number
+  /** Cumulative input plus output token budget; an explicit CLI flag takes precedence. Omission is unbounded. */
+  maxTokensTotal?: number
+  /** Wall-clock budget in milliseconds from task submission; an explicit CLI flag takes precedence. Omission is unbounded. */
+  timeoutMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-headless -->
@@ -2444,13 +2535,22 @@ export interface HmrConfig extends ChokidarOptions {
 /** Plugin config: where the CC hook config lives + substitution roots. */
 export interface Config {
   /**
-   * Path to a `hooks.json` or a settings file whose `hooks` key holds the config.
-   * Process-level: read once at load, a relative path resolves against the process
-   * launch cwd, so one config applies to the whole process.
-   * TODO(per-session-hook-config): per-session discovery of a project-local
-   * `hooks.json` from each `session/new.cwd`.
+   * Path to a user-level `hooks.json` or a settings file whose `hooks` key holds the config.
+   * Read at load and re-read when it changes; a relative path resolves against the process
+   * launch cwd. Its top-level `trustedProjects` lists the project roots whose project hooks run. A missing file adds no hooks and logs only at debug level; any other read or
+   * parse failure warns and adds no hooks from that file.
    */
   configPath: string
+  /**
+   * Project settings files, relative to the calling agent's project root (the nearest ancestor
+   * of its directory holding `.git`, else the directory itself), whose `hooks` run after the
+   * `configPath` hooks: hooks concatenate across files. Each file is read on first use and
+   * re-read when it changes; an unusable file warns and adds nothing. These commands come from
+   * the repository the agent works in, so they run only when the project root is listed in the
+   * `configPath` file's top-level `trustedProjects`; otherwise the bridge warns once per root. A
+   * `trustedProjects` list in a project file is ignored. `[]` turns project hooks off.
+   */
+  projectSettingsFiles?: string[]
   /**
    * Replaces `${CLAUDE_PLUGIN_ROOT}` in command strings (the plugin's root dir).
    */
@@ -3011,10 +3111,19 @@ export interface PiAiProviderProfile {
   defaultContextWindow?: number
   /**
    * Output capability for a model this route lists that neither the entry nor
-   * the installed catalog sizes (default 128,000). This sizes the model; it
+   * the installed catalog sizes (default 32,000). This sizes the model; it
    * never becomes a per-request cap on its own.
    */
   defaultMaxTokens?: number
+  /**
+   * Read every model's served limits from the endpoint's model listing
+   * (`GET {baseURL}/models`) on first use: the context window becomes the
+   * smaller of the configured and reported values, and reported input
+   * modalities replace the configured ones. A listing that fails or reports
+   * nothing keeps the configured limits. Off by default: it costs one
+   * listing read per route whenever the configuration changes.
+   */
+  discoverLimits?: boolean
   /**
    * Request modalities for a model this route lists that neither its entry's
    * {@link PiAiModelProfile.input} nor the installed catalog declares (default
@@ -3032,6 +3141,12 @@ export interface PiAiProviderProfile {
   reasoning?: ModelThinkingLevel
   /** Token budgets used by reasoning providers that support them. */
   thinkingBudgets?: ThinkingBudgets
+  /**
+   * Assistant thinking replayed in request history: `all` (default) sends every
+   * same-model thinking block; `current-turn` drops thinking from completed
+   * turns and keeps the tool rounds of the turn in progress.
+   */
+  historyReasoning?: 'all' | 'current-turn'
   /** Prompt-cache retention preference. */
   cacheRetention?: CacheRetention
   /** Streaming transport preference. */
@@ -4127,6 +4242,7 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-repeat-tool-reminder`
 
+- `inject`: `tools`
 - `source`: [`packages/guard/repeat-tool-reminder/src/index.ts`](../packages/guard/repeat-tool-reminder/src/index.ts)
 
 ```ts config-catalog
@@ -4161,6 +4277,29 @@ export interface Config {
    * always compares the FULL canonical string).
    */
   argumentsPreviewChars?: number
+  /** Edit-thrash detection; disabled by default. */
+  thrash?: ThrashConfig
+  /**
+   * When true, a repeat threshold or thrash finding after the agent already
+   * received a reminder in the same turn escalates: tool calls are refused for
+   * the rest of the turn and the model is told to report that it is stuck. A
+   * tool call attempted after that instruction ends the turn before the next
+   * model request. Default false.
+   */
+  escalate?: boolean
+}
+
+/** Edit-thrash detection settings. */
+export interface ThrashConfig {
+  /** Whether thrash findings produce reminders (default false). */
+  enabled?: boolean
+  /** Returns of one file to an earlier content state that trigger a reminder (default 2, integer >= 1). */
+  revertRepeats?: number
+  /**
+   * Consecutive edit attempts each followed by the same failure (same command,
+   * same normalized error lines) that trigger a reminder (default 3, integer >= 1).
+   */
+  failureRepeats?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-repeat-tool-reminder -->
@@ -4675,7 +4814,7 @@ export interface Config extends SessionTitleLlmConfig {
 ```ts config-catalog
 /** Plugin config (all optional — the built-in facts resolve without defaults). */
 export interface Config {
-  /** DeepSeek Harness home directory exposed as `DSH_HOME`; defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** EvenDeeper home directory exposed as `DSH_HOME`; defaults to `$DSH_HOME` or `~/.dsh`. */
   dshHome?: string
 }
 ```
@@ -4712,7 +4851,7 @@ export interface Config {
   providerName?: string
   /** Whether project and user roots are included around custom roots. */
   includeDefaultRoots?: boolean
-  /** DeepSeek Harness config root. Defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** EvenDeeper config root. Defaults to `$DSH_HOME` or `~/.dsh`. */
   dshHome?: string
   /** Shared agent config root. Defaults to `$DSH_AGENTS_HOME` or `~/.agents`. */
   agentsHome?: string
@@ -4990,6 +5129,11 @@ export interface Config {
   maxActiveSubagents: Volatile<number>
   /** Default delegation depth for tools without an explicit limit; defaults to 1. */
   maxDepth: Volatile<number>
+  /**
+   * Per-turn model-step budget of each in-process child; `0` disables it. Defaults to 15.
+   * The capped child reports partial results as its final answer (see `step-budget.ts`).
+   */
+  maxSteps: Volatile<number>
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-subagent -->
@@ -5204,7 +5348,7 @@ export interface Config {
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
+  /** Include the fixed EvenDeeper identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
@@ -5852,6 +5996,67 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-lsp -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-permission-rules -->
+<a id="deepseek-aidsh-tool-permission-rules"></a>
+
+## `@deepseek-ai/dsh-tool-permission-rules`
+
+- `inject`: `tools`
+- `source`: [`packages/guard/tool-permission-rules/src/index.ts`](../packages/guard/tool-permission-rules/src/index.ts)
+
+```ts config-catalog
+/** Plugin config; every rule string is parsed at load and a malformed one fails the plugin. */
+export interface Config {
+  /** Rules whose match refuses the call. A shell rule matches when any simple command, including nested ones, fits. */
+  deny?: string[]
+  /** Rules whose match requires approval through `ctx.approval` before the call runs. */
+  ask?: string[]
+  /**
+   * Rules that admit a call without the `unmatched` decision. A shell call is admitted only when every
+   * top-level simple command fits an allow rule on its own and it has no unsafe construct; otherwise
+   * a call that some allow rule partly matched asks.
+   */
+  allow?: string[]
+  /** Decision for a call no rule matched: `pass` leaves it to the rest of the pipeline, `ask` requires approval. */
+  unmatched?: 'pass' | 'ask'
+  /**
+   * User-level Claude Code style settings file whose `permissions.allow`, `.deny` and `.ask` rules are
+   * added to the configured ones, with Claude Code tool names (`Bash`, `Edit`, …) renamed to EvenDeeper's.
+   * A missing file adds nothing; an unusable file or malformed rule is logged and adds nothing. The file
+   * is re-read when it changes. Its top-level `trustedProjects` lists the project roots whose project
+   * allow rules apply.
+   */
+  settingsPath?: string
+  /**
+   * Project settings files, relative to the calling Session's project root (the nearest ancestor of its
+   * directory holding `.git`, else the directory itself), read like `settingsPath` for each call and
+   * re-read when they change. Every layer only adds rules: deny from any layer refuses, then ask, then
+   * allow, so a project file cannot lift a user or configured deny or ask rule. Project allow rules
+   * apply only when the project root is listed in the user file's top-level `trustedProjects`; a
+   * `trustedProjects` list in a project file is ignored. `[]` turns project settings off.
+   */
+  projectSettingsFiles?: string[]
+  /** Tool name → shell grammar for tools whose `command` argument is a shell command. */
+  shellTools?: Record<string, ShellSyntax>
+  /** Tool name → argument holding the path that path specifiers such as `Edit(src/**)` match. */
+  pathTools?: Record<string, string>
+  /** Read-only mode: while it applies, only calls an allow rule here admits run; every other call is refused. */
+  readOnly?: {
+    /** `plan-mode` applies while the calling agent's plan mode is active; `always` applies to every call in scope. */
+    when?: ReadOnlyWhen
+    /** Rules, in the same syntax and shell semantics as `allow`, naming what read-only mode admits. */
+    allow?: string[]
+  }
+}
+
+/** Shell grammar the screener applies: POSIX-family `bash` or PowerShell `pwsh`. */
+export type ShellSyntax = 'bash' | 'pwsh'
+
+/** When read-only mode applies to calls in the plugin's scope. */
+export type ReadOnlyWhen = 'never' | 'plan-mode' | 'always'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-permission-rules -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-present -->
 <a id="deepseek-aidsh-tool-present"></a>
 
@@ -5944,6 +6149,47 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-ralph -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-reddit -->
+<a id="deepseek-aidsh-tool-reddit"></a>
+
+## `@deepseek-ai/dsh-tool-reddit`
+
+- `inject`: `tools`
+- `source`: [`packages/web/tool-reddit/src/index.ts`](../packages/web/tool-reddit/src/index.ts)
+
+```ts config-catalog
+/** Plugin config. */
+export interface Config {
+  /** Environment variable holding the OAuth client id. */
+  clientIdEnv?: string
+  /** Environment variable holding the OAuth client secret. */
+  clientSecretEnv?: string
+  /** `User-Agent` platform segment. */
+  platform?: string
+  /** `User-Agent` app id segment. */
+  appId?: string
+  /** `User-Agent` version segment. */
+  appVersion?: string
+  /** Reddit account that owns the OAuth app, named in the `User-Agent` as `(by /u/<username>)`; empty omits it. */
+  username?: string
+  /** Public JSON origin. */
+  publicBaseUrl?: string
+  /** OAuth API origin. */
+  oauthBaseUrl?: string
+  /** OAuth token endpoint. */
+  tokenUrl?: string
+  /** Request timeout in milliseconds. */
+  timeoutMs?: number
+  /** Lifetime of a cached response in milliseconds; 0 disables caching. */
+  cacheTtlMs?: number
+  /** Characters kept of each post or comment body. */
+  bodyChars?: number
+  /** Cap on one tool result in characters. */
+  maxOutputChars?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-reddit -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-registry-ptc -->
 <a id="deepseek-aidsh-tool-registry-ptc"></a>
@@ -6134,6 +6380,12 @@ export interface Config {
    * rejected.
    */
   allowParallelInProgress: boolean
+  /**
+   * When true, an attempted stop with unfinished todos injects a reminder and continues the same turn; a stall
+   * (no decrease in open items) asks for a blocker report on the fourth attempt and allows the stop on the fifth.
+   * Defaults to false.
+   */
+  continueUntilDone?: boolean
   /** Optional stale-list update reminder policy; disabled by default until opted in. */
   reminder?: ReminderConfig
 }
@@ -6146,6 +6398,18 @@ export interface ReminderConfig {
   intervalSteps?: number
   /** Maximum characters in one complete model-visible reminder; defaults to 16384. */
   maxReminderChars?: number
+  /**
+   * Completed model steps without an unfinished list before a nudge to start one for multi-step work;
+   * 0, the default, disables the nudge. Each later nudge in the same turn waits twice as long as the previous one.
+   */
+  emptyListIntervalSteps?: number
+  /** Maximum nudges per turn while no unfinished list exists, including the prompt nudge; defaults to 2. */
+  emptyListMaxPerTurn?: number
+  /**
+   * Whether a step whose entering user message looks multi-deliverable (three or more list items or file names, or
+   * two or more sequencing words such as "then") gets a nudge to start a list before the model acts; defaults to false.
+   */
+  promptNudge?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-todo -->
@@ -6175,8 +6439,14 @@ export interface Config {
   fetchTimeoutMs?: number
   /** Cooperative timeout budget (ms) for `web_search`. Defaults to 30000. */
   searchTimeoutMs?: number
-  /** Cap on source characters converted and complete `web_fetch` output characters. Defaults to 200000. */
+  /** Cap on complete `web_fetch` output characters (and on source characters for values recorded before paging). Defaults to 200000. */
   fetchMaxOutputChars?: number
+  /** `max_length` of a `web_fetch` page when the call omits it. Defaults to 20000. */
+  fetchDefaultMaxLength?: number
+  /** Largest `max_length` a `web_fetch` call may request. Defaults to 50000. */
+  fetchMaxLength?: number
+  /** Cap on source characters rendered synchronously before paging. Defaults to 1000000. */
+  fetchMaxSourceChars?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-web -->
@@ -6436,6 +6706,24 @@ export interface Config {
   maxRedirects?: number
   /** `User-Agent` header sent on every request. */
   userAgent?: string
+  /** Allow loopback, private, link-local and other non-public destinations. Defaults to false. */
+  allowPrivateNetwork?: boolean
+  /** Hosts (`name` or `name:port`) reachable even when non-public, such as `localhost:5173`. */
+  allowedHosts?: string[]
+  /** Refuse URLs the destination's robots.txt disallows for this user agent. Defaults to true. */
+  respectRobotsTxt?: boolean
+  /** Lifetime of a cached robots.txt policy per origin in milliseconds. */
+  robotsCacheTtlMs?: number
+  /** Sustained requests per second to one host. */
+  rateLimitPerSecond?: number
+  /** Requests one host may receive back to back. */
+  rateLimitBurst?: number
+  /** Longest `Retry-After` waited out once before failing, in milliseconds. */
+  maxRetryWaitMs?: number
+  /** Lifetime of a cached successful response in milliseconds; 0 disables the cache. */
+  cacheTtlMs?: number
+  /** Responses kept in the cache. */
+  cacheMaxEntries?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-fetch-http -->
@@ -6469,6 +6757,51 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-deepseek -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web-search-open -->
+<a id="deepseek-aidsh-web-search-open"></a>
+
+## `@deepseek-ai/dsh-web-search-open`
+
+- `inject`: `web`
+- `source`: [`packages/web/web-search-open/src/index.ts`](../packages/web/web-search-open/src/index.ts)
+
+```ts config-catalog
+/** Plugin config. */
+export interface Config {
+  /** Request timeout in milliseconds. */
+  timeoutMs?: number
+  /** Results requested when a search names no bound. */
+  count?: number
+  /** `User-Agent` sent to every backend. */
+  userAgent?: string
+  /** Self-hosted SearXNG instance. */
+  searxng?: SearxngConfig
+  /** Brave Search API. */
+  brave?: KeyedApiConfig
+  /** Tavily API. */
+  tavily?: KeyedApiConfig
+}
+
+/** SearXNG settings. */
+export interface SearxngConfig {
+  /** Instance URL, such as `http://127.0.0.1:8888`; empty leaves the provider unusable. The instance must enable JSON output. */
+  baseUrl?: string
+  /** SearXNG `safesearch`: 0 off, 1 moderate, 2 strict. */
+  safesearch?: number
+  /** SearXNG `language`, such as `all` or `en`. */
+  language?: string
+}
+
+/** Settings of a keyed search API. */
+export interface KeyedApiConfig {
+  /** API origin. */
+  baseUrl?: string
+  /** Name of the environment variable that holds the API key; the key itself never appears in config. */
+  apiKeyEnv?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-open -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-webhook-github -->
 <a id="deepseek-aidsh-webhook-github"></a>
@@ -6553,6 +6886,25 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-working-directory -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-working-directory-context -->
+<a id="deepseek-aidsh-working-directory-context"></a>
+
+## `@deepseek-ai/dsh-working-directory-context`
+
+- `inject`: `systemPrompt` · `workingDirectory`
+- `source`: [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts)
+
+```ts config-catalog
+/** Environment entry policy. */
+export interface Config {
+  /** Add the optional environment entry (platform, shell tool, git snapshot); defaults to false. */
+  environment?: boolean
+  /** Milliseconds each git command may run before the snapshot reports git as unavailable; defaults to 3000. */
+  gitTimeoutMs?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-working-directory-context -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-workspace -->
 <a id="deepseek-aidsh-workspace"></a>
@@ -6749,7 +7101,6 @@ export interface Config {
 | `@deepseek-ai/dsh-tools` | `systemPrompt` | [`packages/core/tools/src/index.ts`](../packages/core/tools/src/index.ts) |
 | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
 | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
-| `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
 <!-- END GENERATED config-catalog:no-config -->
 
 ## Seam 包（不可直接加载）

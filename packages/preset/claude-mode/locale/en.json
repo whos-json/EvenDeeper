@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Claude mode",
+    "description": "Routes each request to an answer, a direct change or coordinated delegation, with typed subagents and custom agent files."
+  }
+}

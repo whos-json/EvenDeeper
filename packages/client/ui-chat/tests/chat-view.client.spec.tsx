@@ -1434,6 +1434,28 @@ describe('ChatView', () => {
     }
   })
 
+  it('names the trailing open group live tool call in the running status', withClock(4_000, () => {
+    const snapshot = chatSnapshotFixture({ nodes: [assistant(1, 'working')], turnTimings: new Map([[1, { startTime: 0 }]]) })
+    const h = makeHarness({}, { running: true }, snapshot)
+    const key = 'live-tool' as GroupKey
+    const groups = new ConversationGroupStore<ProcessGroupData>()
+    const install = (summary: ProcessGroupData['summary'], closed = false): void => {
+      groups.prepareAndInstall({
+        entries: [{ kind: 'group', key }],
+        groups: { kind: 'replace', snapshots: [{
+          key, members: [{ kind: 'node', key: snapshot.order[0] as NodeKey }], data: { turn: 1, closed, summary },
+        }] },
+      }, key => snapshot.nodes.get(key))
+      groups.publish()
+    }
+    install({ counts: [{ kind: 'commands', count: 1 }], running: 'commands', runningDetail: 'pwd' })
+    h.setGrouped(groups)
+    const view = render(<h.ChatView {...h.props} />)
+    expect(runningContent(view.container)?.textContent).toBe('正在运行命令，用时 4秒 ···')
+    act(() => { install({ counts: [{ kind: 'commands', count: 1 }], running: undefined, runningDetail: '' }) })
+    expect(runningContent(view.container)?.textContent).toBe('深度求索中，用时 4秒 ···')
+  }))
+
   it('passes independently keyed group parts to business Node renderers', () => {
     const snapshot = chatSnapshotFixture({ nodes: [assistant(1, 'answer')] })
     const h = makeHarness({}, {}, snapshot)
@@ -3218,6 +3240,25 @@ describe('ChatView', () => {
     expect(toggle.textContent).toBe('已完成，用时 5秒')
     expect(processRow.getAttribute('hidden')).toBeNull()
   }))
+
+  it('renders and announces only the duration-free label while elapsed time is hidden', async () => {
+    const process = reasoningAssistant(2, 'inspect', 1, 1)
+    const h = makeHarness({
+      nodes: [user(1, 'question'), process, assistant(4, 'settled answer', 1, 2)],
+      running: false,
+      turnTimings: new Map([[1, { startTime: 0 }]]),
+      turnEnds: new Map([[1, 5]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(turnProcessControl(view.container)!.textContent).toBe('已完成，用时 5秒')
+    await act(async () => { document.documentElement.setAttribute('data-even-hide-duration', '') })
+    try {
+      expect(turnProcessControl(view.container)!.textContent).toBe('已完成')
+    } finally {
+      await act(async () => { document.documentElement.removeAttribute('data-even-hide-duration') })
+    }
+    expect(turnProcessControl(view.container)!.textContent).toBe('已完成，用时 5秒')
+  })
 
   it('preserves whole-Turn folding and manual expansion across work-details modes', () => {
     const process = reasoningAssistant(2, 'inspect', 1, 1)

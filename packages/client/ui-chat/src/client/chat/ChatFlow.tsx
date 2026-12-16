@@ -44,6 +44,10 @@ export const ChatFlow = memo(function ChatFlow({
     return (location?.kind === 'turn' || location?.kind === 'step') && location.turn.status === 'open'
   })
   const holding = !running && latestTurnOpen
+  const tailEntry = entries.at(-1)
+  // A trailing open process group names the in-flight tool call; streamed text after it falls back to the generic label.
+  const activity = useChatGroup(tailEntry?.kind === 'group' ? tailEntry.key : '',
+    group => group?.data.closed === false ? group.data.summary.running : undefined)
   const seatProps = {
     nodeStore, useChatNode, useChatNodeBottom, useChatNodeProcess, usePresentation,
     useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
@@ -80,8 +84,7 @@ export const ChatFlow = memo(function ChatFlow({
     else if (isTranscriptEcho(item)) openingRows.push(row)
     else pendingRows.push(row)
   }
-  const tail = entries.at(-1)
-  const node = tail?.kind === 'node' ? nodeStore.get(tail.key) : undefined
+  const node = tailEntry?.kind === 'node' ? nodeStore.get(tailEntry.key) : undefined
   // An empty opening control follows the echoes that lead its Turn.
   // All rows share this keyed list so inserting the control keeps the echoes mounted.
   if (node?.kind === 'turn-process' && node.location.kind === 'turn'
@@ -94,7 +97,7 @@ export const ChatFlow = memo(function ChatFlow({
   return [
     ...rows, ...leadingRows, ...openingRows,
     ...running || holding ? [<RunningStatus key="running" startTime={runningStartTime} paused={disconnected}
-      holding={holding} t={t} />] : [],
+      holding={holding} activity={activity} t={t} />] : [],
     ...pendingRows,
   ]
 })

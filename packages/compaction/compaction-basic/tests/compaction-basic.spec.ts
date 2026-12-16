@@ -341,6 +341,8 @@ describe('compact configuration and defaults', () => {
       maxOverflowRetries: 1,
       modelPolicies: [],
       auto: true,
+      manifestFiles: 20,
+      manifestOutputChars: 2_000,
     })
     expect(Object.isFrozen(resolved)).toBe(true)
   })
@@ -1905,6 +1907,31 @@ describe('model-switch pressure', () => {
       .toHaveLength(1)
   })
 
+  it('summarizes with the destination when the previous route is no longer configured', async () => {
+    const ctx = new Context()
+    void new LlmRuntime(ctx)
+    new PersistedSessionDataService(ctx)
+    new SessionProjectionRegistry(ctx)
+    void new TokenMeter(ctx)
+    onTestFinished(() => ctx.fiber.dispose())
+    class SmallScriptedAdapter extends ScriptedAdapter {
+      override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+        return Promise.resolve({ provider, id: model, name: model, context: { contextWindow: 1_000 } })
+      }
+    }
+    const destination = new SmallScriptedAdapter([{ type: 'text', text: 'checkpoint' }])
+    // The route that answered the history (MODEL) has no adapter any more.
+    ctx.llm.registerAdapter(['small'], destination)
+    void new BasicCompactionEngine(ctx, { headroomTokens: 0, maxTokens: 32, thresholdRatio: 0.5, retainTokens: 100 })
+    const session = await conversation(fixtureCtx, 4, 'fixture '.repeat(80))
+    const selected = { provider: 'small', model: 'small' }
+
+    await expect(request(ctx, session, selected)).resolves.toEqual(selected)
+
+    expect(destination.lastOptions).toMatchObject({ provider: 'small', model: 'small', purpose: 'compaction' })
+    expect(ctx.tokenMeter.measure(session, { config: selected }).totalTokens).toBeLessThan(500)
+  })
+
   it('carries a caller-set output reservation into the destination window with its retention policy', async () => {
     const { ctx, adapter } = harness({
       modelPolicies: [{ provider: 'small', model: 'small', retainTokens: 0 }],
@@ -2759,5 +2786,122 @@ describe('route-priced image pressure', () => {
       .filter(node => result?.shadowedSeqs.includes(node.seq))
       .reduce((total, node) => total + node.heuristicTokens, 0)
     expect(summaryEvent?.data.shadowedTokenCount).toBe(shadowedHeuristic)
+  })
+})
+
+/** One closed turn whose single step runs the given tool calls with their results. */
+function toolTurn(
+  session: Session,
+  turn: number,
+  calls: ReadonlyArray<{ name: string; args: Record<string, unknown>; result: string; isError?: boolean }>,
+): void {
+  session.append('turn/start', { turn })
+  session.append('user/message', createUserMessage({
+    content: [{ type: 'text', text: `request ${turn} `.repeat(200) }],
+    source: { kind: 'user' },
+  }), { surfaceOp: 'append' })
+  session.append('step/start', { turn, step: 1 })
+  if (session.requestHeader() === undefined) {
+    session.append('request/header', { header: { config: { provider: MODEL, model: MODEL } }, reason: 'initial' })
+  }
+  const ids = calls.map((_call, index) => brandString<ToolCallId>(`call-${turn}-${index}`))
+  session.append('assistant/message', {
+    stream: [],
+    turn,
+    step: 1,
+    message: createMessage({
+      role: 'assistant',
+      content: calls.map((call, index) => ({
+        type: 'tool-call' as const, id: ids[index]!, name: call.name, arguments: JSON.stringify(call.args),
+      })),
+      source: { kind: 'model', provider: MODEL, model: MODEL },
+    }),
+  }, { surfaceOp: 'append' })
+  for (const [index, call] of calls.entries()) {
+    const callId = ids[index]!
+    session.append('tool/call', { turn, step: 1, callId, name: call.name, arguments: JSON.stringify(call.args) })
+    session.append('tool/result', {
+      turn,
+      step: 1,
+      message: createToolResultMessage({
+        callId,
+        content: [{ type: 'text', text: call.result }],
+        isError: call.isError ?? false,
+      }),
+    }, { surfaceOp: 'append' })
+  }
+  session.append('step/end', { turn, step: 1 })
+  session.append('turn/end', { turn, reason: { kind: 'completed' } })
+}
+
+function checkpointText(session: Session): string {
+  const head = session.deriveMessages()[0]!
+  return head.content.map(block => block.type === 'text' ? block.text : '').join('\n')
+}
+
+describe('checkpoint file and failure manifest', () => {
+  it('lists touched files with line ranges and the latest failing output, and carries both across a later compaction', async () => {
+    const compact = service()
+    const session = await createDetachedSession(fixtureCtx, { id: brandString<SessionId>('manifest') })
+    toolTurn(session, 1, [
+      { name: 'read', args: { file_path: 'src/a.ts', offset: 10, limit: 50 }, result: 'a '.repeat(300) },
+      { name: 'edit', args: { file_path: 'src/b.ts', old_string: 'x', new_string: 'y' }, result: 'edited' },
+    ])
+    toolTurn(session, 2, [
+      { name: 'bash', args: { command: 'pnpm test' }, result: `${'noise '.repeat(400)}FAIL tests/a.spec.ts\n[exit code: 1]` },
+    ])
+    session.append('turn/start', { turn: 3 })
+    const first = [...session.surface.nodes]
+    await compact.compactRegion(first[0]!, first.at(-1)!, agent(session, MODEL), SIGNAL)
+
+    const once = checkpointText(session)
+    expect(once).toContain('<recent-files>')
+    expect(once).toContain('- "src/a.ts" via read lines 10-59')
+    expect(once).toContain('- "src/b.ts" via edit')
+    expect(once).toContain('<latest-failure tool="bash">')
+    expect(once).toContain('FAIL tests/a.spec.ts\n[exit code: 1]')
+    expect(once.length).toBeLessThan(4_000)
+
+    session.append('turn/end', { turn: 3, reason: { kind: 'completed' } })
+    toolTurn(session, 4, [
+      { name: 'read', args: { file_path: 'src/c.ts' }, result: 'c '.repeat(300) },
+      { name: 'read', args: { file_path: 'src/a.ts', offset: 1, limit: 5 }, result: 'a '.repeat(300) },
+    ])
+    session.append('turn/start', { turn: 5 })
+    const second = [...session.surface.nodes]
+    await compact.compactRegion(second[0]!, second.at(-1)!, agent(session, MODEL), SIGNAL)
+
+    const twice = checkpointText(session)
+    expect(twice).toContain('- "src/b.ts" via edit')
+    expect(twice).toContain('- "src/c.ts" via read')
+    // A newer call on a path moves it last and replaces its range.
+    expect(twice).toMatch(/"src\/c\.ts" via read\n- "src\/a\.ts" via read lines 1-5\n/)
+    expect(twice).toContain('FAIL tests/a.spec.ts')
+  })
+
+  it('clears a failure once the same tool later succeeds', async () => {
+    const session = await createDetachedSession(fixtureCtx, { id: brandString<SessionId>('manifest-clear') })
+    toolTurn(session, 1, [
+      { name: 'bash', args: { command: 'tsc' }, result: `${'e '.repeat(400)}error TS2322\n[exit code: 2]` },
+      { name: 'bash', args: { command: 'tsc' }, result: `${'ok '.repeat(400)}\n[exit code: 0]` },
+      { name: 'read', args: { path: 'README.md', view_range: [3, -1] }, result: 'r '.repeat(300) },
+    ])
+    session.append('turn/start', { turn: 2 })
+    const nodes = [...session.surface.nodes]
+    await service().compactRegion(nodes[0]!, nodes.at(-1)!, agent(session, MODEL), SIGNAL)
+    const text = checkpointText(session)
+    expect(text).not.toContain('<latest-failure')
+    expect(text).toContain('- "README.md" via read lines 3-')
+
+  })
+
+  it('omits both manifest parts when their caps are zero', async () => {
+    const disabled = await createDetachedSession(fixtureCtx, { id: brandString<SessionId>('manifest-off') })
+    toolTurn(disabled, 1, [{ name: 'read', args: { file_path: 'x.ts' }, result: 'x '.repeat(300), isError: true }])
+    disabled.append('turn/start', { turn: 2 })
+    const off = [...disabled.surface.nodes]
+    await service({ auto: false, manifestFiles: 0, manifestOutputChars: 0 })
+      .compactRegion(off[0]!, off.at(-1)!, agent(disabled, MODEL), SIGNAL)
+    expect(checkpointText(disabled)).not.toMatch(/recent-files|latest-failure/)
   })
 })

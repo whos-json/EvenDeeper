@@ -917,13 +917,15 @@
   }
 }
 .root:not(.collapsed) .newSession {
-  background: #4957d6;
-  color: white;
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary-inverted);
   font-weight: 600;
   border-color: transparent;
-  box-shadow: 0 3px 8px #334bd921;
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--dsw-alias-state-business-primary) 13%, transparent);
 }
-.root:not(.collapsed) .newSession:hover { background: #3948c4; }
+@media (hover: hover) {
+  .root:not(.collapsed) .newSession:hover { filter: brightness(0.92); }
+}
 .root:not(.collapsed) .brandMark img { width: 30px; height: 30px; }
 .brandName { letter-spacing: -0.035em; }
 .root:not(.collapsed) { --dsh-sidebar-label-gap: 9px; }

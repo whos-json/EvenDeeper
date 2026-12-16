@@ -1,0 +1,103 @@
+# Bilingual-pair consistency record for CHANGES-FROM-DSH.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/CHANGES-FROM-DSH.md
+/changes-from-deepseek-harness:
+  en: 1d25f9b9b748529b
+  zh: a26fdce46cddd5ea
+/changes-from-deepseek-harness/contents:
+  en: 347751a14827be43
+  zh: 981a71b0d49762d0
+/changes-from-deepseek-harness/how-to-read-this-page:
+  en: f9e7336bf50eba10
+  zh: 55b83120e4e25133
+/changes-from-deepseek-harness/changes-by-implementation-area:
+  en: 4b9e3838f76bac4c
+  zh: 973f8b3faf27aff6
+/changes-from-deepseek-harness/changes-by-implementation-area/branding:
+  en: 8f76f62b23f5992b
+  zh: d072fee85903ecff
+/changes-from-deepseek-harness/changes-by-implementation-area/instructions-and-memory:
+  en: b7fd8e41c06a15de
+  zh: 0215d5d5730cb985
+/changes-from-deepseek-harness/changes-by-implementation-area/task-list-and-continuation:
+  en: 9dac395dd7c2a805
+  zh: c96deca38950c73e
+/changes-from-deepseek-harness/changes-by-implementation-area/hooks:
+  en: c3342653638a2129
+  zh: 1a9ea63e9bb11e4a
+/changes-from-deepseek-harness/changes-by-implementation-area/permissions-and-read-before-edit:
+  en: 7176575269e368b2
+  zh: f79f9d4e40e687cc
+/changes-from-deepseek-harness/changes-by-implementation-area/subagents:
+  en: b380db515e336416
+  zh: 1e40743087d584df
+/changes-from-deepseek-harness/changes-by-implementation-area/context-compaction-caching-thinking:
+  en: 0be2c061d6123cee
+  zh: 0ec0ce9c54190d8e
+/changes-from-deepseek-harness/changes-by-implementation-area/loop-control:
+  en: 14cbf9c029303b42
+  zh: 6fe375397ba217da
+/changes-from-deepseek-harness/changes-by-implementation-area/modes-and-tools:
+  en: e10b9987fc114638
+  zh: c16b982e0c741e1e
+/changes-from-deepseek-harness/changes-by-implementation-area/preview-verification-and-background-work:
+  en: c81afc8fa40fbace
+  zh: 9e1d4d627270b2b3
+/changes-from-deepseek-harness/changes-by-implementation-area/settings-and-client-ui:
+  en: f671a86c9aab0cbb
+  zh: 51d448680f7885d7
+/changes-from-deepseek-harness/changes-by-implementation-area/packaging-and-tools:
+  en: 1817633134cce836
+  zh: 52482454038fe82a
+/changes-from-deepseek-harness/individual-improvements-and-bug-fixes:
+  en: 5539e16da7909476
+  zh: dae8aecd72e8df9b
+/changes-from-deepseek-harness/measured-effect:
+  en: 753b849b9066242a
+  zh: 9f7fdce09b2fc0d1
+/changes-from-deepseek-harness/porting-the-changes-to-other-harnesses:
+  en: 1e4a957b999b514f
+  zh: 711d34e9d7459901
+/changes-from-deepseek-harness/porting-the-changes-to-other-harnesses/harness-agnostic-ideas-vs-evendeeper-plumbing:
+  en: 8ec16b6760f3e62f
+  zh: 2bafb13362243a7e
+/changes-from-deepseek-harness/porting-the-changes-to-other-harnesses/equivalent-hook-points:
+  en: 3c74d3c19b51cd44
+  zh: c755e49b12440d71
+/changes-from-deepseek-harness/updating-to-a-new-deepseek-harness-release:
+  en: 6379a9d7740537fb
+  zh: 9fcf6542fe20d7df
+/changes-from-deepseek-harness/updating-to-a-new-deepseek-harness-release/prefer-overlays:
+  en: 67285d75c02a2abd
+  zh: 4eb41d6d14b72fc2
+/changes-from-deepseek-harness/updating-to-a-new-deepseek-harness-release/upstream-files-patched-in-place:
+  en: 29294790d1c327e4
+  zh: 0d40c38db84b10f2
+/changes-from-deepseek-harness/updating-to-a-new-deepseek-harness-release/workflow:
+  en: a37b98be51e144da
+  zh: 50bd8e49b21b8e69
+/changes-from-deepseek-harness/updating-to-a-new-deepseek-harness-release/gates-and-uat-rerun-checklist:
+  en: 9a8eab02f9255bfe
+  zh: 7131d6ef5301eca9
+/changes-from-deepseek-harness/related-topics:
+  en: 1fabb4c9124acfb5
+  zh: ff3caf42e0e094c9
+/changes-from-deepseek-harness/related-topics/licence-and-notices:
+  en: d7387f60700c2f1d
+  zh: 37d1c151a121be76
+/changes-from-deepseek-harness/related-topics/config-migration-for-existing-dsh-profiles:
+  en: e082ec730c8e1502
+  zh: 18911fbd9b87211d
+/changes-from-deepseek-harness/related-topics/running-the-uat-against-any-openai-compatible-server:
+  en: 25f966bec2268250
+  zh: 9526de7b430f45e2
+/changes-from-deepseek-harness/related-topics/known-gaps-vs-claude-code:
+  en: a0e88359380d684e
+  zh: 18c8db71f0c8fc4a
+/changes-from-deepseek-harness/related-topics/security-notes:
+  en: 01568f5c9b363407
+  zh: efca2b51c03346d5
+/changes-from-deepseek-harness/related-topics/model-dependence:
+  en: 600b7f643310628d
+  zh: 4e2ab35bf0612642

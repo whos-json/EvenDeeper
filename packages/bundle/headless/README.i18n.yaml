@@ -29,6 +29,9 @@
 /deepseek-ai-dsh-headless/use-this-package/supervising-implementation-tasks:
   en: b10dee3026e8d999
   zh: 63eda004e228a48a
+/deepseek-ai-dsh-headless/use-this-package/bounding-unattended-runs:
+  en: 5ea0a8b2f5aaeb76
+  zh: 41f13c520879e335
 /deepseek-ai-dsh-headless/use-this-package/experimental-auto-review:
   en: ac060bf78cf157b6
   zh: 5e099abb8c10b96b
@@ -48,14 +51,14 @@
   en: 68df6f50104ae2a2
   zh: 77cc51967910415c
 /deepseek-ai-dsh-headless/understand-the-implementation/patch-surface-over-base:
-  en: 481ed8a3f6351d85
-  zh: bf91e61c6a076715
+  en: a8c253868cea1294
+  zh: dcd37b08bddec8ce
 /deepseek-ai-dsh-headless/understand-the-implementation/exit-mapping:
-  en: c2466d3d8a26177a
-  zh: b75743bfa2e7723a
+  en: ea3787d547ac5606
+  zh: 089c663204e81c8f
 /deepseek-ai-dsh-headless/understand-the-implementation/source-map:
-  en: fbda2df5fd109682
-  zh: 3a92aec4d9dfd9c8
+  en: ce8efd23aac1fe90
+  zh: 75a3850b0d886bef
 /deepseek-ai-dsh-headless/further-exploration:
   en: 65aebf0f8ab3047c
   zh: 85616d3859073c4b

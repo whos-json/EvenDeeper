@@ -8,6 +8,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import { scopeChainOf, scopeOf } from '@deepseek-ai/dsh-scope'
 import { FsError } from '@deepseek-ai/dsh-fs'
 import type { FsObservation, FsTarget, FsVersion, FsWriteIntent } from '@deepseek-ai/dsh-fs'
 import type { FsObservationActor } from './types.ts'
@@ -110,10 +111,21 @@ export const name = 'fs-observation-policy'
  * Register the four `fs/*` listeners. No `inject` — this plugin reads no
  * services; it operates only on its own `WeakMap`. The waterfalls are unbound
  * (the tool dispatches them with no `this`), so the listeners take the raw
- * `(target, actor, next)` arguments.
+ * `(target, actor, next)` arguments. Mounted in a scoped context, such as an
+ * agent preset's plugin list, the intent listeners decide only for actors whose
+ * agent scope chain contains that scope and delegate every other actor to `next()`.
+ * @param ctx - the mounting context; its scope tag, when present, limits which agents the policy governs.
  */
 export function apply(ctx: Context): void {
   const gate = new ObservedStateGate()
+  const scope = scopeOf(ctx)
+  // Unbound waterfalls reach listeners in every scope, so a scoped policy filters by the acting agent's scope chain.
+  const governs = (actor: object | undefined): boolean => {
+    if (scope === undefined) return true
+    // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- The analyzers disagree on this weak type.
+    const agent = (actor as FsObservationActor | undefined)?.agent
+    return agent !== undefined && scopeChainOf(agent).includes(scope)
+  }
 
   ctx.effect(() => () => {
     // Drop all recorded state on disposal so a reloaded plugin starts clean
@@ -122,15 +134,15 @@ export function apply(ctx: Context): void {
     gate.clear()
   }, 'fs-observation-policy observed-state teardown')
 
-  // fs/write-intent: occupy the single decision slot — do NOT call next().
+  // fs/write-intent: for a governed actor, occupy the single decision slot without calling next().
   // Deferred through Promise.resolve().then so the declared Promise return type
   // holds (a throw rejects, never escapes synchronously through the waterfall).
-  ctx.on('fs/write-intent', (target, actor) => Promise.resolve().then(() => gate.writeIntent(target, actor)))
+  ctx.on('fs/write-intent', (target, actor, next) => Promise.resolve().then(() => governs(actor) ? gate.writeIntent(target, actor) : next()))
 
-  // fs/edit-intent: occupy the single decision slot — do not call next().
-  ctx.on('fs/edit-intent', (target, actor) => Promise.resolve().then(() => gate.editIntent(target, actor)))
+  // fs/edit-intent and fs/delete-intent: the same governed-actor decision slot.
+  ctx.on('fs/edit-intent', (target, actor, next) => Promise.resolve().then(() => governs(actor) ? gate.editIntent(target, actor) : next()))
 
-  ctx.on('fs/delete-intent', (target, actor) => Promise.resolve().then(() => gate.deleteIntent(target, actor)))
+  ctx.on('fs/delete-intent', (target, actor, next) => Promise.resolve().then(() => governs(actor) ? gate.deleteIntent(target, actor) : next()))
 
   // fs/observed must remain synchronous and non-throwing: emit does not await
   // promises, and successful mutations have already committed. WeakMap.set

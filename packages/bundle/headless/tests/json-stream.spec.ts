@@ -146,6 +146,26 @@ describe('--json projection', () => {
     expect(test.parsed().map(event => event.type)).toEqual(['session'])
   })
 
+  it('reports a scheduled model retry as a retrying status with its delay', () => {
+    const test = harness()
+    const retry = (code: string, delayMs: number): SessionEvent => ({
+      type: 'llm/retry',
+      data: { turn: 1, step: 2, retry: 7, delayMs, failure: { code, message: 'x' } },
+    }) as unknown as SessionEvent
+    test.emitSession(retry('TRANSPORT', 29_500))
+    test.emitSession(retry('SERVER', 1_000))
+    expect(test.parsed().slice(1)).toEqual([
+      {
+        type: 'status', phase: 'retrying', turn: 1, step: 2, retry: 7, delayMs: 29_500, code: 'TRANSPORT',
+        message: 'model server unreachable, retrying in 30s',
+      },
+      {
+        type: 'status', phase: 'retrying', turn: 1, step: 2, retry: 7, delayMs: 1_000, code: 'SERVER',
+        message: 'model request failed (SERVER), retrying in 1s',
+      },
+    ])
+  })
+
   it('attaches step usage to step_end and omits it when absent', () => {
     const test = harness()
     test.emitSession({ type: 'step/end', data: { turn: 1, step: 1 } } as unknown as SessionEvent)

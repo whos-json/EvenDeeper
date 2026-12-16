@@ -213,7 +213,7 @@ describe('search tools over the real subprocess service + the packaged rg', () =
 
   describe('grep', () => {
     it.each([undefined, ''])('greps without a file filter when include is %j', async (include) => {
-      const result = await call('grep', { pattern: 'alpha', ...include !== undefined ? { include } : {} }, agent())
+      const result = await call('grep', { output_mode: 'content', pattern: 'alpha', ...include !== undefined ? { include } : {} }, agent())
       expect(result.isError).toBe(false)
       const output = text(result)
       expect(output).toContain('Found 3 matches')
@@ -222,12 +222,20 @@ describe('search tools over the real subprocess service + the packaged rg', () =
     })
 
     it('greps a single FILE target', async () => {
-      const result = await call('grep', { pattern: 'alpha', path: 'notes.md' }, agent())
+      const result = await call('grep', { output_mode: 'content', pattern: 'alpha', path: 'notes.md' }, agent())
       expect(text(result)).toBe('Found 1 match\n\nnotes.md\nLine 1: alpha appears here too')
     })
 
+    it('real rg honors -i, type, multiline, and context in content mode', async () => {
+      expect(text(await call('grep', { pattern: 'ALPHA', '-i': true, type: 'md' }, agent()))).toBe('Found 1 file\n\nnotes.md')
+      expect(text(await call('grep', { output_mode: 'content', pattern: 'alpha = 1\\n// TODO', multiline: true, path: 'src' }, agent())))
+        .toContain('Line 1: export const alpha = 1')
+      expect(text(await call('grep', { output_mode: 'content', pattern: 'TODO', '-B': 1, path: 'src' }, agent())))
+        .toContain('Line 1- export const alpha = 1\nLine 2: // TODO: refit alpha')
+    })
+
     it('greps a directory target with an include filter', async () => {
-      const result = await call('grep', { pattern: 'alpha', path: '.', include: '*.ts' }, agent())
+      const result = await call('grep', { output_mode: 'content', pattern: 'alpha', path: '.', include: '*.ts' }, agent())
       const output = text(result)
       expect(output).toContain('alpha.ts')
       expect(output).not.toContain('notes.md')
@@ -240,7 +248,7 @@ describe('search tools over the real subprocess service + the packaged rg', () =
       // The canary name carries no path so the regex stays valid on every
       // platform (a Windows path's backslashes would be regex escapes).
       const canary = join(dir, 'pwned')
-      const result = await call('grep', { pattern: '$(touch pwned)' }, agent())
+      const result = await call('grep', { output_mode: 'content', pattern: '$(touch pwned)' }, agent())
       expect(result.isError).toBe(false) // exit 1: found nothing, executed nothing
       expect(text(result)).toBe('No matches found')
       expect(existsSync(canary)).toBe(false)
@@ -248,18 +256,18 @@ describe('search tools over the real subprocess service + the packaged rg', () =
 
     it('a leading-dash pattern is a pattern, not a flag', async () => {
       await writeFile(join(dir, 'dashes.txt'), 'value --flag value\n')
-      const result = await call('grep', { pattern: '--flag', path: 'dashes.txt' }, agent())
+      const result = await call('grep', { output_mode: 'content', pattern: '--flag', path: 'dashes.txt' }, agent())
       expect(text(result)).toBe('Found 1 match\n\ndashes.txt\nLine 1: value --flag value')
     })
 
     it('classifies a real rg regex error as SEARCH_INVALID_PATTERN', async () => {
-      const result = await call('grep', { pattern: '(unclosed' })
+      const result = await call('grep', { output_mode: 'content', pattern: '(unclosed' })
       expect(result.isError).toBe(true)
       expect(result.error).toMatchObject({ info: { code: 'SEARCH_INVALID_PATTERN' } })
     })
 
     it('classifies a missing target as SEARCH_FAILED', async () => {
-      const result = await call('grep', { pattern: 'x', path: 'no-such-dir' })
+      const result = await call('grep', { output_mode: 'content', pattern: 'x', path: 'no-such-dir' })
       expect(result.isError).toBe(true)
       expect(result.error).toMatchObject({ info: { code: 'SEARCH_FAILED' } })
     })
@@ -272,7 +280,7 @@ describe('search tools over the real subprocess service + the packaged rg', () =
         await writeFile(unreadable, 'needle in the unreadable file\n')
         await chmod(unreadable, 0o000)
         try {
-          const result = await call('grep', { pattern: 'needle' }, agent())
+          const result = await call('grep', { output_mode: 'content', pattern: 'needle' }, agent())
           expect(result.isError).toBe(false)
           if (result.isError) throw new Error('expected a partial grep success')
           expect(result.value).toMatchObject({ matches: [{ path: 'readable.txt', lineNumber: 1 }] })
@@ -295,7 +303,7 @@ describe('search tools over the real subprocess service + the packaged rg', () =
         const agentObj = { session: { header: { id: 'session-int', cwd: sessionDir } } }
         const globbed = await call('glob', { pattern: '*.ts' }, agentObj)
         expect(text(globbed)).toBe('only-here.ts')
-        const grepped = await call('grep', { pattern: 'sessionFile' }, agentObj)
+        const grepped = await call('grep', { output_mode: 'content', pattern: 'sessionFile' }, agentObj)
         expect(text(grepped)).toContain('only-here.ts\nLine 1: const sessionFile = true')
       } finally {
         await rm(sessionDir, { recursive: true, force: true })

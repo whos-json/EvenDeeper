@@ -15,8 +15,8 @@
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
 /deepseek-ai-dsh-mcp-manager/use-this-package:
-  en: d998aca6983c190e
-  zh: 4f2eac0bbd7ebecc
+  en: ea541d0fab5151a1
+  zh: 2772ef15cc5c94d0
 /deepseek-ai-dsh-mcp-manager/use-this-package/when-to-choose-it:
   en: c6a69efec6b5bd8c
   zh: 63e39cf97578e09c
@@ -24,8 +24,11 @@
   en: 1c7de82eda539390
   zh: 73bfdffac41e5ae9
 /deepseek-ai-dsh-mcp-manager/use-this-package/declaring-a-server-as-its-own-row:
-  en: 83b461b78fcfe43a
-  zh: 9f8c48fe15c1a944
+  en: 58a441ab1c900549
+  zh: 00a4deba7fd8b9c4
+/deepseek-ai-dsh-mcp-manager/use-this-package/servers-from-claude-code-files:
+  en: fe88fabbeed41e1f
+  zh: d1ac3fd9c67127be
 /deepseek-ai-dsh-mcp-manager/use-this-package/managing-configured-servers:
   en: 765209b5639c4be2
   zh: 48211813d2d25afc
@@ -48,8 +51,8 @@
   en: 11d1977fbb442b49
   zh: e11948571f3a1266
 /deepseek-ai-dsh-mcp-manager/understand-the-implementation/source-map:
-  en: a3853c09381759f1
-  zh: f1674ac80026d90f
+  en: 8d78cf3bc56c57d1
+  zh: cde74c833111aafe
 /deepseek-ai-dsh-mcp-manager/understand-the-implementation/lifecycle-notes:
   en: ca31d0c252cc42ac
   zh: e9c4c537a6b10426
@@ -63,8 +66,8 @@
   en: 7a8d0bf11425040b
   zh: b39181f89ba4fbe8
 /deepseek-ai-dsh-mcp-manager/known-limitations-and-deferred-work:
-  en: 723fd17f70901f57
-  zh: a37ff8411e461520
+  en: 09056d01b5e6b3d4
+  zh: 8bcdc75b271f6198
 /deepseek-ai-dsh-mcp-manager/known-limitations-and-deferred-work/dev-note:
   en: 2272617af014e5fd
   zh: 76830af7fb3b1fbc

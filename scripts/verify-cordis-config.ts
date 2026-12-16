@@ -199,7 +199,7 @@ function rowIds(file: string): Set<string> {
 /**
  * Collect rows that cannot be shared between the host and a preset.
  * @param rows - parsed Loader entries, including inserts and groups.
- * @returns ids excluding the executor plugins whose registrations are scope-owned.
+ * @returns ids excluding the executor plugins whose registrations are scope-owned and rows inserted with `disabled: true`.
  */
 export function exclusivePlaneRowIds(rows: unknown): Set<string> {
   const ids = new Set<string>()
@@ -209,7 +209,7 @@ export function exclusivePlaneRowIds(rows: unknown): Set<string> {
       return
     }
     if (!isRecord(value)) return
-    if (typeof value.id === 'string' && typeof value.name === 'string'
+    if (typeof value.id === 'string' && typeof value.name === 'string' && value.disabled !== true
       && value.name !== '@deepseek-ai/dsh-tool-registry-native'
       && value.name !== '@deepseek-ai/dsh-tool-registry-ptc') ids.add(value.id)
     walk(value.insert)

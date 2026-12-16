@@ -95,6 +95,12 @@ dsh headless --permission-mode workspace-write --add-dir "$git_dir" --json - < t
 
 监督者中断进程后，必须等待进程退出再恢复其 Session。非零退出后也要保留事件日志。只有进程退出码为零且 `final.reason.kind === 'completed'` 时，才视为 agent 运行完成；随后单独判断 worker 的任务与检查报告。`tool_result` 的 `completed` 状态表示工具已返回，其中的 shell 命令仍可能以非零退出码结束。
 
+### 限制无人值守运行
+
+三个可选预算让运行优雅停止，而不是无限运行：`--max-steps <n>` 限制整次运行中根 agent 的模型步骤数，`--max-tokens-total <n>` 限制提供方报告的累计输入加输出 token（包括重试的尝试），`--timeout <duration>` 限制从提交任务起的挂钟时间（`500ms`、`90s`、`10m`、`1h`；纯数字表示秒）。`--max-steps` 对应 Claude Code 的 `claude -p --max-turns`：DSH 的一个步骤是一次模型请求及其发起的工具调用，即 Claude Code 计为一个 turn 的内容。runner 配置字段 `maxSteps`、`maxTokensTotal` 与 `timeoutMs` 可在 profile 中设置相同的限制；显式标志优先。
+
+这些预算复用 [subagent 步骤预算](../../subagent/subagent/README.zh.md)：达到限制后，下一个模型步骤会带上一条通知，要求 agent 停止工作，并以 Done、Remaining 与 Findings 为标题回复部分报告；之后的工具调用会被拒绝，该报告成为答案。限制在步骤边界检查，因此已在运行的模型步骤或工具调用会先完成，报告步骤也会在限制之外消耗 token 与时间；`--max-steps n` 在第 `n` 步之后最多再允许一个用于报告的步骤。只统计根 Agent 自身的步骤与 token；subagent 保留各自的步骤预算。预算停止时退出码为 1，并向 stderr 写入 `dsh: <kind>: run budget reached; the answer is a partial report`。使用 `--json` 时，`final.reason` 为 `{ kind: 'max_steps', limit }`、`{ kind: 'max_tokens_total', limit, used }` 或 `{ kind: 'timeout', limitMs }`，并附带 `turnReason`，即报告轮次的持久化原因。可用 `--session-id` 继续剩余工作。
+
 ### Experimental Auto review
 
 如需由模型审查后以完全访问权限执行，请显式启用[无界面监督流程的 Auto review](../../experimental/auto-review/README.zh.md#headless-supervision)，选择 `--permission-mode auto --approval-policy never` 并使用原生工具。Auto 在支持的调用执行前进行审查，不提供文件沙箱。其 JSON 拒绝结果让监督者检查失败并通过 `--session-id` 发送限定范围的修订指令。Headless 没有实时审批响应通道。
@@ -129,11 +135,11 @@ runner 等待整个应用结算（`ctx.get('loader')?.await()`），确保已组
 
 ### 基于 base 的 patch 内容
 
-patch 叠加在 `dsh-base` 之上：继承投影缓存与共享 PTC 运行时，在基础 `system-prompt` 行上设置编码 persona 前缀与独立的 cwd 后缀，继承原生工具执行，并支持 [PTC overlay](../../../apps/cli/config/examples/ptc.yml)，禁用共享的 HMR（热模块替换）行，按已有配置启用基础组合包中的 [agent preset 注册表](../../preset/agent-preset-registry/README.zh.md)，并挂载启动提供方与 runner。注册表维护沿用所读取的 `agentPreset` 投影。缓存为每个已持久化的一次性会话写入检查点，供后续消费方使用；其持久性屏障会在发布缓存行前 flush 所覆盖的日志前缀，因此可能拆分原本会合并的 JSONL 连续段。启动提供方（[`src/startup.ts`](src/startup.ts)）注入 `ctx.cmdlineArgs`（[`dsh-cmdline`](../../boot/cmdline/README.zh.md)），读取任务和调用选项、打印应用自己的 `--help`，并提供 `headlessStartup`；runner 从延迟配置读取任务、Session 标识与输出模式。它直接从 `headlessStartup` 读取显式 CLI 权限预设与审批策略，以 runner 配置作为默认值。sandbox-policy 行也等待此服务，在保留基础模式和工作区默认值的同时接收显式目录授权。
+patch 叠加在 `dsh-base` 之上：继承投影缓存、共享 PTC 运行时与 [Claude Code 钩子桥接](../../experimental/hooks-claude-code/README.zh.md)（钩子来自 `$DSH_HOME/settings.json`），在基础 `system-prompt` 行上设置编码 persona 前缀与独立的 cwd 后缀，继承原生工具执行，并支持 [PTC overlay](../../../apps/cli/config/examples/ptc.yml)，禁用共享的 HMR（热模块替换）行，按已有配置启用基础组合包中的 [agent preset 注册表](../../preset/agent-preset-registry/README.zh.md)，并挂载启动提供方与 runner。注册表维护沿用所读取的 `agentPreset` 投影。缓存为每个已持久化的一次性会话写入检查点，供后续消费方使用；其持久性屏障会在发布缓存行前 flush 所覆盖的日志前缀，因此可能拆分原本会合并的 JSONL 连续段。启动提供方（[`src/startup.ts`](src/startup.ts)）注入 `ctx.cmdlineArgs`（[`dsh-cmdline`](../../boot/cmdline/README.zh.md)），读取任务和调用选项、打印应用自己的 `--help`，并提供 `headlessStartup`；runner 从延迟配置读取任务、Session 标识与输出模式。它直接从 `headlessStartup` 读取显式 CLI 权限预设与审批策略，以 runner 配置作为默认值。sandbox-policy 行也等待此服务，在保留基础模式和工作区默认值的同时接收显式目录授权。
 
 ### 退出映射
 
-最终 `turn/end` 完成时退出码为 0；任何其他结果——aborted、error，或所属区间内没有轮次——退出码为 1。结束原因为 `error` 时还会向 stderr 写入 `dsh: <code>: <message>`。若实时 Agent 失败后没有提交更晚的 `turn/end`，则视为直接驱动器失败，包括汇总轮次的开始或结束无法持久化；更早的已完成轮次不能使该次运行成功。直接驱动器失败（例如 Agent 创建失败或不可用的 `--session-id`）向 stderr 写入 `dsh: <message>` 并退出 1，且在 `--json` 模式下额外发出一个 `error` 事件，不发出 `final` 事件。
+最终 `turn/end` 完成且运行未被预算停止时退出码为 0；任何其他结果——aborted、error，或所属区间内没有轮次——退出码为 1。结束原因为 `error` 时还会向 stderr 写入 `dsh: <code>: <message>`。若实时 Agent 失败后没有提交更晚的 `turn/end`，则视为直接驱动器失败，包括汇总轮次的开始或结束无法持久化；更早的已完成轮次不能使该次运行成功。直接驱动器失败（例如 Agent 创建失败或不可用的 `--session-id`）向 stderr 写入 `dsh: <message>` 并退出 1，且在 `--json` 模式下额外发出一个 `error` 事件，不发出 `final` 事件。
 
 ### 源码地图
 
@@ -142,10 +148,12 @@ patch 叠加在 `dsh-base` 之上：继承投影缓存与共享 PTC 运行时，
 | [`src/index.ts`](src/index.ts) | `headless-runner` 插件：运行流程、Session 解析、输出约定、退出映射 |
 | [`src/startup.ts`](src/startup.ts) | `headless-startup` 提供方：任务输入、Session 标识、权限选项与输出选择 |
 | [`src/json-stream.ts`](src/json-stream.ts) | `--json` 投影：事件词汇、提交点发射、字符串限长 |
+| [`src/budget.ts`](src/budget.ts) | 基于 subagent 停止并报告预算的根 agent 步骤、token 与挂钟预算 |
 | [`cordis.patch.yml`](cordis.patch.yml) | 叠加在 `dsh-base` 之上的一次性 patch |
 | [`tests/headless.spec.ts`](tests/headless.spec.ts) | 运行流程、汇总、flush、Session 沿用与退出映射 |
 | [`tests/json-stream.spec.ts`](tests/json-stream.spec.ts) | 投影顺序、提交点发射、限长与释放 |
 | [`tests/startup.spec.ts`](tests/startup.spec.ts) | 在真实 Loader 树上的命令行解析 |
+| [`tests/budget.spec.ts`](tests/budget.spec.ts) | 在真实 agent 循环上的运行预算：部分报告、`final.reason` 与退出状态 |
 
 </details>
 

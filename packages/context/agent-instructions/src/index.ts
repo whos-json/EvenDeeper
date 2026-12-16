@@ -1,8 +1,8 @@
 /**
  * Workspace instruction loader for AGENTS.md-compatible files.
  *
- * Baseline instructions enter durable context before the first request; successful fs
- * tool touches project nested, changed, and removed instructions into the inbox.
+ * Baseline instructions (user-global plus root-to-cwd) enter durable context before the first request; successful
+ * `read`/`write`/`edit` calls and `grep` matches project nested, changed, and removed instructions into the inbox.
  * Plugin lifecycle reads use the optional `ctx.fs` provider, so providerless products
  * mount it as a no-op. While the Session's tool calls target a non-local execution host,
  * the project chain comes from that execution host's checkout through the optional
@@ -59,6 +59,20 @@ import {
 } from './snapshot.ts'
 
 export { Config, name }
+
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * Asks whether instruction files are withheld from one agent, such as a read-only
+     * explore subagent that must not receive project instructions. A listener returning
+     * `true` makes the agent's steps carry no instruction context.
+     * @mode bail
+     * @param agent - the agent about to take a step.
+     * @param claimed - user messages entering that step, which the Session log may not hold yet.
+     */
+    'agent-instructions/omit'(agent: Agent, claimed: readonly UserMessage[]): boolean | undefined
+  }
+}
 /** Services required by workspace instruction projection. */
 export const inject = ['agents', 'workingDirectory']
 export {
@@ -176,13 +190,35 @@ function sameContextPayload(left: UserMessage, right: UserMessage): boolean {
 
 const FILE_TOUCH_TOOL_NAMES = new Set(['read', 'write', 'edit'])
 
-/** The file a successful file-tool call touched, in the execution host `exec.host` names. */
-function filePathFromExecution(exec: ToolExecution): string | undefined {
-  if (!FILE_TOUCH_TOOL_NAMES.has(exec.name)) return undefined
-  if (typeof exec.arguments !== 'object' || exec.arguments === null) return undefined
-  if (!('file_path' in exec.arguments) || typeof exec.arguments.file_path !== 'string') return undefined
+/**
+ * The files a successful file-tool or `grep` call touched, in the execution host `exec.host` names: the `file_path`
+ * argument of `read`, `write`, and `edit`, or one matched file per distinct directory of a `grep` result.
+ */
+function touchedPathsFromExecution(exec: ToolExecution, result: ToolExecutionResult): string[] {
+  if (exec.name === 'grep') return grepMatchPaths(result)
+  if (!FILE_TOUCH_TOOL_NAMES.has(exec.name)) return []
+  if (typeof exec.arguments !== 'object' || exec.arguments === null) return []
+  if (!('file_path' in exec.arguments) || typeof exec.arguments.file_path !== 'string') return []
   const filePath = exec.arguments.file_path.trim()
-  return filePath.length > 0 ? filePath : undefined
+  return filePath.length > 0 ? [filePath] : []
+}
+
+/** One matched path per distinct parent directory of a `grep` value; nested discovery needs only the directory. */
+function grepMatchPaths(result: ToolExecutionResult): string[] {
+  if (result.isError) return []
+  const value = result.value
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
+  const matches = value.matches
+  if (!Array.isArray(matches)) return []
+  const byDirectory = new Map<string, string>()
+  for (const match of matches) {
+    if (typeof match !== 'object' || match === null || Array.isArray(match)) continue
+    const path = match.path
+    if (typeof path !== 'string' || path.length === 0) continue
+    const directory = nodePath.dirname(path)
+    if (!byDirectory.has(directory)) byDirectory.set(directory, path)
+  }
+  return [...byDirectory.values()]
 }
 
 export function apply(ctx: Context, config: Config): void {
@@ -190,8 +226,8 @@ export function apply(ctx: Context, config: Config): void {
   const instructionVersions: InstructionVersionCache = new WeakMap()
   const baselinePreparations = new WeakMap<Session, BaselinePreparation>()
   const projectionLifecycle = new AbortController()
-  /** A touched path and the target of the call that touched it; undefined for the local host. */
-  type ProjectionTouch = { agent: Agent; path: string; host: ToolHostTarget | undefined }
+  /** The paths one call touched and the target of that call; undefined for the local host. */
+  type ProjectionTouch = { agent: Agent; paths: readonly string[]; host: ToolHostTarget | undefined }
   let execHostSnapshot: {
     readonly execHosts: ExecHostRegistry
     readonly inspect: ExecHostRunner<ProjectSnapshotRequest, ProjectInstructionSnapshot>
@@ -233,6 +269,7 @@ export function apply(ctx: Context, config: Config): void {
     if (resolved.maxBytes <= 0 || !Number.isFinite(resolved.maxBytes)) {
       return undefined
     }
+    if (ctx.bail('agent-instructions/omit', agent, claimed) === true) return undefined
     const fileSystem = ctx.get('fs')
     if (fileSystem === undefined) return undefined
     const content: UserMessage['content'][number][] = []
@@ -255,7 +292,7 @@ export function apply(ctx: Context, config: Config): void {
     if (toolExecHosts?.allowHostSwitch === true) {
       hosts = { userGlobal: toolExecHosts.localAlias, project: host?.id ?? toolExecHosts.localAlias }
     }
-    const touchedPaths = touches.filter(touch => inCheckout(touch, host)).map(touch => touch.path)
+    const touchedPaths = touches.filter(touch => inCheckout(touch, host)).flatMap(touch => touch.paths)
     const cwd = host === undefined ? await ctx.workingDirectory.ensure(agent, signal) : host.cwd
     const request = buildSnapshotRequest(
       agent,
@@ -529,8 +566,8 @@ export function apply(ctx: Context, config: Config): void {
     const touches = executionTouches.get(exec.token) ?? []
     executionTouches.delete(exec.token)
     if (!result.isError && exec.agent !== undefined && !exec.signal.aborted) {
-      const ownPath = filePathFromExecution(exec)
-      if (ownPath !== undefined) touches.push({ agent: exec.agent, path: ownPath, host: exec.host })
+      const paths = touchedPathsFromExecution(exec, result)
+      if (paths.length > 0) touches.push({ agent: exec.agent, paths, host: exec.host })
     }
     if (exec.parent !== undefined) {
       if (touches.length > 0) {

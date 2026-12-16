@@ -36,7 +36,10 @@ import { compareGroupOrder } from './group-order.ts'
 import { createSettingsShellStore } from './shell-store.ts'
 import { SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
-import type { DesktopUpdateBridge } from '../types.ts'
+import type { DesktopPowerBridge, DesktopUpdateBridge } from '../types.ts'
+// Type-only: pulls the uiSession.sessionStatus service merge.
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
+import { followSessionAlerts } from './session-alerts.ts'
 import { DesktopChannelSource, type DesktopChannelSnapshot } from './desktop-channel-source.ts'
 import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
@@ -93,8 +96,32 @@ export function apply(ctx: ClientContext): void {
     ctx.effect(() => preferences.dispose, 'EvenDeeper local preferences')
     ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
       name: 'settings.general.group.display.item', id: 'even-behavior', order: 1, locale: NS,
-      inject: (): BehaviorFace => ({ hooks: { behavior: preferences.store }, changeBehavior: preferences.set }),
+      inject: (): BehaviorFace => ({ hooks: { behavior: preferences.store }, fields: ['duration', 'thinking', 'wrap', 'motion'], changeBehavior: preferences.set }),
     }, BehaviorRows))
+    ctx.slots.inject('settings.general.group.interaction.item', () => ctx.slots.register({
+      name: 'settings.general.group.interaction.item', id: 'even-send-key', order: 1, locale: NS,
+      inject: (): BehaviorFace => ({ hooks: { behavior: preferences.store }, fields: ['ctrlSend'], changeBehavior: preferences.set }),
+    }, BehaviorRows))
+    const power = (globalThis as typeof globalThis & { dshDesktop?: { protocolVersion: number; power?: DesktopPowerBridge } }).dshDesktop
+    const keepAwake = power?.protocolVersion === 1 ? power.power : undefined
+    ctx.slots.inject('settings.general.group.notifications.item', () => ctx.slots.register({
+      name: 'settings.general.group.notifications.item', id: 'even-attention', order: 1, locale: NS,
+      inject: (): BehaviorFace => ({
+        hooks: { behavior: preferences.store },
+        fields: keepAwake === undefined ? ['chime', 'notify'] : ['chime', 'notify', 'awake'],
+        changeBehavior: preferences.set,
+      }),
+    }, BehaviorRows))
+    const message = ctx.locale.bind(NS)
+    ctx.inject(['uiSession.sessionStatus'], (statusCtx) => {
+      statusCtx.effect(() => followSessionAlerts({
+        view: window,
+        status: statusCtx.uiSession.sessionStatus,
+        behavior: preferences.store,
+        message: kind => message(kind === 'finished' ? 'behavior.notify.finished' : 'behavior.notify.input'),
+        ...keepAwake === undefined ? {} : { keepAwake: (active: boolean) => { keepAwake.keepAwake(active) } },
+      }), 'EvenDeeper session alerts')
+    })
   }
   ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
     name: 'settings.general.group.display.item', id: 'developer-tools', order: 15, locale: NS,

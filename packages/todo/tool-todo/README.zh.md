@@ -1,5 +1,5 @@
 ---
-description: "面向 DeepSeek Harness 会话日志的模型侧 todo_write 工具：整表替换、单一会话归属、todos 投影以及默认关闭的过时列表更新提醒，供选择、配置或排查该工具的用户与维护者阅读。"
+description: "面向 DeepSeek Harness 会话日志的模型侧 todo_write 工具：整表替换、单一会话归属、todos 投影、默认关闭的停止时续跑以及默认关闭的列表提醒，供选择、配置或排查该工具的用户与维护者阅读。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-tool-todo` 为 agent（智能体）提供一份可用于规划的结构化任务列表：把多步工作拆成具体任务、标记正在进行的工作、完成后逐项勾掉。列表跨轮次、跨重新打开的会话持续存在，agent 与 UI 始终看到最新计划。一个开关控制是否允许多个任务同时 `in_progress`，可选的 `reminder` 策略（默认关闭）则在列表未更新且经历指定条数 assistant 步骤后，注入围绕第一个未完成条目截取的有界列表片段。每次更新整体替换列表，只有拥有该列表的 agent 会话才能修改。
+`dsh-tool-todo` 为 agent（智能体）提供一份可用于规划的结构化任务列表：把多步工作拆成具体任务、标记正在进行的工作、完成后逐项勾掉。列表跨轮次、跨重新打开的会话持续存在，agent 与 UI 始终看到最新计划。一个开关控制是否允许多个任务同时 `in_progress`，可选的 `continueUntilDone` 开关在仍有未完成 todo 时让轮次继续，可选的 `reminder` 策略（默认关闭）则在列表未更新且经历指定条数 assistant 步骤后注入有界列表片段，并在配置后提示建立第一份列表。每次更新整体替换列表，只有拥有该列表的 agent 会话才能修改。
 
 ## 目录
 
@@ -37,14 +37,20 @@ kind: "package-reference"
 
 `reminder` 为可选配置且默认关闭（`enabled: false`），因此 `dsh-base` 等组合在未显式启用前均保持关闭。当 `reminder.enabled` 为 `true` 时，`intervalSteps` 表示最新 Todo 写入或已交付提醒之后需要完成多少条 `assistant/message` 记录再注入提示（默认 `64`），`maxReminderChars` 按 JavaScript 字符串长度限制完整模型可见提醒（默认 `16384`）。Loader 会拒绝非整数或小于一的间隔，也会拒绝无法保留固定指引与截断提示的过小字符上限。
 
+`continueUntilDone` 为可选项，默认 false；见[停止时续跑](#continuation-at-stop-attempts)。另外三个 `reminder` 字段只在不存在未完成列表时生效：`emptyListIntervalSteps`（默认 `0`，关闭）设置在空列表提醒之前需要多少条没有未完成列表的 assistant 消息，`emptyListMaxPerTurn`（默认 `2`，至少 `1`）限制不存在未完成列表时每轮的提醒数，`promptNudge`（默认 `false`）在列出多个交付物的请求的第一次模型调用之前加入多交付物提醒。EvenDeeper 的 Standard、PTC 与 Claude 预设设置 `continueUntilDone: true`、`reminder.enabled: true`、`emptyListIntervalSteps: 2` 与 `promptNudge: true`。
+
 ```yaml
 - name: '@deepseek-ai/dsh-tool-todo'
   config:
     allowParallelInProgress: true
+    continueUntilDone: true
     reminder:
-      enabled: false
+      enabled: true
       intervalSteps: 64
       maxReminderChars: 16384
+      emptyListIntervalSteps: 2
+      emptyListMaxPerTurn: 2
+      promptNudge: true
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -53,6 +59,10 @@ kind: "package-reference"
 | `reminder.enabled` | `false` | 是否在获准模型步骤中注入过时列表更新提醒 |
 | `reminder.intervalSteps` | `64` | Todo 写入或已交付提醒与下一次提醒之间的 assistant 消息数 |
 | `reminder.maxReminderChars` | `16384` | 一条完整模型可见提醒的字符上限 |
+| `continueUntilDone` | `false` | agent 在仍有未完成 todo 时尝试停止，则在同一轮次内继续 |
+| `reminder.emptyListIntervalSteps` | `0` | 空列表提醒之前没有未完成列表的 assistant 消息数；`0` 表示关闭 |
+| `reminder.emptyListMaxPerTurn` | `2` | 不存在未完成列表时每轮的提醒数，多交付物提醒也计入 |
+| `reminder.promptNudge` | `false` | 在进入的用户文本列出多个交付物的步骤上注入多交付物提醒 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-todo)是每个受支持字段的穷尽式真源。
 
@@ -69,6 +79,15 @@ agent 每次更新都发送完整列表；新列表替换旧列表，因此没�
 当 `reminder.enabled` 为 `true` 时，只有在最新 `todo/write` 至少包含一个 `pending` 或 `in_progress` 条目、其后至少存在 `reminder.intervalSteps` 条 `assistant/message` 记录、且当前 agent 的工具视图仍暴露 `todo_write` 时，提醒才会到期。插件会在下游 `agent/pre-step` listener 接受该步骤后评估这些条件；拒绝或取消不会加入任何内容。
 
 每次 `todo/write` 都会重置计数。只包含 `completed` 条目的替换列表或空替换列表也会停用提醒，直到后来写入未完成列表。已交付的提醒会再次重置计数，因此未变化的列表只有经过完整间隔后才能再次产生提醒。
+
+### 空列表提醒与请求提示
+
+当不存在未完成列表且 `reminder.enabled` 为 `true` 时，获准步骤上可能触发两种提示，两者合计每轮最多 `emptyListMaxPerTurn` 次。设置 `promptNudge: true` 时，进入的用户消息看起来包含多个交付物的步骤会收到多交付物提醒，因此它在模型的第一次调用之前到达。请求满足以下任一条件即视为多交付物：三行或更多列表行（`1.`、`1)`、`-`、`*`、`•`），三个或更多不同的类文件名（扩展名为两到五个字符），或两个或更多顺序词“then”“after that”“afterwards”“finally”。否则，当 `emptyListIntervalSteps` 大于 `0` 时，空列表提醒会在相应条数没有未完成列表的 assistant 消息之后触发；同一轮次内之后的每一次都等待上一次的两倍（使用预设值时为 2、4、8……）。每轮计数在 `turn/start` 时重置。两种提示都只是建议：模型仍可能不建列表。
+
+<a id="continuation-at-stop-attempts"></a>
+### 停止时续跑
+
+设置 `continueUntilDone: true` 时，若某个 agent 仍能看到 `todo_write` 且有未完成条目，它的 `agent/turn-stopping` 事件会把一条续跑消息注入同一轮次。没有减少未完成数量的停止尝试记为一次停滞。连续第四次停滞改为要求报告阻碍；第五次时插件拒绝下一次 pre-step，轮次随之结束。取消不会加入任何内容。续跑无法发现模型从未列出或过早标记完成的工作。
 
 会话日志是调度权威。启用提醒时，插件会在 `ctx.sessionProjections` 上注册一个仅限宿主的 `todoReminder` 单元，用来折叠 `todo/write`、自身 `todo-reminder` 快照消息和 `assistant/message` 记录，而不暴露 wire 视图。因此，重新打开的 Session、经过压缩的对话以及从检查点恢复的 Session 都能保留当前由写入方记录的列表与提醒节奏，不会形成第二份权威 Todo 副本，也不新增会话事件。面向客户端的 `todos` 投影会在下一次 `turn/start` 时清空，提醒刻意不读取该投影，因为写入方记录的未完成列表在后续轮次仍可能需要校准。
 
@@ -176,6 +195,22 @@ Current todo list:
 </system-reminder>
 ```
 
+##### 空列表提醒模板
+
+```markdown
+<system-reminder>
+No open task list is recorded for this work. If the task has three or more distinct steps or the user asked for several things, call `todo_write` now with one todo per step and keep it updated as you go. Skip it for questions and single small edits. Keep this maintenance note out of the response to the user.
+</system-reminder>
+```
+
+##### 多交付物提醒模板
+
+```markdown
+<system-reminder>
+This request lists several deliverables. Before your first other tool call, call `todo_write` with one todo per deliverable, then keep it updated as you go. Keep this maintenance note out of the response to the user.
+</system-reminder>
+```
+
 #### Token 影响
 
 当 `reminder.enabled` 为 `false`（默认）或提醒未到期时为零 token。启用并到期时，每次已交付提醒都会把固定指引和围绕第一个未完成条目截取的有界列表片段加入保留历史，直到压缩遮蔽它；`reminder.intervalSteps` 限制频率，`reminder.maxReminderChars` 限制每条模型可见提醒。
@@ -183,6 +218,32 @@ Current todo list:
 #### KV Cache 影响
 
 仅追加；提醒位于可复用请求前缀之后。后续提醒会再增加后缀，而压缩可能替换较早的可见区间。
+
+### 续跑消息
+
+#### 模型看到什么
+
+仅在 `continueUntilDone: true` 时，带有未完成条目的停止尝试会向同一轮次追加一条注入的用户角色消息。未完成任务的 JSON 截断为 8192 个字符。三次停滞之后，第一行替换为阻碍报告请求。
+
+##### 续跑模板
+
+```markdown
+Continue the current request. Execute and verify the remaining work before stopping. Update todo_write with the full list. Respect cancellation, scope and approvals. Never clear an unresolved task to exit.
+Open tasks: <JSON array of open item contents>
+```
+
+```markdown
+No further progress. Report the concrete blocker and unfinished tasks. Do not claim success.
+Open tasks: <JSON array of open item contents>
+```
+
+#### Token 影响
+
+每次带有未完成条目的停止尝试一条简短消息；一串停滞最多五次尝试后结束。
+
+#### KV Cache 影响
+
+仅追加；该消息位于可复用请求前缀之后。
 
 ## 已知限制与延期工作
 
@@ -193,7 +254,8 @@ Current todo list:
 - **仅单一所有者作用域**——列表属于唯一调用 agent 会话；subagent、共享与 swarm 作用域是有意设置的限制，非 agent 调用方会被拒绝。
 - **条目形状刻意保持最小**——`content` 加三态 `status`；整表替换不需要稳定 id、优先级或 active-form 字段。
 - **整表替换是唯一操作**——没有部分更新、没有回读工具、没有逐项编辑；模型每次调用都必须重新发送完整列表。
-- **提醒仅提供建议且默认关闭**——默认 `reminder.enabled: false`；启用后，仅在写入未完成 `todo/write` 并经过 `intervalSteps` 条 assistant 消息后给出建议，不会主动触发首次建表、阻止最终回答，也不会据此判定任务已完成，并且可能省略活跃交界以外的条目。
+- **提醒仅提供建议且默认关闭**——默认 `reminder.enabled: false`；启用后，过时列表提醒仅在写入未完成 `todo/write` 并经过 `intervalSteps` 条 assistant 消息后建议更新，空列表提醒与多交付物提醒只建议建立第一份列表，它们都不会阻止最终回答，也不会据此判定任务已完成；过时列表提醒可能省略活跃交界以外的条目。
+- **多交付物检测基于词法**——列表行、文件名与顺序词计数会漏掉纯叙述的请求，也可能在粘贴的、并非任务集合的列表上触发。
 
 <a id="dev-note"></a>
 ### 开发备注

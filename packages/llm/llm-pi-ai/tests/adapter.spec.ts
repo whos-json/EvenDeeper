@@ -282,6 +282,82 @@ describe('PiAiAdapter provider routing', () => {
     expect(result.message.content).toEqual([{ type: 'text', text: 'hello' }])
   })
 
+  it('sends the 32K default output cap, clamped to the room the prompt leaves', async () => {
+    const server = await mockServer([{ events: textEvents }, { events: textEvents }])
+    const adapter = (contextWindow: number): PiAiAdapter => adapterOf({ local: {
+      api: 'openai-completions',
+      baseURL: `${server.url}/v1`,
+      models: [{ id: 'm', contextWindow }],
+    } })
+    const user = (text: string) => createUserMessage({
+      content: [{ type: 'text', text }],
+      source: { kind: 'model', provider: 'local', model: 'm' },
+    })
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    ctx.llm.registerAdapter(['local'], adapter(196_608))
+    await assemble(ctx, { provider: 'local', model: 'm', messages: [user('hi')] })
+    expect(server.requests[0]).toMatchObject({ max_completion_tokens: 32_000 })
+
+    const small = new Context()
+    await small.plugin(LlmRuntime)
+    small.llm.registerAdapter(['local'], adapter(20_000))
+    await assemble(small, { provider: 'local', model: 'm', messages: [user('x'.repeat(40_000))] })
+    const sent = (server.requests[1] as { max_completion_tokens: number }).max_completion_tokens
+    // About 10K prompt tokens and a 4K safety margin leave about 6K of the 20K window.
+    expect(sent).toBeGreaterThan(1)
+    expect(sent).toBeLessThan(8_000)
+  })
+
+  it('reads served limits from the model listing when the route opts in', async () => {
+    const listing = JSON.stringify({ data: [{ id: 'm', meta: { n_ctx: 65_536 }, architecture: { input_modalities: ['text', 'image'] } }] })
+    const server = await mockServer([{ body: listing }, { events: textEvents }])
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    // Memoized like the plugin's own resolution, so the snapshot (and its listing) persists.
+    const profiles = resolveProfiles({ local: {
+      api: 'openai-completions',
+      baseURL: `${server.url}/v1`,
+      discoverLimits: true,
+      models: [{ id: 'm', contextWindow: 196_608 }],
+    } })
+    ctx.llm.registerAdapter(['local'], new PiAiAdapter({
+      profiles: () => profiles,
+      resolveApiKey: () => Promise.resolve('test-key'),
+      auth: memoryAuth(),
+    }))
+
+    const info = await ctx.llm.resolveModelInfo('local', 'm')
+    expect(info.context).toEqual({ contextWindow: 65_536 })
+    expect(info.inputModalities).toEqual(['text', 'image'])
+    // One listing read per configuration, shared by every later call.
+    await assemble(ctx, {
+      provider: 'local',
+      model: 'm',
+      messages: [createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'model', provider: 'local', model: 'm' } })],
+    })
+    expect(server.paths).toEqual(['/v1/models', '/v1/chat/completions'])
+    expect(server.headers[0]?.authorization).toBe('Bearer test-key')
+  })
+
+  it('keeps the configured limits when the listing read fails or the route does not opt in', async () => {
+    const server = await mockServer([{ status: 500 }])
+    const failing = adapterOf({ local: {
+      api: 'openai-completions',
+      baseURL: `${server.url}/v1`,
+      discoverLimits: true,
+      models: [{ id: 'm', contextWindow: 196_608 }],
+    } })
+    expect((await failing.resolveModel('local', 'm')).context).toEqual({ contextWindow: 196_608 })
+    const quiet = adapterOf({ local: {
+      api: 'openai-completions',
+      baseURL: `${server.url}/v1`,
+      models: [{ id: 'm', contextWindow: 196_608 }],
+    } })
+    expect((await quiet.resolveModel('local', 'm')).context).toEqual({ contextWindow: 196_608 })
+    expect(server.paths).toEqual(['/v1/models'])
+  })
+
   it('names a route by its displayName, and by its own key once the profiles drop it', () => {
     const adapter = adapterOf({ 'acme-gateway': {
       displayName: 'Acme Gateway',

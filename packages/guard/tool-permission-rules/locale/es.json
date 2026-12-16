@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Reglas de permisos de herramientas",
+    "description": "Comprueba reglas de denegar, preguntar y permitir antes de cada llamada a herramienta, con revisión de comandos de shell y modo de solo lectura."
+  }
+}

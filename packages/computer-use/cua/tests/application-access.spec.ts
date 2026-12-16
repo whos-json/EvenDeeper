@@ -51,7 +51,7 @@ const alias = (letter: string, attributes: Record<string, string[]>) => Applicat
   ...identity, id: letter.repeat(64), attributes,
 })
 
-async function setup(choice = 'Allow for this session', options: { writable?: boolean; questions?: boolean; initial?: readonly CuaApplicationGrant[] } = {}) {
+async function setup(choice = 'Allow for this session', options: { writable?: boolean; questions?: boolean; initial?: readonly CuaApplicationGrant[]; preGrantedApps?: string[] } = {}) {
   native.instances.length = 0
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
@@ -63,7 +63,7 @@ async function setup(choice = 'Allow for this session', options: { writable?: bo
   const answer = vi.fn<(request: AskUserQuestionRequest) => Promise<AskUserQuestionAnswer>>(async () => ({ answers: [{ id: 'cua-app-access', selected: [choice] }] }))
   ctx.on('user-questions/request', answer)
   const permissions = permissionFixture(ctx, options.initial, options.writable)
-  const access = new ApplicationAccess(ctx, { store: permissions.store })
+  const access = new ApplicationAccess(ctx, { store: permissions.store, preGrantedApps: options.preGrantedApps })
   const client = new NativeClient(ctx, nativeConfig, unusedConnector)
   return { ctx, owner, agent: owner.agent, answer, access, client, ...permissions }
 }
@@ -400,10 +400,11 @@ it('revokes existing session handles when another session adds the app to the de
   expect(f.answer).toHaveBeenCalledTimes(3)
 })
 
-it('preserves an unavailable answerer error without granting access', async () => {
+it('fails fast with an actionable error when no answerer accepts, without granting access', async () => {
   const f = await setup()
   f.answer.mockRejectedValueOnce(new UserQuestionError('no answerer', 'NO_PROVIDER'))
-  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('no answerer')
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal))
+    .rejects.toThrow('APP_APPROVAL_UNAVAILABLE: No interactive approver is attached, so Test application cannot be approved now.')
   f.answer.mockRejectedValueOnce(new Error('connection closed'))
   await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('connection closed')
   expect(f.grants()).toEqual([])
@@ -1146,4 +1147,56 @@ it('contains throwing onHandlesChanged listeners so subsequent listeners and for
   expect(warn).toHaveBeenCalledTimes(2)
   offThrowing()
   offSecond()
+})
+
+it.each(['FIXTURE', '/Applications/Fixture.app/Contents/MacOS/Fixture', 'test application'])(
+  'grants a pre-granted application (%s) for the Session without asking', async (entry) => {
+    const f = await setup('Deny', { preGrantedApps: [entry] })
+    await f.access.select(f.agent, f.client, handle, identity, signal)
+    expect(f.answer).not.toHaveBeenCalled()
+    await expect(f.access.run(f.client, handle, signal, async () => 'ok')).resolves.toBe('ok')
+    expect(f.grants()).toEqual([])
+  })
+
+it.each(['ACS.exe', 'acs', 'c:/games/ac/acs.exe'])('matches a Windows executable file name or path (%s)', async (entry) => {
+  const f = await setup('Deny', { preGrantedApps: [entry] })
+  const windows = ApplicationAuthorizationResult.parse({ id: 'e'.repeat(64), name: 'Assetto Corsa', executablePath: 'C:\\Games\\AC\\acs.exe' })
+  await f.access.select(f.agent, f.client, handle, windows, signal)
+  expect(f.answer).not.toHaveBeenCalled()
+})
+
+it('still asks for applications that are not pre-granted', async () => {
+  const f = await setup('Deny', { preGrantedApps: ['Other.exe'] })
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledOnce()
+})
+
+it('keeps an always-deny decision ahead of a pre-grant', async () => {
+  const f = await setup('Always deny')
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')
+  const preGranted = new ApplicationAccess(f.ctx, { store: f.store, preGrantedApps: ['Fixture'] })
+  await expect(preGranted.select(f.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector), handle, identity, signal))
+    .rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledOnce()
+})
+
+it('fails fast without asking when the approval policy is never, unless the application is pre-granted', async () => {
+  const f = await setup()
+  f.ctx.provide('approval', { overrideOf: () => 'never' })
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal))
+    .rejects.toThrow('APP_APPROVAL_UNAVAILABLE: Application approval prompts are disabled in this session (approval policy "never")')
+  expect(f.answer).not.toHaveBeenCalled()
+  const preGranted = new ApplicationAccess(f.ctx, { store: f.store, preGrantedApps: ['Fixture'] })
+  await preGranted.select(f.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector), handle, identity, signal)
+  expect(f.answer).not.toHaveBeenCalled()
+})
+
+it('reads the configured approval policy when the Session has no override', async () => {
+  const f = await setup()
+  const policy = { override: undefined as string | undefined }
+  f.ctx.provide('approval', { overrideOf: () => policy.override, config: { policy: 'never' } })
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_APPROVAL_UNAVAILABLE')
+  policy.override = 'ask'
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  expect(f.answer).toHaveBeenCalledOnce()
 })

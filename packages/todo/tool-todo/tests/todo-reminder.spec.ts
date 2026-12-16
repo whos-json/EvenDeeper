@@ -187,6 +187,9 @@ describe('Todo update reminder scheduling', () => {
         enabled: false,
         intervalSteps: 64,
         maxReminderChars: 16 * 1024,
+        emptyListIntervalSteps: 0,
+        emptyListMaxPerTurn: 2,
+        promptNudge: false,
       },
     })
     for (const intervalSteps of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
@@ -245,6 +248,91 @@ describe('Todo update reminder scheduling', () => {
     expect(adapter.requests.slice(0, 3).every(request =>
       !requestText(request).includes('An open task list has remained unchanged'))).toBe(true)
     expect(requestText(adapter.requests[3] as GenerateOptions)).toContain(REMINDER_TEXT)
+  })
+
+  it('nudges once toward a task list after the configured steps without one, and never after a write', async () => {
+    const ctx = await loopHarness({ enabled: true, emptyListIntervalSteps: 2 })
+    const adapter = new MockAdapter([
+      toolCallResponse('probe-1', 'probe', {}),
+      toolCallResponse('probe-2', 'probe', {}),
+      toolCallResponse('todo', 'todo_write', { todos: [{ content: 'Apply fix', status: 'in_progress' }] }),
+      toolCallResponse('probe-3', 'probe', {}),
+      toolCallResponse('probe-4', 'probe', {}),
+      textResponse('done'),
+    ])
+    ctx.llm.registerAdapter(['mock'], adapter)
+    const agent = await ctx.agentLoop.create(SessionId('empty-nudge'), { provider: 'mock', model: 'mock' })
+    agent.followup(createUserMessage({
+      content: [{ type: 'text', text: 'Do the multi-step task.' }],
+      source: { kind: 'user' },
+    }))
+    await waitForIdle(ctx, agent)
+
+    const injected = reminders(agent).map(event => event.data.content)
+    expect(injected).toEqual([[{ type: 'text', text: ToolTodo.EMPTY_LIST_REMINDER }]])
+    expect(requestText(adapter.requests[1] as GenerateOptions)).not.toContain('No open task list')
+    expect(requestText(adapter.requests[2] as GenerateOptions)).toContain(ToolTodo.EMPTY_LIST_REMINDER)
+  })
+
+  it('backs off the empty-list nudge exponentially and caps it per turn', async () => {
+    const ctx = await loopHarness({ enabled: true, emptyListIntervalSteps: 1 })
+    const adapter = new MockAdapter([
+      ...Array.from({ length: 8 }, (_, index) => toolCallResponse(`probe-${String(index)}`, 'probe', {})),
+      textResponse('done'),
+    ])
+    ctx.llm.registerAdapter(['mock'], adapter)
+    const agent = await ctx.agentLoop.create(SessionId('empty-cap'), { provider: 'mock', model: 'mock' })
+    agent.followup(createUserMessage({
+      content: [{ type: 'text', text: 'Keep probing.' }],
+      source: { kind: 'user' },
+    }))
+    await waitForIdle(ctx, agent)
+
+    expect(reminders(agent)).toHaveLength(2)
+    const nudged = adapter.requests.map(request => requestText(request).split('No open task list').length - 1)
+    // First nudge after 1 step, the second 2 steps later, then none for the rest of the turn.
+    expect(nudged).toEqual([0, 1, 1, 2, 2, 2, 2, 2, 2])
+  })
+
+  it.each([
+    ['Create a.js, b.js and c.js with tests.', true],
+    ['1. Add the parser\n2. Wire it up\n3. Document it', true],
+    ['- one\n- two\n- three', true],
+    ['Fix the bug, then add a test, then update the changelog.', true],
+    ['Fix the off-by-one in src/range.ts, e.g. when end is 0.', false],
+    ['What does this function do?', false],
+  ])('classifies %j as multi-deliverable: %s', (text, expected) => {
+    expect(ToolTodo.looksMultiDeliverable(text)).toBe(expected)
+  })
+
+  it.each([true, false])('nudges before the first step of a multi-deliverable request only when promptNudge is %s', async (promptNudge) => {
+    const ctx = await loopHarness({ enabled: true, promptNudge })
+    const adapter = new MockAdapter([toolCallResponse('probe-1', 'probe', {}), textResponse('done')])
+    ctx.llm.registerAdapter(['mock'], adapter)
+    const agent = await ctx.agentLoop.create(SessionId(`prompt-nudge-${String(promptNudge)}`), { provider: 'mock', model: 'mock' })
+    agent.followup(createUserMessage({
+      content: [{ type: 'text', text: 'Create add.js, sub.js and math.test.js.' }],
+      source: { kind: 'user' },
+    }))
+    await waitForIdle(ctx, agent)
+
+    expect(reminders(agent).map(event => event.data.content))
+      .toEqual(promptNudge ? [[{ type: 'text', text: ToolTodo.MULTI_DELIVERABLE_REMINDER }]] : [])
+    expect(requestText(adapter.requests[0] as GenerateOptions).includes(ToolTodo.MULTI_DELIVERABLE_REMINDER)).toBe(promptNudge)
+  })
+
+  it('skips the prompt nudge for a single-deliverable request', async () => {
+    const ctx = await loopHarness({ enabled: true, promptNudge: true })
+    const adapter = new MockAdapter([textResponse('done')])
+    ctx.llm.registerAdapter(['mock'], adapter)
+    const agent = await ctx.agentLoop.create(SessionId('prompt-nudge-single'), { provider: 'mock', model: 'mock' })
+    agent.followup(createUserMessage({
+      content: [{ type: 'text', text: 'Fix the typo in README.md.' }],
+      source: { kind: 'user' },
+    }))
+    await waitForIdle(ctx, agent)
+
+    expect(reminders(agent)).toEqual([])
   })
 
   it('uses each injected reminder as the next cadence anchor', async () => {

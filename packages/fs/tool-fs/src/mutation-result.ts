@@ -5,6 +5,9 @@ import type { FsTarget, FsVersion } from '@deepseek-ai/dsh-fs'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import type { FileOperations } from './exec-host.ts'
 
+/** Appended to successful edit and write results so the model does not re-read a file it just mutated. */
+export const FILE_STATE_CURRENT_NOTE = '(file state is current in your context — no need to read it back)'
+
 /**
  * Record the new file version and expose the mutation result with its canonical path.
  * @param ctx - observation event owner.

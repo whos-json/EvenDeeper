@@ -47,12 +47,15 @@ export {
   buildGrepCommand,
   formatGrepMatches,
   formatGrepOutput,
+  formatGrepResult,
+  grepSpillsOverCap,
+  GREP_OUTPUT_MODES,
   parseGrepArgs,
   parseGrepMatches,
   presentGrepCall,
   presentGrepResult,
 } from './grep.ts'
-export type { GrepInput, GrepToolCaps } from './grep.ts'
+export type { GrepArgs, GrepInput, GrepOutputMode, GrepToolCaps } from './grep.ts'
 export {
   RAW_OUTPUT_MAX_BYTES,
   SEARCH_GRACE_MS,

@@ -112,6 +112,8 @@ export type {
   SubagentDescriptorData,
 } from './descriptor.ts'
 export { STRUCTURED_OUTPUT_TOOL } from './structured.ts'
+export { attachReportBudget, budgetNotice, stepBudgetNotice } from './step-budget.ts'
+export type { BudgetExhaustion, SubagentStepBudgetMessageSource } from './step-budget.ts'
 export { SubagentError, type SubagentErrorCode } from './error.ts'
 export { assertSubagentMaxDepth, delegationDepthOf } from './depth.ts'
 export {
@@ -191,6 +193,11 @@ export interface Config {
   maxActiveSubagents: Volatile<number>
   /** Default delegation depth for tools without an explicit limit; defaults to 1. */
   maxDepth: Volatile<number>
+  /**
+   * Per-turn model-step budget of each in-process child; `0` disables it. Defaults to 15.
+   * The capped child reports partial results as its final answer (see `step-budget.ts`).
+   */
+  maxSteps: Volatile<number>
 }
 
 /** Named provider registry with managed activations, durable discovery, and local child messaging. */
@@ -198,6 +205,7 @@ export class SubagentRuntime extends TypertRemoteService {
   static Config = z.object({
     maxDepth: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(1).volatile(),
     maxActiveSubagents: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(8).volatile(),
+    maxSteps: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(15).volatile(),
   })
   static inject = ['workingDirectory', 'sessionProjections']
   private providers = new Map<string, SubagentProvider>()
@@ -225,6 +233,7 @@ export class SubagentRuntime extends TypertRemoteService {
         identityOf: session => identityProjection.stateOf(session).identity,
         catalogOf: session => subagentCatalogProjectionDefinition.wire.view(catalogProjection.stateOf(session)),
         emitLifecycle: this.emitLifecycle,
+        maxSteps: () => this.config.maxSteps.get(),
       }, () => this.maxActiveSubagents)
       this.manager = manager
       childCtx.effect(() => () => {

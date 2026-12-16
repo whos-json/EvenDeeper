@@ -69,6 +69,34 @@ describe('keymap keydown routing', () => {
     expect(submit).toHaveBeenCalledWith(true)
   })
 
+  it('breaks the line on plain Enter and sends on Ctrl/Cmd+Enter under the modifier send preference', () => {
+    document.documentElement.setAttribute('data-even-ctrl-enter-send', '')
+    onTestFinished(() => { document.documentElement.removeAttribute('data-even-ctrl-enter-send') })
+    const editor = createEditor({ namespace: 'keymap-routing', onError: (e) => { throw e } })
+    const root = document.createElement('div')
+    root.contentEditable = 'true'
+    document.body.appendChild(root)
+    onTestFinished(() => { root.remove() })
+    editor.setRootElement(root)
+    registerPlainText(editor)
+    const submit = vi.fn()
+    registerComposerKeymap(editor, {
+      arbitrate: () => 'pass',
+      space: () => false,
+      dismissPopup: () => {}, recallHistory: () => false,
+      canSubmit: () => true,
+      submit,
+      intakeFiles: () => {},
+      pasteText: () => {},
+    })
+    fireEvent.keyDown(root, { key: 'Enter' })
+    fireEvent.keyDown(root, { key: 'Enter', isComposing: true, ctrlKey: true })
+    expect(submit).not.toHaveBeenCalled()
+    fireEvent.keyDown(root, { key: 'Enter', ctrlKey: true })
+    fireEvent.keyDown(root, { key: 'Enter', metaKey: true })
+    expect(submit.mock.calls).toEqual([[false], [false]])
+  })
+
   it.each([
     { altKey: true },
     { altKey: true, metaKey: true },

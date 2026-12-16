@@ -48,6 +48,10 @@ export interface BasicCompactionConfig extends CompactionPolicyConfig {
   modelPolicies?: ModelCompactPolicyConfig[]
   /** Enable automatic step-boundary pressure and overflow-recovery listeners. Defaults to `true`. */
   auto?: boolean
+  /** Most recent file paths, with line ranges, in each checkpoint's `<recent-files>` manifest; `0` disables it. Defaults to `20`. */
+  manifestFiles?: number
+  /** Tail length of the latest failing tool output in each checkpoint's `<latest-failure>` block; `0` disables it. Defaults to `2000`. */
+  manifestOutputChars?: number
 }
 
 /** Exactly one validated retention form. */
@@ -70,6 +74,8 @@ interface ResolvedPolicyFields {
 export type ResolvedConfig = ResolvedPolicyFields & ResolvedRetention & {
   readonly modelPolicies: readonly Readonly<ModelCompactPolicyConfig>[]
   readonly auto: boolean
+  readonly manifestFiles: number
+  readonly manifestOutputChars: number
 }
 
 /** Fully merged policy for one routed conversation target, before capacity scaling. */

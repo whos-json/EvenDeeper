@@ -158,13 +158,13 @@ describe('todo_write assembly (product registrations, no outlet twins)', () => {
     expect(row!.textContent).toContain('新增 3')
 
     // The plan strip sits in the input dock, fed by the projection
-    // (default-collapsed: the header summary shows; rows appear on expand).
+    // (expanded by default: the header summary and the rows both show).
     const panel = view.container.querySelector('[data-testid="todo-panel"]')
     expect(panel).not.toBeNull()
     expect(panel!.textContent).toContain('1 已完成\u2002·\u20021 进行中\u2002·\u20021 待处理')
-    fireEvent.click(panel!.querySelector('button')!)
     expect([...panel!.querySelectorAll('li')].map(li => li.getAttribute('data-status')))
       .toEqual(['completed', 'in_progress', 'pending'])
+    expect([...panel!.querySelectorAll('li [role="img"] svg')]).toHaveLength(3)
 
     // Next turn retires the standing plan (host pushes null): the strip
     // clears while the historical row stays in the flow.

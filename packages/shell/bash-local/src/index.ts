@@ -16,6 +16,9 @@ import { ShellExecutor } from '@deepseek-ai/dsh-shell'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellProcessRead, ShellRunResult, CollectedOutput, ShellProgram } from '@deepseek-ai/dsh-shell'
 import type { SubprocessCollect, SubprocessHandle, SubprocessOutputReader, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { clampTimeout, deadline, MAX_TIMER_DELAY_MS, timeoutOf } from '@deepseek-ai/dsh-timeout'
+import { resolveBashPath } from './resolve.ts'
+
+export { candidateGitBashPaths, findGitBash, resolveBashPath } from './resolve.ts'
 
 /**
  * Model-friendly environment overrides: disable colors, pagers, and
@@ -29,6 +32,9 @@ export const ENV_OVERRIDES = {
   TERM: 'dumb',
   PAGER: 'cat',
   GIT_PAGER: 'cat',
+  // Python otherwise encodes stdout and open() with the Windows ANSI code page (cp1252) and fails on non-ASCII text.
+  PYTHONUTF8: '1',
+  PYTHONIOENCODING: 'utf-8',
 } as const
 
 /** Default SIGTERM→SIGKILL grace period (the `graceMs` config; matches OpenCode's 3s). */
@@ -41,6 +47,8 @@ const DEFAULT_MAX_SPILL_BYTES = 64 * 1024 * 1024
 export interface Config {
   /** Default working directory for commands (default: process.cwd()). */
   cwd: Volatile<string | undefined>
+  /** Explicit bash executable; else Git for Windows `bash.exe` on Windows, then `bash` on PATH. */
+  bashPath: Volatile<string | undefined>
   /** Default foreground timeout in milliseconds. */
   timeoutMs: Volatile<number>
   /** Upper bound for per-call timeout overrides. */
@@ -99,6 +107,7 @@ export class LocalBashExecutor extends ShellExecutor {
 
   static Config = z.object({
     cwd: z.string().volatile(),
+    bashPath: z.string().volatile(),
     timeoutMs: z.number().default(120_000).volatile(),
     maxTimeoutMs: z.number().default(600_000).volatile(),
     maxOutputBytes: z.number().default(64_000).volatile(),
@@ -108,11 +117,22 @@ export class LocalBashExecutor extends ShellExecutor {
 
   constructor(ctx: Context, readonly config: Config) {
     super(ctx)
+    this.declaredBashPath = config.bashPath.get()
+    this.resolvedBashPath = resolveBashPath(this.declaredBashPath)
   }
 
-  /** Commands run through the declared PATH-resolved `bash` executable. */
+  /** The declared executable {@link resolvedBashPath} was resolved from. */
+  private declaredBashPath: string | undefined
+  private resolvedBashPath: string
+
+  /** Commands run through the configured or resolved bash executable; a changed declared path is probed again. */
   override get program(): ShellProgram {
-    return { dialect: 'bash', executable: 'bash' }
+    const declared = this.config.bashPath.get()
+    if (declared !== this.declaredBashPath) {
+      this.resolvedBashPath = resolveBashPath(declared)
+      this.declaredBashPath = declared
+    }
+    return { dialect: 'bash', executable: this.resolvedBashPath }
   }
 
   /**

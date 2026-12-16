@@ -466,5 +466,5 @@
   transition: box-shadow 150ms ease;
 }
 .card:focus-within {
-  box-shadow: 0 0 0 1px var(--even-accent), 0 0 0 4px color-mix(in srgb, var(--even-accent) 12%, transparent), var(--even-shadow);
+  box-shadow: 0 0 0 1px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }

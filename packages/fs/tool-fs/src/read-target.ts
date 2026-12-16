@@ -8,6 +8,7 @@ import { FsError } from '@deepseek-ai/dsh-fs'
 import type { FsInfo, FsTarget } from '@deepseek-ai/dsh-fs'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import type { CallFiles } from './exec-host.ts'
+import { homePathHint } from './home-hint.ts'
 
 /**
  * Observe absence and require that `info` describes a regular file.
@@ -25,7 +26,7 @@ export function requireRegularReadTarget(
 ): FsInfo {
   if (info === undefined) {
     ctx.emit('fs/observed', target, { kind: 'absent' }, exec)
-    throw new FsError(`cannot read "${target.displayPath}": not found`, 'FS_NOT_FOUND')
+    throw new FsError(`cannot read "${target.displayPath}": not found${homePathHint(target.displayPath, exec)}`, 'FS_NOT_FOUND')
   }
   if (info.type !== 'file') {
     throw new FsError(`cannot read "${target.displayPath}": not a regular file`, 'FS_NOT_REGULAR_FILE')

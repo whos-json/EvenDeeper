@@ -33,6 +33,12 @@
   config:
     packages: ['@deepseek-ai/dsh-file-reference']
 
+# The base MCP server fleet, with status and recovery over Remote. Credential
+# templates and OAuth grants resolve through the credentials provider, so the
+# manager starts after it.
+- id: mcp-manager
+  inject: [credentials]
+
 # ── web-only host rows, the transport layer, and the browser roster ─────────
 
 # `dsh.client` rows are the browser roster the modules node half scans into
@@ -163,14 +169,6 @@
 
     - id: settings-controller
       name: '@deepseek-ai/dsh-api-settings-controller'
-
-    # One shared MCP server fleet: Settings-configured servers plus servers
-    # that installed plugins register, with status and recovery over Remote.
-    # Credential templates and OAuth grants resolve through the credentials
-    # provider, so the manager starts after it.
-    - id: mcp-manager
-      name: '@deepseek-ai/dsh-mcp-manager'
-      inject: [credentials]
 
     # MCP connector accounts on the Plugins page; connectors register their
     # OAuth server with `ctx.mcpAccounts`.
@@ -554,6 +552,14 @@
 
     - id: ui-settings-session-log
       name: '@deepseek-ai/dsh-client-ui-settings-session-log'
+
+    # Instructions settings page: edits the user AGENTS.md and the current
+    # Session project's EVENDEEPER.md and EVENDEEPER.local.md over the
+    # instructionFiles Remote.
+    - id: ui-settings-instructions
+      name: '@deepseek-ai/dsh-client-ui-settings-instructions'
+      config:
+        userFile: !!js dshHomePath('AGENTS.md')
 
     # DeepSeek chat import: the owner-only upload route and the General
     # settings row that opens the import dialog. An archive is staged in the

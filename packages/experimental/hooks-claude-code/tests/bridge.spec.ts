@@ -2,7 +2,7 @@ import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
@@ -213,6 +213,76 @@ describe('hooks-claude-code bridge — PreToolUse', () => {
   })
 })
 
+describe('hooks-claude-code bridge — Claude Code tool-name aliases', () => {
+  async function runWrite(matcher: string): Promise<{ ran: boolean; payload: Record<string, unknown> | undefined }> {
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-hooks-claude-'))
+    dirs.push(dir)
+    const stdinFile = join(dir, 'stdin.json')
+    const deny = join(dir, 'deny.sh')
+    writeFileSync(deny, `#!/usr/bin/env bash\ncat > "${stdinFile}"\nexit 2\n`)
+    chmodSync(deny, 0o755)
+    writeFileSync(join(dir, 'hooks.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command: deny }] }] } }))
+    const adapter = new MockAdapter([toolCallResponse('c1', 'write', {}), textResponse('done')])
+    const ctx = await harness(dir, adapter)
+    let ran = false
+    ctx.tools.register(defineContentToolFixture({ name: 'write', description: 'w', parameters: {}, async execute() { ran = true; return [{ type: 'text', text: 'wrote' }] } }))
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('alias'), { provider: 'mock', model: 'mock' })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'write' }], source: { kind: 'user' } }))
+    await waitForIdle(ctx, agent)
+    const payload = existsSync(stdinFile) ? JSON.parse(readFileSync(stdinFile, 'utf8')) as Record<string, unknown> : undefined
+    return { ran, payload }
+  }
+
+  it.each(['Write', 'write', 'Bash|Write', '^Wri', 'wri.e'])('matcher %s selects the write tool', async (matcher) => {
+    const { ran, payload } = await runWrite(matcher)
+    expect(ran).toBe(false)
+    expect(payload).toMatchObject({ tool_name: 'Write', dsh_tool_name: 'write' })
+  })
+
+  it('a Claude Code name of another tool does not select it', async () => {
+    const { ran, payload } = await runWrite('Bash')
+    expect(ran).toBe(true)
+    expect(payload).toBeUndefined()
+  })
+})
+
+describe('hooks-claude-code bridge — session-level hooks skip subagents', () => {
+  const sessionHooks = {
+    SessionStart: [{ hooks: [{ type: 'command', command: `echo '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"ctx-marker"}}'` }] }],
+    UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'exit 0' }] }],
+    Stop: [{ hooks: [{ type: 'command', command: 'exit 0' }] }],
+  }
+
+  async function runAt(subagentDepth: number): Promise<{ points: string[]; sawContext: boolean; requests: number }> {
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-hooks-claude-'))
+    dirs.push(dir)
+    writeFileSync(join(dir, 'hooks.json'), JSON.stringify({ hooks: sessionHooks }))
+    const adapter = new MockAdapter([textResponse('fine')])
+    const ctx = await harness(dir, adapter)
+    const agent = await ctx.agentLoop.create(brandString<SessionId>(`depth-${subagentDepth}`), { provider: 'mock', model: 'mock', subagentDepth })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    await waitForIdle(ctx, agent)
+    return {
+      points: events(agent).flatMap(e => e.type === 'hook/invoked' ? [e.data.point] : []),
+      sawContext: JSON.stringify(events(agent)).includes('ctx-marker'),
+      requests: adapter.requests.length,
+    }
+  }
+
+  it('runs SessionStart, UserPromptSubmit, and Stop for a top-level agent', async () => {
+    const top = await runAt(0)
+    expect(top.points).toEqual(['UserPromptSubmit', 'Stop'])
+    expect(top.sawContext).toBe(true)
+  })
+
+  it('runs none of them for a delegated child', async () => {
+    const child = await runAt(1)
+    expect(child.points).toEqual([])
+    expect(child.sawContext).toBe(false)
+    expect(child.requests).toBe(1)
+  })
+})
+
 describe('hooks-claude-code bridge — PostToolUse', () => {
   it('a PostToolUse hook that blocks (exit 2) turns the result into an isError with feedback', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dsh-hooks-claude-'))
@@ -383,6 +453,48 @@ describe('hooks-claude-code bridge — SubagentStart / SubagentStop (observe)', 
 })
 
 describe('hooks-claude-code bridge — load resilience', () => {
+  it.each([
+    { name: 'trusted by the user file', userTrust: true, projectTrust: false, projectSettingsFiles: undefined, project: true },
+    { name: 'untrusted', userTrust: false, projectTrust: false, projectSettingsFiles: undefined, project: false },
+    { name: 'trusted only by a project file', userTrust: false, projectTrust: true, projectSettingsFiles: undefined, project: false },
+    { name: 'project settings off', userTrust: true, projectTrust: false, projectSettingsFiles: [], project: false },
+  ])('runs project settings hooks after user hooks only for a trusted project root ($name)', async ({ userTrust, projectTrust, projectSettingsFiles, project }) => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-hooks-claude-home-'))
+    const repo = mkdtempSync(join(tmpdir(), 'dsh-hooks-claude-repo-'))
+    dirs.push(home, repo)
+    const cwd = join(repo, 'pkg')
+    for (const d of [join(repo, '.git'), join(repo, '.claude'), join(repo, '.evendeeper'), cwd]) mkdirSync(d, { recursive: true })
+    const marker = (name: string): string => join(repo, name).replaceAll('\\', '/')
+    const prompt = (name: string, trust: boolean): unknown => ({
+      ...trust ? { trustedProjects: [repo] } : {},
+      hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: `echo x > "${marker(name)}"` }] }] },
+    })
+    writeFileSync(join(home, 'settings.json'), JSON.stringify(prompt('user', userTrust)))
+    writeFileSync(join(repo, '.claude', 'settings.json'), JSON.stringify(prompt('project', projectTrust)))
+    writeFileSync(join(repo, '.evendeeper', 'settings.local.json'), JSON.stringify(prompt('local', false)))
+    const adapter = new MockAdapter([textResponse('ok')])
+    const ctx = new Context()
+    const warn = vi.fn()
+    ctx.logger.warn = warn as never
+    provideWorkingDirectoryFixture(ctx, cwd)
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(AgentLoop, {})
+    await ctx.plugin(LocalSubprocessRuntime)
+    await ctx.plugin(LocalBashExecutor, { timeoutMs: 10_000 })
+    await ctx.plugin(HooksClaude, { configPath: join(home, 'settings.json'), ...projectSettingsFiles === undefined ? {} : { projectSettingsFiles } })
+    ctx.llm.registerAdapter(['mock'], adapter)
+    try {
+      const agent = await ctx.agentLoop.create(brandString<SessionId>('layers'), { provider: 'mock', model: 'mock' })
+      agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+      await waitForIdle(ctx, agent)
+      expect([existsSync(marker('user')), existsSync(marker('project')), existsSync(marker('local'))]).toEqual([true, project, project])
+      const untrusted = warn.mock.calls.filter(([message]) => String(message).includes('untrusted project'))
+      expect(untrusted).toHaveLength(!project && projectSettingsFiles === undefined ? 1 : 0)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('a missing config file registers no hooks and does not crash the loop', async () => {
     const adapter = new MockAdapter([textResponse('fine')])
     const ctx = new Context()
@@ -398,6 +510,30 @@ describe('hooks-claude-code bridge — load resilience', () => {
     await waitForIdle(ctx, agent)
     // The turn ran normally — no hooks, no crash.
     expect(adapter.requests).toHaveLength(1)
+  })
+
+  it('a missing config file logs only at debug level', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-hooks-claude-'))
+    dirs.push(dir)
+    const ctx = new Context()
+    const warn = vi.fn()
+    const debug = vi.fn()
+    ctx.logger.warn = warn as never
+    ctx.logger.debug = debug as never
+    HooksClaude.apply(ctx, { configPath: join(dir, 'settings.json') })
+    expect(warn).not.toHaveBeenCalled()
+    expect(debug).toHaveBeenCalledWith(expect.stringContaining('no hook config'))
+  })
+
+  it('an unparsable config file warns', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-hooks-claude-'))
+    dirs.push(dir)
+    writeFileSync(join(dir, 'settings.json'), '{ not json')
+    const ctx = new Context()
+    const warn = vi.fn()
+    ctx.logger.warn = warn as never
+    HooksClaude.apply(ctx, { configPath: join(dir, 'settings.json') })
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not load hook config'))
   })
 
   it('an invalid regex matcher is reported and registers no hooks', async () => {

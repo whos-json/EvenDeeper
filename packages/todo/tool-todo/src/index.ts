@@ -34,6 +34,7 @@ import {
 // module edge in the emitted index.d.ts, so aggregate programs consuming the
 // declarations still receive the SessionProjectionMap merge.
 export type * from './types.ts'
+export { EMPTY_LIST_REMINDER, MULTI_DELIVERABLE_REMINDER, looksMultiDeliverable } from './reminder.ts'
 
 export const name = 'tool-todo'
 export const inject = ['tools', 'sessionProjections']
@@ -49,6 +50,18 @@ export interface ReminderConfig {
   intervalSteps?: number
   /** Maximum characters in one complete model-visible reminder; defaults to 16384. */
   maxReminderChars?: number
+  /**
+   * Completed model steps without an unfinished list before a nudge to start one for multi-step work;
+   * 0, the default, disables the nudge. Each later nudge in the same turn waits twice as long as the previous one.
+   */
+  emptyListIntervalSteps?: number
+  /** Maximum nudges per turn while no unfinished list exists, including the prompt nudge; defaults to 2. */
+  emptyListMaxPerTurn?: number
+  /**
+   * Whether a step whose entering user message looks multi-deliverable (three or more list items or file names, or
+   * two or more sequencing words such as "then") gets a nudge to start a list before the model acts; defaults to false.
+   */
+  promptNudge?: boolean
 }
 
 /** Model-facing todo tool configuration. */
@@ -61,6 +74,11 @@ export interface Config {
    * rejected.
    */
   allowParallelInProgress: boolean
+  /**
+   * When true, an attempted stop with unfinished todos injects a reminder and continues the same turn; a stall
+   * (no decrease in open items) asks for a blocker report on the fourth attempt and allows the stop on the fifth.
+   * Defaults to false.
+   */
   continueUntilDone?: boolean
   /** Optional stale-list update reminder policy; disabled by default until opted in. */
   reminder?: ReminderConfig
@@ -82,12 +100,15 @@ export const Config: z<Config> = z.object({
       .min(MIN_REMINDER_CHARS)
       .max(Number.MAX_SAFE_INTEGER)
       .default(DEFAULT_MAX_REMINDER_CHARS),
+    emptyListIntervalSteps: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(0),
+    emptyListMaxPerTurn: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(2),
+    promptNudge: z.boolean().default(false),
   }).default({}),
 })
 
 const DESCRIPTION_HEAD =
   'Record and update a task list to plan multi-step work and show progress; skip it for trivial '
-  + 'single-step tasks. Add one todo per concrete step before you start. '
+  + 'single-step tasks. Use it proactively when a task needs three or more distinct steps or the user lists several things to do. Add one todo per concrete step before you start. '
 
 const DESCRIPTION_PARALLEL =
   'While work remains, keep the todos being worked on `in_progress`, several only when work runs in parallel. '

@@ -361,11 +361,15 @@ export function toWorkdirRelative(path: string, workdir: string): string {
   return rel
 }
 
-/** One parsed match: the file, the 1-based line number, and the (possibly previewed) line text. */
+/**
+ * One parsed match: the file, the 1-based line number, and the (possibly previewed) line text.
+ * `context` marks a surrounding line requested with `-A`/`-B`/`-C` rather than a match.
+ */
 export interface GrepMatch {
   path: string
   lineNumber: number
   line: string
+  context?: boolean
 }
 
 /**

@@ -40,7 +40,7 @@ export interface ComposerKeymapHandlers {
   recallHistory(direction: 'older' | 'newer'): boolean
   /** Whether Enter may submit right now (locked/busy states refuse). */
   canSubmit(): boolean
-  /** Plain Enter submits; exactly Ctrl+Enter or Cmd+Enter selects accelerated delivery. */
+  /** Plain Enter submits; exactly Ctrl+Enter or Cmd+Enter selects accelerated delivery. Under the device `data-even-ctrl-enter-send` preference plain Enter breaks the line and Ctrl/Cmd+Enter submits unaccelerated. */
   submit(accelerated: boolean): void
   /**
    * Pasted files with directory metadata supplied by the clipboard entry API.
@@ -333,10 +333,14 @@ export function registerComposerKeymap(editor: LexicalEditor, handlers: Composer
         event?.preventDefault()
         return true
       }
+      // The device send-key preference: plain Enter breaks the line and exactly Ctrl/Cmd+Enter sends normally.
+      const modifierSends = rootElement?.ownerDocument.documentElement.hasAttribute('data-even-ctrl-enter-send') === true
+      const modified = event?.ctrlKey === true || event?.metaKey === true
+      if (modifierSends && !modified) return false
       event?.preventDefault()
       if (event?.repeat === true) return true // held-down Enter must not machine-gun sends
       if (!handlers.canSubmit()) return true
-      handlers.submit(event?.ctrlKey === true || event?.metaKey === true)
+      handlers.submit(!modifierSends && modified)
       return true
     }, COMMAND_PRIORITY_CRITICAL),
     editor.registerCommand(PASTE_COMMAND, (event) => {

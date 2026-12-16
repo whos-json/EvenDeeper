@@ -79,4 +79,15 @@ describe('RunningStatus', () => {
     expect(view.content()?.textContent).toBe('深度求索中，用时 9秒 ···')
     expect(vi.getTimerCount()).toBe(1)
   })
+
+  it('names the live tool activity in place of the generic label', () => {
+    const view = render(<RunningStatus startTime={1_000} paused={false} activity="commands" t={t} />)
+    const content = () => view.container.querySelector('[data-chat-running] > :last-child')
+    expect(content()?.textContent).toBe('正在运行命令，用时 4秒 ···')
+    expect(view.getByRole('status').textContent).toBe('深度求索中')
+    view.rerender(<RunningStatus startTime={undefined} paused={false} activity="edit" t={t} />)
+    expect(content()?.textContent).toBe('正在编辑文件')
+    view.rerender(<RunningStatus startTime={1_000} paused={false} t={t} />)
+    expect(content()?.textContent).toBe('深度求索中，用时 4秒 ···')
+  })
 })

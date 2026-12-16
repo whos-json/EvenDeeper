@@ -22,6 +22,15 @@ const LIMITS = {
   timeoutMs: 30_000,
   maxRedirects: 5,
   userAgent: 'deepseek-harness-snapshot/1.0',
+  allowPrivateNetwork: true,
+  allowedHosts: [],
+  respectRobotsTxt: false,
+  robotsCacheTtlMs: 0,
+  rateLimitPerSecond: 1000,
+  rateLimitBurst: 1000,
+  maxRetryWaitMs: 0,
+  cacheTtlMs: 0,
+  cacheMaxEntries: 0,
 }
 
 /**

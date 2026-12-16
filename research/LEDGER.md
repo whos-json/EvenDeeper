@@ -17,7 +17,7 @@ The [coverage scan](inventory/coverage.csv) recorded 25,898 text files and 3,112
 
 | Evidence | Observation |
 | --- | --- |
-| [Adapter, request and goal tests](evidence/evtest2.txt) | 196 passed. Includes retention opt-out and declaration order. |
+| [Adapter, request and goal tests](evidence/evtest2.txt) | 196 passed. Includes retention opt-out and declaration order. Recorded before the tool-name sort was removed. |
 | [Todo tests](evidence/evtodo.txt) | 51 passed. Two integration tests exercise premature stop recovery and a stalled turn using a scripted model. |
 | [Sidebar tests](evidence/evbrand2.txt) | 7 passed in jsdom. The web-only configuration did not discover the suite. The normal Vitest configuration ran it. |
 | [Browser test](evidence/browser-test.txt) | Local Chrome with synthetic data. [Save](evidence/save/report.json) passed both widths. [Overflow](evidence/overflow/report.json) failed only on mobile. [Missing final assertion](evidence/missing-assertion/report.json) failed at both sizes. Each directory includes two screenshots. Early iterations exposed a missing action parameter and an overflow measurement bug. Both were fixed. |
@@ -28,11 +28,11 @@ The [coverage scan](inventory/coverage.csv) recorded 25,898 text files and 3,112
 
 After setup in the [root README](../README.md), run the following commands.
 
-    pnpm exec vitest run packages/llm/llm-pi-ai/tests/adapter.spec.ts packages/llm/llm-deepseek/tests/adapter.spec.ts packages/goal/goal-round-driver/tests packages/llm/llm/tests/stable-tools.spec.ts packages/llm/llm-pi-ai/tests/cache-options.spec.ts packages/todo/tool-todo/tests packages/client/ui-brand-official/tests/browser-plugin.client.spec.tsx
+    pnpm exec vitest run packages/llm/llm-pi-ai/tests/adapter.spec.ts packages/llm/llm-deepseek/tests/adapter.spec.ts packages/goal/goal-round-driver/tests packages/llm/llm-pi-ai/tests/cache-options.spec.ts packages/todo/tool-todo/tests packages/client/ui-brand-official/tests/browser-plugin.client.spec.tsx
     node --test packages/preset/agent-preset/skills/evendeeper-preview/test.mjs
     pnpm run build:desktop
 
-Record new runs by revision, task, model, provider and repetition. Report failures and missing token measurements explicitly. No comparative speed, quality or cost result has been established.
+Record new runs by revision, task, model, provider and repetition. Report failures and missing token measurements explicitly. The behavior UAT below is the only comparative result; no speed or cost comparison has been established.
 
 ## Capability follow-up · 15 December 2026
 
@@ -52,7 +52,7 @@ An isolated .NET 10 SDK resolved the C# 14 animator compiler failure. Nine artif
 
 ## 16 December 2026 · Reproducible checks
 
-Run `node research/benchmarks/tool-order.mjs` on Node 24.22.3. The [six-tool experiment](evidence/tool-order.json) serialized all 720 permutations before and after calling the production ordering helper. Registration order produced 720 strings, sorting produced one and a description edit produced a second distinct string across the two runs. This isolated input comparison measures neither the baseline application's end-to-end request order nor billed cache hits.
+The tool-order experiment that justified sorting tool declarations by name was superseded. The [dispatch benchmark](benchmarks/dispatch.mjs) showed that upstream already orders tools, the sort overrode an explicit `toolOrder` in 68 of 68 catalogs, and it moved the cached prefix in 6 of 7 deferred-tool additions. The sort was removed; [evidence/tool-order.json](evidence/tool-order.json) is kept as the record of the superseded measurement.
 
 The [preview tests](evidence/preview-tests.txt) used synthetic loopback servers. The cross-origin test recorded zero requests at its second server. The project opt-out test checked missing, enabled, disabled and invalid settings. The [workspace screenshot](evidence/workspace.png) came from a fresh headless session against the portable web host. Both 390 and 1440 pixel checks found no horizontal page overflow or uncaught page errors. This run exposed a host validator import warning. The packaging script now includes the shared workspace validator dependency.
 
@@ -61,3 +61,15 @@ The [preview tests](evidence/preview-tests.txt) used synthetic loopback servers.
 The Windows compiler emitted NU1903 for System.Text.Json 11.0.0. [GitHub advisory GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg) lists 11.0.1 as patched. The first dependency update exposed conflicting assembly versions in the .NET 10 test runner. Targeting the protocol to both runtimes resolved that conflict. Both the helper and test project compiled with zero warnings and zero errors. Native input tests were not executed.
 
 The unsigned local archive was 1,305,884,053 bytes with SHA-256 `6e94923f67cd93a485ea58374452a5206e2ae51681d4398fed8746dd8bd756ae`. Extracting it to a new directory produced 116,269 files. The bundled Node runtime created the module junctions. The [smoke test](../tools/portable/smoke.mjs) resolved main-process imports inside the copy, ran Electron in Node mode with an isolated profile and system-only PATH, received desktop host readiness and observed exit code 0 after shutdown. This is a one-machine portability check. The GUI on another PC, signing and live inference remain unverified. The source repository excludes the archive.
+
+## 16 December 2026 · Behavior UAT
+
+Method: [run.mjs](uat/run.mjs) drives `dsh headless` (or the Claude Code CLI) against a local OpenAI-compatible server in a fresh git repository per run and grades the result with a deterministic verifier from [cases.mjs](uat/cases.mjs) or [bench-cases.mjs](uat/bench-cases.mjs). All conditions use `qwen4-abliterated-nvfp4`. Base uses [basalt.patch.yml](uat/basalt.patch.yml) only; EvenDeeper adds [evendeeper.patch.yml](uat/evendeeper.patch.yml) (persona, todo reminder, continuation). Claude Code uses `ANTHROPIC_BASE_URL` and a throwaway config folder. [report.mjs](uat/report.mjs) computes 95% Wilson intervals and a case-level bootstrap for the difference.
+
+| Condition | Behavior cases (15) | Benchmark-shaped cases (12) |
+| --- | --- | --- |
+| Base | 55/75, 73% (62–82%) | 35/36 |
+| EvenDeeper | 69/75, 92% (84–96%) | 36/36 |
+| Claude Code CLI, same model | 42/45, 93% (82–98%) | 36/36 |
+
+EvenDeeper minus base: +18.7 points (bootstrap 95% CI 5.3 to 33.3). `multi-step-plan` failed under all three conditions. The Claude Code `remember` case was regraded after the grader learned to check `~/.claude/projects/<project>/memory/` ([regraded runs](evidence/uat-claude-code-remember.json)). Confounds (no todo tool in Claude Code `-p` mode with an unknown model id, sandbox asymmetry, a leaked global `CLAUDE.md`) are recorded in the [request audit](forensics/request-audit.md). These runs predate read-before-edit, permission rules, thrash detection and the compaction manifest; a rerun is pending. Full table: [uat/report-ab.md](uat/report-ab.md). Raw runs: `evidence/uat-*.json`, `evidence/bench-*.json`.

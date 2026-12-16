@@ -11,7 +11,7 @@ import type { DiffCallView, DiffResultView, ToolResult } from '@deepseek-ai/dsh-
 import type {} from '@deepseek-ai/dsh-fs'
 import { computeHunkDiffs, diffsFromMeta } from './diff.ts'
 import { remediateFsError } from './error.ts'
-import { mutationResult } from './mutation-result.ts'
+import { FILE_STATE_CURRENT_NOTE, mutationResult } from './mutation-result.ts'
 import type { CallFileSelection } from './exec-host.ts'
 import type { FsSandboxController } from './sandbox.ts'
 
@@ -64,8 +64,8 @@ export function parseEditArgs(args: { file_path: string; old_string: string; new
  */
 export function formatEditOutput(displayPath: string, replaceAll: boolean): string {
   return replaceAll
-    ? `The file ${displayPath} has been updated. All occurrences were successfully replaced.`
-    : `The file ${displayPath} has been updated successfully.`
+    ? `The file ${displayPath} has been updated. All occurrences were successfully replaced. ${FILE_STATE_CURRENT_NOTE}`
+    : `The file ${displayPath} has been updated successfully. ${FILE_STATE_CURRENT_NOTE}`
 }
 
 /**
@@ -89,7 +89,10 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController, select
         description: 'Path to edit, resolved by the filesystem backend. '
           + 'Provide `file_path` before `old_string` and `new_string` in the arguments.',
       },
-      old_string: { type: 'string', required: true, description: 'Literal text to replace.' },
+      old_string: {
+        type: 'string', required: true,
+        description: 'Literal text to replace. Strip the `N: ` line-number prefix that read adds to each line.',
+      },
       new_string: { type: 'string', required: true, description: 'Literal replacement text. Use an empty string to delete the match.' },
       replace_all: { type: 'boolean', description: 'Replace all matches. Defaults to false; when false, old_string must appear exactly once.' },
       ...sandbox.escalationModes.length > 0 ? sandbox.schemaFields() : {},
@@ -142,7 +145,7 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController, select
         // A sandbox denial becomes the shared [sandbox: …] marker (the model
         // recognizes it from bash); guarded mutation failures receive their
         // stable model-facing diagnostic; anything else passes through.
-        throw remediateFsError(sandbox.mapError(error, policy), target.displayPath)
+        throw remediateFsError(sandbox.mapError(error, policy), target.displayPath, exec)
       }
       return mutationResult(ctx, files.fs, target, outcome, exec)
     },

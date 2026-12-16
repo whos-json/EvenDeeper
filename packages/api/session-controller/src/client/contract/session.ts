@@ -90,7 +90,7 @@ export interface ISession {
    * prompt's echo and moves a blank Session to engaging, before the call
    * returns when an Inbox row carrying the request id arrives first.
    * @param content - text plus browser-owned temporary image uploads.
-   * @param mode - 'queue' appends a turn; 'steer' interrupts the running one.
+   * @param mode - 'queue' appends a turn; 'steer' joins the running turn at its next step boundary without aborting it.
    * @param signal - optional caller cancellation for the complete admission round-trip.
    * @param requestId - identity from {@link beginSubmission}; a failed identified prompt retires its echo.
    * @returns acceptance, or the business error (also mirrored into snapshot.promptError).

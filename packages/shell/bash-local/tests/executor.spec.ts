@@ -167,6 +167,12 @@ describe('LocalBashExecutor.run', () => {
     expect(result.stdout.text).toBe('piped\n[env-ok][dsh-ok]\n')
   })
 
+  it('runs commands with Python in UTF-8 mode', async () => {
+    const { bash } = await setup()
+    const result = await run(bash, bash.resolve({ command: 'echo "[$PYTHONUTF8][$PYTHONIOENCODING]"' }))
+    expect(result.stdout.text).toBe('[1][utf-8]\n')
+  })
+
   it('resolve() omits stdin/env/dshEnv when the request supplies none', async () => {
     const { bash } = await setup()
     const spec = bash.resolve({ command: 'true' })

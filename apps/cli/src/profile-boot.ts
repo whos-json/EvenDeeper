@@ -10,7 +10,7 @@
  * @module @deepseek-ai/dsh/profile-boot
  */
 
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FiberState, type Context } from '@deepseek-ai/cordis'
@@ -85,6 +85,19 @@ const PROFILE_ROOT_CONFIG = `# dsh profile root — an empty entry list. The tre
 
 /** Root config filename inside a profile directory. */
 export const PROFILE_ROOT_FILENAME = 'cordis.yml'
+
+/**
+ * Write the profile root config without exposing a truncated file to a concurrent launch of the same profile:
+ * an unchanged file is left alone, and a changed one is replaced by renaming a per-process temporary file over it.
+ * @param dir - the profile directory.
+ */
+export function writeProfileRootConfig(dir: string): void {
+  const target = join(dir, PROFILE_ROOT_FILENAME)
+  if (existsSync(target) && readFileSync(target, 'utf8') === PROFILE_ROOT_CONFIG) return
+  const temporary = `${target}.${process.pid}.tmp`
+  writeFileSync(temporary, PROFILE_ROOT_CONFIG)
+  renameSync(temporary, target)
+}
 
 /**
  * Replace the named custom profile with a fresh copy of one shipped template.
@@ -194,7 +207,7 @@ export function prepareProfile(name: string, userLayer = true, fromDefaultProfil
   if (fromDefaultProfile !== undefined) initializeProfileFromDefault(name, fromDefaultProfile)
   const profile = loadProfile(NAME, name, INSTALL_ANCHOR, undefined, { userLayer })
   reportSkippedBundles(NAME, profile)
-  writeFileSync(join(profile.dir, PROFILE_ROOT_FILENAME), PROFILE_ROOT_CONFIG)
+  writeProfileRootConfig(profile.dir)
   return profile
 }
 
@@ -227,7 +240,7 @@ async function composeProfile(
   resolvedProfile?: ResolvedProfileRuntime,
 ): Promise<ComposedProfile> {
   const profile = resolvedProfile?.profile ?? prepareProfile(name, true, fromDefaultProfile)
-  if (resolvedProfile !== undefined) writeFileSync(join(profile.dir, PROFILE_ROOT_FILENAME), PROFILE_ROOT_CONFIG)
+  if (resolvedProfile !== undefined) writeProfileRootConfig(profile.dir)
   const resolutionOptions = { installAnchor: resolvedProfile?.installAnchor ?? INSTALL_ANCHOR, profile }
   const resolution = await createRuntimeResolution(resolutionOptions)
   reportBundlePluginWarnings(NAME, resolution)

@@ -1,5 +1,7 @@
 # EvenDeeper portable preview
 
+English | [中文](README.zh.md)
+
 Extract the entire archive to a short, writable NTFS path such as C:\EvenDeeper on 64-bit Windows. Run EvenDeeper.cmd. The launcher sets up local directory junctions and uses the bundled Electron, Node, pnpm and Python runtimes. Keep the files together. Extract each update into a fresh folder.
 
 This unsigned development preview has no automatic updates. Your local profile stays under %LOCALAPPDATA%\EvenDeeper. Configure your own model account on each PC. Network access is needed for hosted models. Native Windows computer control is disabled by default. Shell commands and external plugins can still affect the desktop.

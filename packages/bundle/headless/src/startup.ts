@@ -1,6 +1,6 @@
 /**
  * The one-shot app's command-line provider: it parses the task positional,
- * Session identity, permission options, output mode, and help, then publishes
+ * Session identity, permission options, run budgets, output mode, and help, then publishes
  * {@link HEADLESS_STARTUP_SERVICE}. The runner is an ordinary consumer whose
  * lazy config waits for that service.
  * @module @deepseek-ai/dsh-headless/startup
@@ -37,6 +37,36 @@ export interface HeadlessStartupValues {
   approvalPolicy?: ApprovalPolicy
   /** Explicit absolute write grants for this invocation; absent adds no directories. */
   additionalWritableRoots?: string[]
+  /** Root-agent model-step budget across the run (`--max-steps`); absent is unbounded. */
+  maxSteps?: number
+  /** Cumulative input plus output token budget across the run (`--max-tokens-total`); absent is unbounded. */
+  maxTokensTotal?: number
+  /** Wall-clock budget in milliseconds from task submission (`--timeout`); absent is unbounded. */
+  timeoutMs?: number
+}
+
+/**
+ * Parse a `--timeout` duration: a positive integer with an optional `ms`, `s`,
+ * `m`, or `h` unit; a bare number is seconds.
+ * @param text - the option value.
+ * @returns the duration in milliseconds, or undefined when the text is not a positive duration.
+ */
+function parseDurationMs(text: string): number | undefined {
+  const match = /^(\d+)(ms|s|m|h)?$/u.exec(text.trim())
+  if (match === null) return undefined
+  const value = Number(match[1]) * { ms: 1, s: 1000, m: 60_000, h: 3_600_000 }[match[2] as 'ms' | 's' | 'm' | 'h' | undefined ?? 's']
+  return value > 0 && Number.isSafeInteger(value) ? value : undefined
+}
+
+/**
+ * Parse a positive integer option value.
+ * @param text - the option value.
+ * @returns the integer, or undefined when the text is not a positive safe integer.
+ */
+function parsePositiveInteger(text: string): number | undefined {
+  if (!/^\d+$/u.test(text.trim())) return undefined
+  const value = Number(text.trim())
+  return value > 0 && Number.isSafeInteger(value) ? value : undefined
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -62,6 +92,9 @@ function headlessCommand(): Command {
       .choices([...APPROVAL_POLICIES]))
     .option('--add-dir <path>', 'allow an additional physical absolute directory under workspace-write (repeatable)',
       (value: string, previous?: string[]) => [...previous ?? [], value])
+    .option('--max-steps <n>', 'stop after n model steps and return a partial report (like claude -p --max-turns)')
+    .option('--max-tokens-total <n>', 'stop once the run has used n input plus output tokens and return a partial report')
+    .option('--timeout <duration>', 'stop after this wall-clock time (90s, 10m, 1h; a bare number is seconds) and return a partial report')
     .argument('[task...]', 'the task text; multiple words are joined by spaces, and `-` reads stdin')
     .addHelpText('after', `
 Examples:
@@ -71,6 +104,8 @@ Examples:
   dsh --profile headless --session-id session-… "continue"   resume an existing Session
   dsh --profile headless --permission-mode workspace-write --add-dir /repo/.git "commit the fix"
                                                         grant shared Git metadata for this task
+  dsh --profile headless --max-steps 20 --timeout 10m --json "fix the lint errors"
+                                                        bound an unattended run
 `)
 }
 
@@ -86,7 +121,8 @@ function jsonRequested(argv: readonly string[]): boolean {
     const argument = argv[index]
     if (argument === '--') return false
     if (argument === '--json') return true
-    if (argument === '--session-id' || argument === '--permission-mode' || argument === '--approval-policy' || argument === '--add-dir') index += 1
+    if (argument === '--session-id' || argument === '--permission-mode' || argument === '--approval-policy' || argument === '--add-dir'
+      || argument === '--max-steps' || argument === '--max-tokens-total' || argument === '--timeout') index += 1
   }
   return false
 }
@@ -132,6 +168,9 @@ export function apply(ctx: Context): void {
       permissionMode?: string
       approvalPolicy?: ApprovalPolicy
       addDir?: string[]
+      maxSteps?: string
+      maxTokensTotal?: string
+      timeout?: string
     }>()
     // A SessionId is opaque, so whitespace is part of the identity: validate
     // emptiness on the trimmed value but hand the runner the exact string.
@@ -145,6 +184,18 @@ export function apply(ctx: Context): void {
     if (options.addDir?.some(path => !isAbsolute(path) || path.includes('\0')) === true) {
       program.error('error: --add-dir requires an absolute directory path in the execution environment')
     }
+    const maxSteps = options.maxSteps === undefined ? undefined : parsePositiveInteger(options.maxSteps)
+    if (options.maxSteps !== undefined && maxSteps === undefined) {
+      program.error('error: --max-steps requires a positive integer')
+    }
+    const maxTokensTotal = options.maxTokensTotal === undefined ? undefined : parsePositiveInteger(options.maxTokensTotal)
+    if (options.maxTokensTotal !== undefined && maxTokensTotal === undefined) {
+      program.error('error: --max-tokens-total requires a positive integer')
+    }
+    const timeoutMs = options.timeout === undefined ? undefined : parseDurationMs(options.timeout)
+    if (options.timeout !== undefined && timeoutMs === undefined) {
+      program.error('error: --timeout requires a positive duration such as 90s, 10m, or 1h')
+    }
     ctx.provide(HEADLESS_STARTUP_SERVICE, {
       task,
       sessionId,
@@ -152,6 +203,9 @@ export function apply(ctx: Context): void {
       ...options.permissionMode === undefined ? {} : { permissionMode: options.permissionMode.trim() },
       ...options.approvalPolicy === undefined ? {} : { approvalPolicy: options.approvalPolicy },
       ...options.addDir === undefined ? {} : { additionalWritableRoots: [...new Set(options.addDir)] },
+      ...maxSteps === undefined ? {} : { maxSteps },
+      ...maxTokensTotal === undefined ? {} : { maxTokensTotal },
+      ...timeoutMs === undefined ? {} : { timeoutMs },
     } satisfies HeadlessStartupValues)
   })
   parseCmdline(ctx, program)

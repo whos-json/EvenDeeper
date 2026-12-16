@@ -254,8 +254,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-tool-subagent': ['lib/model-selection-settings.js'],
   // A provider row is a separate Loader entry of the adapter package.
   '@deepseek-ai/dsh-llm-pi-ai': ['lib/provider-row.js'],
-  // A server row is a separate Loader entry of the manager package.
-  '@deepseek-ai/dsh-mcp-manager': ['lib/server-row.js'],
+  // Server rows and the Claude Code server row are separate Loader entries of the manager package.
+  '@deepseek-ai/dsh-mcp-manager': ['lib/server-row.js', 'lib/claude-servers.js'],
   // The JSONL backend resolves its private verification Worker relative to
   // import.meta.url; it is shipped without a public package subpath.
   '@deepseek-ai/dsh-session-persistence-jsonl': ['lib/worker.cjs'],
@@ -700,7 +700,17 @@ const dependencySections = ['dependencies', 'devDependencies', 'peerDependencies
 const runtimeDependencySections = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const
 
 /**
- * Prevent an official runtime from requiring an experimental package. The dsh installation's `dependencies`
+ * Experimental packages a named release package may hold as plain `dependencies`. `dsh-base` mounts the
+ * Claude Code hook bridge by default so `$DSH_HOME/settings.json` hooks run in every base-backed profile;
+ * the bridge and its shared hook protocol are its only experimental runtime edges.
+ */
+export const EXPERIMENTAL_DEPENDENCY_EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
+  '@deepseek-ai/dsh-base': ['@deepseek-ai/dsh-hooks-claude-code', '@deepseek-ai/dsh-hook-protocol'],
+}
+
+/**
+ * Prevent an official runtime from requiring an experimental package, except the plain dependencies
+ * {@link EXPERIMENTAL_DEPENDENCY_EXCEPTIONS} names. The dsh installation's `dependencies`
  * may hold the bundles the launcher's `OPTIONAL_BUNDLES` names: shipped switched off, they are not a requirement
  * ([rationale](../.agents/notes/archived/process/2026-09-15-shipped-optional-bundles.md)).
  * @param manifests - release, private experimental, and deployment-root manifests.
@@ -717,7 +727,8 @@ export function checkExperimentalDependencyIsolation(
   const errors: string[] = []
   for (const { dir, manifest } of manifests) {
     if (!standardReleaseMemberDirectory.test(dir) && dir !== 'python/sdk-runtime') continue
-    const offered = manifest.name === '@deepseek-ai/dsh' ? new Set(optionalBundles) : new Set<string>()
+    const offered = new Set(manifest.name === '@deepseek-ai/dsh' ? optionalBundles
+      : EXPERIMENTAL_DEPENDENCY_EXCEPTIONS[manifest.name ?? ''] ?? [])
     for (const section of runtimeDependencySections) {
       for (const [name, range] of Object.entries(manifest[section] ?? {})) {
         const experimental = experimentalNames.has(name) || isExperimentalPackageName(name)

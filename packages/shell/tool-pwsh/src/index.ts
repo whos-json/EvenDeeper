@@ -159,6 +159,11 @@ function pwshDescription(windowsSandbox: boolean): string {
     + 'Provide `description` before `command` in the arguments. '
     + 'Before any delete or move, verify that the resolved absolute target path is the intended one; never run it against a computed path you have not checked. '
     + 'Do not assign to automatic variables such as `$HOME`; variable names are case-insensitive, so `$home` is the same read-only variable. '
+    + 'Do not pass multi-line or quoted Python/Node code inline (`python -c "..."`): Windows PowerShell 5.1 breaks nested quotes. '
+    + 'Write the code to a script file and run it, or pipe a literal here-string to stdin: `@\'` on its own line, the code, then `\'@ | python -` '
+    + 'with the closing `\'@` at the start of its line. '
+    + 'Git: never use interactive flags (`git rebase -i`, `git add -i`) or commands that open an editor; pass commit messages with `-m` or a '
+    + 'here-string, and use `gh` for GitHub operations (pull requests, issues, API). '
     + 'Commands may run under a file sandbox; a blocked file operation is reported as `[sandbox: file access denied under <mode> mode]`, a policy denial: do not retry another way.'
   if (!windowsSandbox) return base
   // The language-mode and named-pipe contracts below are Windows-restricted-token
@@ -176,7 +181,8 @@ function pwshDescription(windowsSandbox: boolean): string {
     + '`stdio: \'pipe\'`) fails with EPERM, while `stdio: \'inherit\'` and `stdio: \'ignore\'` spawns '
     + 'work and PowerShell\'s own pipelines are unaffected. That EPERM is the documented boundary: '
     + 'do not retry the command another way — escalate the exact command once or restructure it to '
-    + 'avoid capturing output.'
+    + 'avoid capturing output. For the same reason run a Node test file directly (`node file.test.js`) instead of `node --test`, '
+    + 'which captures each test file\'s output through pipes.'
 }
 
 /** Resolve a relative per-call override against the Session's current directory. */

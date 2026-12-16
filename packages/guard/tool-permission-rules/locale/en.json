@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Tool permission rules",
+    "description": "Deny, ask, and allow rules checked before every tool call, with shell command screening and read-only mode."
+  }
+}

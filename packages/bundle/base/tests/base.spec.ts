@@ -9,6 +9,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { evaluate } from '@deepseek-ai/cordis-plugin-loader'
+import { parseRule, ruleMatchesAny, ruleSubject } from '@deepseek-ai/dsh-tool-permission-rules'
 
 describe('dsh-base bundle', () => {
   it('declares a parseable patch list through the dsh.bundle.patch manifest field', () => {
@@ -80,5 +81,33 @@ describe('dsh-base bundle', () => {
     }
     // The platform layer folded into these rows: no separate patch file ships.
     expect(existsSync(resolve(root, 'windows.cordis.patch.yml'))).toBe(false)
+  })
+
+  it('ships ask rules for destructive and external commands in both shells', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url))
+    const parsed = parseEntryYaml(readFileSync(resolve(root, 'cordis.patch.yml'), 'utf8'))
+    if (!Array.isArray(parsed)) throw new TypeError('base patch must parse to a patch list')
+    const row = parsed.flatMap(patch => (patch as { insert?: Record<string, unknown>[] }).insert ?? [])
+      .find(candidate => candidate.id === 'tool-permission-rules')
+    const ask = ((row?.config as { ask?: string[] } | undefined)?.ask ?? []).map(parseRule)
+    const asks = (tool: 'bash' | 'pwsh', command: string): boolean => {
+      const subject = ruleSubject(tool, { command }, { kind: 'shell', syntax: tool, argument: 'command' }, undefined)
+      return ask.some(rule => ruleMatchesAny(rule, subject))
+    }
+    for (const tool of ['bash', 'pwsh'] as const) {
+      for (const command of ['git push origin main', 'git reset --hard HEAD~1', 'git clean -fdx', 'git checkout -- src', 'rm -rf build',
+        'npm publish', 'pnpm publish --access public', 'gh pr merge 12', 'gh release create v1', 'docker push img', 'kubectl apply -f x.yml',
+        'kubectl delete pod a', 'terraform apply', 'terraform destroy', 'git status && git push', 'git -C repo push', 'rm -f -r build']) {
+        expect(asks(tool, command), `${tool}: ${command}`).toBe(true)
+      }
+      for (const command of ['git status', 'git checkout main', 'rm file.txt', 'npm test', 'gh pr view 12']) {
+        expect(asks(tool, command), `${tool}: ${command}`).toBe(false)
+      }
+    }
+    expect(asks('pwsh', 'Remove-Item build -Recurse -Force')).toBe(true)
+    expect(asks('pwsh', 'remove-item -recurse build')).toBe(true)
+    expect(asks('pwsh', 'Remove-Item a.txt')).toBe(false)
+    expect(asks('pwsh', 'Remove-Item build -r')).toBe(true)
+    expect(asks('pwsh', 'rm build -Force')).toBe(false)
   })
 })

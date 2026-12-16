@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Claude-Modus",
+    "description": "Leitet jede Anfrage an eine Antwort, eine direkte Änderung oder koordinierte Delegation weiter, mit typisierten Subagenten und eigenen Agentendateien."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SearXNG、Brave 与 Tavily 搜索",
+    "description": "通过自托管的 SearXNG 实例，或 Brave Search、Tavily 的 API Key 搜索网页。"
+  }
+}

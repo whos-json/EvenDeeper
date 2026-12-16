@@ -1,0 +1,371 @@
+{
+  "scripts": {
+    "uninterrupted": [
+      "plan",
+      "save",
+      "verify",
+      "close",
+      "done"
+    ],
+    "early": [
+      "plan",
+      "done",
+      "save",
+      "verify",
+      "close",
+      "done"
+    ],
+    "partial": [
+      "plan",
+      "done",
+      "save",
+      "progress",
+      "done",
+      "verify",
+      "close",
+      "done"
+    ],
+    "omitted": [
+      "save",
+      "omit",
+      "done",
+      "verify",
+      "close",
+      "done"
+    ],
+    "unplanned": [
+      "done",
+      "save",
+      "verify",
+      "done"
+    ],
+    "falseClosure": [
+      "plan",
+      "close",
+      "done",
+      "save",
+      "verify",
+      "done"
+    ],
+    "stalled": [
+      "plan",
+      "stuck",
+      "stuck",
+      "stuck",
+      "stuck",
+      "stuck"
+    ]
+  },
+  "runs": [
+    {
+      "trace": "uninterrupted",
+      "continueUntilDone": false,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 5,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "uninterrupted",
+      "continueUntilDone": true,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 5,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "early",
+      "continueUntilDone": false,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 2,
+          "reason": "completed",
+          "effects": [],
+          "success": false,
+          "falseCompletion": true
+        },
+        {
+          "prompt": 1,
+          "calls": 6,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "early",
+      "continueUntilDone": true,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 6,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "partial",
+      "continueUntilDone": false,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 2,
+          "reason": "completed",
+          "effects": [],
+          "success": false,
+          "falseCompletion": true
+        },
+        {
+          "prompt": 1,
+          "calls": 5,
+          "reason": "completed",
+          "effects": [
+            "save=Ada"
+          ],
+          "success": false,
+          "falseCompletion": true
+        },
+        {
+          "prompt": 2,
+          "calls": 8,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "partial",
+      "continueUntilDone": true,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 8,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "omitted",
+      "continueUntilDone": false,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 3,
+          "reason": "completed",
+          "effects": [
+            "save=Ada"
+          ],
+          "success": false,
+          "falseCompletion": true
+        },
+        {
+          "prompt": 1,
+          "calls": 6,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "omitted",
+      "continueUntilDone": true,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 3,
+          "reason": "completed",
+          "effects": [
+            "save=Ada"
+          ],
+          "success": false,
+          "falseCompletion": true
+        },
+        {
+          "prompt": 1,
+          "calls": 6,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "unplanned",
+      "continueUntilDone": false,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 1,
+          "reason": "completed",
+          "effects": [],
+          "success": false,
+          "falseCompletion": true
+        },
+        {
+          "prompt": 1,
+          "calls": 4,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "unplanned",
+      "continueUntilDone": true,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 1,
+          "reason": "completed",
+          "effects": [],
+          "success": false,
+          "falseCompletion": true
+        },
+        {
+          "prompt": 1,
+          "calls": 4,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "falseClosure",
+      "continueUntilDone": false,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 3,
+          "reason": "completed",
+          "effects": [],
+          "success": false,
+          "falseCompletion": true
+        },
+        {
+          "prompt": 1,
+          "calls": 6,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "falseClosure",
+      "continueUntilDone": true,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 3,
+          "reason": "completed",
+          "effects": [],
+          "success": false,
+          "falseCompletion": true
+        },
+        {
+          "prompt": 1,
+          "calls": 6,
+          "reason": "completed",
+          "effects": [
+            "save=Ada",
+            "verify=Ada"
+          ],
+          "success": true,
+          "falseCompletion": false
+        }
+      ]
+    },
+    {
+      "trace": "stalled",
+      "continueUntilDone": false,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 2,
+          "reason": "completed",
+          "effects": [],
+          "success": false,
+          "falseCompletion": true
+        }
+      ]
+    },
+    {
+      "trace": "stalled",
+      "continueUntilDone": true,
+      "turns": [
+        {
+          "prompt": 0,
+          "calls": 6,
+          "reason": "blocked",
+          "effects": [],
+          "success": false,
+          "falseCompletion": false
+        }
+      ]
+    }
+  ]
+}

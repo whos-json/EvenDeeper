@@ -55,11 +55,11 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 | Your hook | When it runs | What it can do |
 |---|---|---|
-| `SessionStart` | when a session starts | attach context the model sees in that session |
-| `UserPromptSubmit` | when the agent receives a prompt | block the prompt, or attach extra context |
+| `SessionStart` | when a top-level session starts (not a subagent) | attach context the model sees in that session |
+| `UserPromptSubmit` | when a top-level agent receives a prompt | block the prompt, or attach extra context |
 | `PreToolUse` | before a tool runs | block the tool |
 | `PostToolUse` | after a tool runs | block the result with feedback, or attach extra context |
-| `Stop` | when the run is about to stop | force another step with a reason |
+| `Stop` | when a top-level run is about to stop | force another step with a reason |
 
 ### How hooks run and fail
 

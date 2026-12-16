@@ -291,7 +291,7 @@ describe('the shipped Web composition', () => {
   it('supplies both shipped presets, and only those, from the system root', async () => {
     const listed = await ctx.agentPresets.list()
 
-    expect(listed.map(preset => preset.id).sort()).toEqual(['chat', 'cordis', 'minimal', 'ptc', 'standard'])
+    expect(listed.map(preset => preset.id).sort()).toEqual(['chat', 'claude', 'cordis', 'minimal', 'ptc', 'standard'])
     expect(listed.every(preset => !('path' in preset))).toBe(true)
     expect(ctx.agentPresets.defaultId).toBe('standard')
   })
@@ -382,6 +382,44 @@ describe('the shipped Web composition', () => {
     } finally {
       await handle.dispose()
     }
+  })
+
+  it('enforces read-before-edit and offers the ptc child only in `claude`', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-claude-preset-'))
+    onTestFinished(() => rm(dir, { recursive: true, force: true }))
+    const file = join(dir, 'notes.txt')
+    const create = (preset: 'claude' | 'standard') => ctx.agents.create({
+      sessionId: brandString<SessionId>(`preset-${preset}-read-before-edit-${randomUUID()}`),
+      setup: agentCtx => ctx.agentPresets.mount(agentCtx, preset).then(() => undefined),
+    })
+    const call = (agent: Agent, name: string, args: Record<string, unknown>) => executeToolFixture(ctx, {
+      agent, callId: brandString<ToolCallId>(`${name}-${randomUUID()}`), name, arguments: args, signal: new AbortController().signal,
+    })
+    const text = (result: Awaited<ReturnType<typeof call>>) => result.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
+    const claude = await create('claude')
+    onTestFinished(() => claude.dispose())
+    const standard = await create('standard')
+    onTestFinished(() => standard.dispose())
+
+    const names = await toolNames(ctx, claude.agent)
+    expect(names).toEqual(expect.arrayContaining(['read', 'edit', 'write', 'subagent', 'todo_write']))
+    expect(names).not.toContain('run_code')
+    expect(ctx.tools.getAll(claude.agent).find(tool => tool.name === 'subagent'))
+      .toHaveProperty('parameters.properties.agent_preset.enum', ['claude', 'ptc'])
+
+    await writeFile(file, 'alpha\n')
+    const unread = await call(claude.agent, 'edit', { file_path: file, old_string: 'alpha', new_string: 'beta' })
+    expect(unread.isError).toBe(true)
+    expect(text(unread)).toContain('has not been read')
+    expect((await call(claude.agent, 'read', { file_path: file })).isError).toBe(false)
+    expect((await call(claude.agent, 'edit', { file_path: file, old_string: 'alpha', new_string: 'beta' })).isError).toBe(false)
+    await writeFile(file, 'changed\n')
+    expect((await call(claude.agent, 'write', { file_path: file, content: 'gamma\n' })).isError).toBe(true)
+    // The base bundle mounts the policy for every preset, as Claude Code always requires a read first.
+    const guarded = await call(standard.agent, 'edit', { file_path: file, old_string: 'changed', new_string: 'delta' })
+    expect(text(guarded)).toContain('has not been read')
+    expect(guarded.isError).toBe(true)
+    expect(await readFile(file, 'utf8')).toBe('changed\n')
   })
 
   it('reads the default-off subagent model allowlist live for existing sessions', async () => {

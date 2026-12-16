@@ -84,8 +84,13 @@ export const DEFAULT_REQUEST_IMAGE_MAX_BYTES = 1024 * 1024
 /** Context capacity assumed for a model neither configuration nor the catalog sizes. */
 export const DEFAULT_CONTEXT_WINDOW = 1_000_000
 
-/** Output capability assumed for a model neither configuration nor the catalog sizes. */
-export const DEFAULT_MAX_TOKENS = 128_000
+/**
+ * Output capability assumed for a model neither configuration nor the catalog
+ * sizes. pi-ai sends it on every request that names no cap, clamped only to
+ * the room the prompt leaves, so a large guess spends the window of a local
+ * model on output it rarely writes; 32,000 matches common agent defaults.
+ */
+export const DEFAULT_MAX_TOKENS = 32_000
 
 /**
  * Modalities assumed for a model neither configuration nor the catalog
@@ -153,10 +158,19 @@ export interface PiAiProviderProfile {
   defaultContextWindow?: number
   /**
    * Output capability for a model this route lists that neither the entry nor
-   * the installed catalog sizes (default 128,000). This sizes the model; it
+   * the installed catalog sizes (default 32,000). This sizes the model; it
    * never becomes a per-request cap on its own.
    */
   defaultMaxTokens?: number
+  /**
+   * Read every model's served limits from the endpoint's model listing
+   * (`GET {baseURL}/models`) on first use: the context window becomes the
+   * smaller of the configured and reported values, and reported input
+   * modalities replace the configured ones. A listing that fails or reports
+   * nothing keeps the configured limits. Off by default: it costs one
+   * listing read per route whenever the configuration changes.
+   */
+  discoverLimits?: boolean
   /**
    * Request modalities for a model this route lists that neither its entry's
    * {@link PiAiModelProfile.input} nor the installed catalog declares (default
@@ -174,6 +188,12 @@ export interface PiAiProviderProfile {
   reasoning?: ModelThinkingLevel
   /** Token budgets used by reasoning providers that support them. */
   thinkingBudgets?: ThinkingBudgets
+  /**
+   * Assistant thinking replayed in request history: `all` (default) sends every
+   * same-model thinking block; `current-turn` drops thinking from completed
+   * turns and keeps the tool rounds of the turn in progress.
+   */
+  historyReasoning?: 'all' | 'current-turn'
   /** Prompt-cache retention preference. */
   cacheRetention?: CacheRetention
   /** Streaming transport preference. */
@@ -393,9 +413,11 @@ const profile = z.object({
   defaultContextWindow: z.number().step(1).min(1).default(DEFAULT_CONTEXT_WINDOW),
   defaultMaxTokens: z.number().step(1).min(1).default(DEFAULT_MAX_TOKENS),
   defaultInput: z.array(z.union(MODALITIES)).default([...DEFAULT_INPUT]),
+  discoverLimits: z.boolean(),
   headers: z.dict(z.string()),
   reasoning: z.union(THINKING_LEVELS),
   thinkingBudgets,
+  historyReasoning: z.union(['all', 'current-turn']),
   cacheRetention: z.union(['none', 'short', 'long']),
   transport: z.union(['sse', 'websocket', 'websocket-cached', 'auto']),
   timeoutMs: z.natural(),
