@@ -1,0 +1,22 @@
+/* Header entry: the shared compact Button owns the radius, height, and
+   interaction fills; the glyph alone fills the header's icon square. */
+.trigger {
+  flex: none;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* Following: the glyph takes the accent, over the accent's subtle fill. */
+.trigger[aria-pressed='true'] {
+  color: var(--ed-accent-text);
+  background: var(--ed-accent-subtle);
+}
+
+@media (hover: hover) {
+  .trigger[aria-pressed='true']:hover:not(:disabled) {
+    color: var(--ed-accent-hover);
+    background: var(--ed-accent-subtle);
+  }
+}

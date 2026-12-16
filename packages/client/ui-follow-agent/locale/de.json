@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Dem Agenten folgen",
+    "description": "Ein Schalter im Sitzungskopf öffnet einen Seitenbereich mit der Datei, die der Agent liest oder bearbeitet, und zeichnet seine Änderungen live, während sie eintreffen."
+  }
+}

@@ -46,6 +46,7 @@
   config:
     sessionProjectRoots: true
     settingsPath: !!js dshHomePath('settings.json')
+    claudeHome: !!js claudeUserHome()
 
 # ── web-only host rows, the transport layer, and the browser roster ─────────
 
@@ -530,6 +531,11 @@
     # Conversation body, with the Environment section other plugins extend.
     - id: ui-session-panel
       name: '@deepseek-ai/dsh-client-ui-session-panel'
+
+    # Follow the agent: the header crosshair toggle and the right Sidebar pane
+    # that shows the file the agent reads or writes, with streaming edits live.
+    - id: ui-follow-agent
+      name: '@deepseek-ai/dsh-client-ui-follow-agent'
 
     # Goal surface: GoalBar in the input dock over the goal session projection.
     - id: ui-goal

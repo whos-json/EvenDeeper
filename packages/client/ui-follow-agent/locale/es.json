@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Seguir al agente",
+    "description": "Un interruptor en la cabecera de la sesión que abre un panel lateral con el archivo que el agente lee o edita, y dibuja sus ediciones en directo mientras llegan."
+  }
+}

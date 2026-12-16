@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-follow-agent/README.md
+/:
+  en: 75fd29c444cff8d1
+  zh: 0e0f13a99f2c2c14
+/deepseek-ai-dsh-client-ui-follow-agent:
+  en: d7a10ea0d6183b89
+  zh: beeb15042b985918
+/deepseek-ai-dsh-client-ui-follow-agent/summary:
+  en: 6f619be720757548
+  zh: 0fb43b45b73d4080
+/deepseek-ai-dsh-client-ui-follow-agent/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 1c2daf4c668f7dc4
+/deepseek-ai-dsh-client-ui-follow-agent/use-this-package:
+  en: 309f16ca76d747be
+  zh: 05fc807af4110bf0
+/deepseek-ai-dsh-client-ui-follow-agent/understand-the-implementation:
+  en: 00b0c1ed75b6de5f
+  zh: cc6406a3c2bde3f4
+/deepseek-ai-dsh-client-ui-follow-agent/further-exploration:
+  en: ab5eb01be068969b
+  zh: 7d44dbd75df23065
+/deepseek-ai-dsh-client-ui-follow-agent/model-experience:
+  en: 95c7d5ad9e2b1177
+  zh: 658d6dff137dd578
+/deepseek-ai-dsh-client-ui-follow-agent/model-experience/kv-cache-effect:
+  en: 6df076ace00e8d1d
+  zh: 549ab4bd42766195
+/deepseek-ai-dsh-client-ui-follow-agent/known-limitations-and-deferred-work:
+  en: 9a0859b37848d4ad
+  zh: a1bdae79c0911a31
+/deepseek-ai-dsh-client-ui-follow-agent/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: fd71ba5e495ef0ef

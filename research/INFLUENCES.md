@@ -46,6 +46,14 @@ reverse-engineered from its source and docs ([notes](HERMES.md)).
 | stub old tool results before summarising | big old results spill to disk as a one-line stub, duplicates become back-references | tool-result-pruner | switch |
 | verify on stop | part of the stop gate | tool-todo | switch |
 
+## Zed
+
+read from its docs and behaviour, reimplemented from my own notes because Zed is GPL ([design and as-built notes](zed-follow/DESIGN.md)).
+
+| idea | what EvenDeeper does with it | where | status |
+| --- | --- | --- | --- |
+| "follow the agent" crosshair toggle: the editor opens what the agent reads or edits, scrolls there and shows edits as they stream; stops when you scroll, click or type | crosshair button in the session header, `Primary+Alt+L`, off by default and sticky per session. a side pane shows the file with the streaming write, edit or apply_patch as an inline diff and an orange caret, moves to each new file, and stops following on scroll, click or a key, with "resume following" in its header. no external editor yet | ui-follow-agent | on |
+
 ## papers
 
 full notes in [PAPERS.md](PAPERS.md).

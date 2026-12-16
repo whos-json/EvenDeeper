@@ -255,7 +255,7 @@ Rules:
   - It has `aria-pressed`, and its tooltip is localized.
   - If the icon set has no crosshair glyph, adding one goes through the `dsh-official-plugin-artwork` skill and needs designer approval.
 - **Shortcuts** through `ctx.shortcuts.register`:
-  - `agent.followToggle` on `primary+alt+KeyF`. No existing registration uses that combination; `KeyF` with `primary` alone is the preview's Find.
+  - `agent.followToggle` on `primary+alt+KeyF`. No existing registration uses that combination; `KeyF` with `primary` alone is the preview's Find. (As built: `session.fork` already holds Cmd+Opt+F on macOS, so the shortcut is `primary+alt+KeyL`. See section 9.)
   - Optionally `agent.sendAndFollow` on `primary+Enter`, mirroring Zed's `ChatWithFollow`. This must be checked against the composer's existing Enter bindings first.
 - **Un-follow** happens on any of:
   - `wheel`, `pointerdown`, `touchstart` or `keydown` inside the follow pane
@@ -359,3 +359,21 @@ This adds a new "Zed" section in the existing lowercase voice. INFLUENCES.md its
 4. For "follow in editor", which editor should be the default: the last one used in "Open in app", or a separate setting?
 5. Is the 2 MB / 20,000-line live cap right for this user's repositories?
 6. Should `apply_patch` get a live overlay in the first version, or only the result diff?
+
+## 9. Status / as built
+
+Built on 2026-12-16 as the client package [`ui-follow-agent`](../../packages/client/ui-follow-agent/README.md), wired into the web-app bundle. The answers to section 8 are: (1) the live side pane is fine; (2) follow is off by default and sticky per Session; (3) Ctrl+Enter keeps its meaning; (4) the built-in pane is the only viewer; (5) 2 MB / 20,000 lines is the cap; (6) `apply_patch` is live.
+
+| Design item | As built |
+| --- | --- |
+| 5.1 streaming arguments | Already in the browser as `assistant/live-chunk` `tool-call-delta` and `block-end` events. No Host, contract or session-event change was needed. |
+| 5.2 location extraction | `locations.ts`: write, edit, read (result line numbers first) and incremental `apply_patch`. A partial last line never counts as a header. The latest hunk is typed live, and the complete hunks before it are applied in memory. |
+| 5.3 follow target and rules | Its own `follow-agent` Conversation target. The latest changed call wins, but a streaming call keeps the pane against calls that only finished. The 400 ms hold time is not built. |
+| 5.4 pane with live inline diff | Plain-DOM pane in the right Sidebar: struck-through removed lines, added-colour typed lines, an accent caret, a settled fade after the tool ran, and read-range highlight. Lines render in memoized 200-line blocks. No CodeMirror, because client plugins may not import each other's values, so there is no syntax highlighting. |
+| 5.5 toggle, shortcut, un-follow | Crosshair header utility at order -15 and `agent.followToggle`. The design said `primary+alt+KeyF`, but `session.fork` holds Cmd+Opt+F on macOS, so the shortcut is **Primary+Alt+L** on desktop and on macOS/Windows Web (Linux Web has no default). Wheel, pointer, touch or a key in the code un-follows, as does closing the tab. "Resume following" is in the pane header. Send-and-follow is not built, because Primary+Enter is already the composer's complementary delivery. Esc is not an un-follow key, because Esc stops the response. |
+| 5.6 Host line numbers in diff meta | Not built, because tool-fs was being changed in parallel. A finished change is found again by its new text in the reloaded file. |
+| 5.7 external editor | Not built (answer 4). |
+| caps | `limits.maxBytes` / `limits.maxLines` Host config, checked by `stat` before the bytes are read. |
+| crosshair glyph | Local 16px SVG in the icons' 1px stroke; awaits design review. |
+
+Tests: unit specs for locations, view model, target and builder, controller, file reads and the pane (`packages/client/ui-follow-agent/tests`), plus the `apps/web/tests/follow-agent.e2e.ts` browser test with a scripted model that streams a write and an edit.

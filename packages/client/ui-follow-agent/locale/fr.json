@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Suivre l'agent",
+    "description": "Un bouton dans l'en-tête de la session qui ouvre un volet latéral affichant le fichier que l'agent lit ou modifie, avec ses modifications dessinées en direct pendant leur arrivée."
+  }
+}

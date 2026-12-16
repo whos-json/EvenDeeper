@@ -1,0 +1,192 @@
+/* The pane takes the tab's definite height: the header stays put while the
+   code below owns the remaining height and scrolls both ways. */
+.pane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  transition: border-color 200ms ease;
+}
+
+/* Following: an accent frame, as a followed editor pane wears its leader's colour. */
+.pane[data-following] {
+  border-color: color-mix(in srgb, var(--ed-accent) 70%, transparent);
+}
+
+/* One 36px row matching the other panes' headers: the path, the call's
+   status, and the follow state or the resume control at its end. */
+.header {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 6px 0 14px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-markdown-code-block-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-s-14);
+}
+
+.status[data-phase='failed'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.live {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  padding: 0 8px;
+  color: var(--ed-accent-text);
+  font: var(--dsw-font-s-strong-14);
+}
+
+.resume {
+  flex: none;
+}
+
+/* The tab title's glyph keeps its size while the label clips. */
+.titleIcon {
+  display: inline-flex;
+  flex: none;
+}
+
+.note,
+.message {
+  margin: 0;
+  padding: 8px 14px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-s-14);
+}
+
+.note {
+  flex: 0 0 auto;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+
+.scroll:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--dsw-focus-ring-color);
+}
+
+/* Lines are grid rows wide enough for the longest one, so row fills reach the
+   right edge under horizontal scroll. Line numbers come from a counter that
+   removed lines do not advance. */
+.code {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr);
+  padding: 6px 0 24px;
+  font: var(--dsw-font-markdown-code-block);
+  counter-reset: line;
+}
+
+.line {
+  box-sizing: border-box;
+  min-height: 1lh;
+  padding-right: 16px;
+  color: var(--dsw-alias-label-primary);
+  white-space: pre;
+}
+
+.line::before {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 6ch;
+  margin-right: 12px;
+  padding-right: 4px;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: right;
+  content: counter(line);
+  counter-increment: line;
+  user-select: none;
+}
+
+.removed {
+  color: var(--dsw-alias-state-error-primary);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 50%, transparent);
+  background: var(--dsw-alias-code-diff-deleted);
+  box-shadow: inset 3px 0 0 var(--dsw-alias-state-error-primary);
+}
+
+.removed::before {
+  content: '−';
+  counter-increment: none;
+}
+
+.added {
+  background: var(--dsw-alias-code-diff-added);
+  box-shadow: inset 3px 0 0 var(--dsw-alias-state-success-primary);
+}
+
+/* Landed on disk: the added fill fades out, leaving the accent edge. */
+.settled {
+  background: transparent;
+  box-shadow: inset 3px 0 0 var(--ed-accent);
+  animation: settle 2.4s ease-out;
+}
+
+@keyframes settle {
+  from {
+    background: var(--dsw-alias-code-diff-added);
+  }
+}
+
+.read {
+  background: var(--ed-accent-subtle);
+  box-shadow: inset 3px 0 0 var(--ed-accent);
+}
+
+/* The agent's caret: an accent bar at the typing position. */
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.2em;
+  margin: 0 -1px;
+  vertical-align: text-bottom;
+  background: var(--ed-accent);
+  border-radius: 1px;
+  animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret,
+  .settled {
+    animation: none;
+  }
+
+  .pane {
+    transition: none;
+  }
+}

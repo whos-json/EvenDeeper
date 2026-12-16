@@ -462,6 +462,8 @@
       "@deepseek-ai/dsh-client-ui-schedule/client": ["./packages/client/ui-schedule/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-session-panel": ["./packages/client/ui-session-panel/src"],
       "@deepseek-ai/dsh-client-ui-session-panel/client": ["./packages/client/ui-session-panel/src/client/index.ts"],
+      "@deepseek-ai/dsh-client-ui-follow-agent": ["./packages/client/ui-follow-agent/src"],
+      "@deepseek-ai/dsh-client-ui-follow-agent/client": ["./packages/client/ui-follow-agent/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-plan": ["./packages/client/ui-plan/src"],
       "@deepseek-ai/dsh-client-ui-user-questions": ["./packages/client/ui-user-questions/src"],
       "@deepseek-ai/dsh-client-ui-trajectory": ["./packages/client/ui-trajectory/src"],

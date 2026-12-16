@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Seguir o agente",
+    "description": "Um botão no cabeçalho da sessão que abre um painel lateral com o arquivo que o agente lê ou edita, desenhando as edições ao vivo enquanto chegam."
+  }
+}

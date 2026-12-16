@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Follow the agent",
+    "description": "A Session header toggle that opens a side pane showing the file the agent reads or edits, with its edits drawn live as they stream."
+  }
+}
