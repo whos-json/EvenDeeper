@@ -124,6 +124,7 @@ function toolActivity(toolName: string): SubCallActivity | undefined {
   if (Object.hasOwn(TOOL_ACTIVITIES, toolName)) return TOOL_ACTIVITIES[toolName]
   // Each subagent preset registers its own `subagent_<preset>` tool.
   if (toolName.startsWith('subagent_')) return 'agents'
+  if (toolName.startsWith('browser_')) return 'browser'
   return undefined
 }
 

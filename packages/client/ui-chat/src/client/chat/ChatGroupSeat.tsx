@@ -14,7 +14,8 @@ import { turnProcessOpen } from '../stores.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { hiddenOrCollapsing } from './flow-motion.ts'
 import { chatRenderKey } from './render-entry.ts'
-import { processTitle, stepRunsGrouped, thinkingTitle } from './step-process.ts'
+import { formatRunDuration, LIVE_RUN_CLOCK_INTERVAL_MS } from './message-chrome.ts'
+import { browserTitle, processTitle, stepRunsGrouped, thinkingTitle } from './step-process.ts'
 import { useDisclosure } from './use-disclosure.ts'
 import { useProcessScroll } from './use-process-scroll.ts'
 import css from './ChatGroupSeat.module.css'
@@ -48,6 +49,7 @@ const PROCESS_ICONS: Record<ProcessTitleActivity, ReactNode> = {
   code: <IconCodeOutlineRegular size={14} />,
   webSearch: <IconGlobeOutlineRegular />,
   webFetch: <IconBrowseOutlineRegular size={14} />,
+  browser: <IconGlobeOutlineRegular />,
   subagents: <IconAgentsOutlineRegular size={14} />,
   plan: <IconPlanOutlineRegular />,
   questions: <IconQuestionOutlineRegular />,
@@ -93,6 +95,18 @@ const GroupMembers = memo(function GroupMembers({ members, ...props }: SeatProps
     {...member.groupPart === undefined ? {} : { groupPart: member.groupPart }} />)
 })
 
+/** Current time, ticking once a second only while `active`. */
+function useLiveClock(active: boolean): number {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!active) return
+    setNow(Date.now())
+    const timer = setInterval(() => { setNow(Date.now()) }, LIVE_RUN_CLOCK_INTERVAL_MS)
+    return () => { clearInterval(timer) }
+  }, [active])
+  return now
+}
+
 const ProcessGroupHeader = memo(function ProcessGroupHeader({ groupKey, useChatGroup, usePresentation, t, open, bodyId, toggle }: {
   readonly groupKey: GroupKey
   readonly useChatGroup: ChatFlowSlotProps['useChatGroup']
@@ -110,10 +124,15 @@ const ProcessGroupHeader = memo(function ProcessGroupHeader({ groupKey, useChatG
     preparing: data?.summary.preparing === true,
     thinking: data === undefined || data.closed || data.summary.running !== undefined ? '' : thinkingTitle(data.summary, t),
   }, data !== undefined && !data.closed)
+  const browser = data?.summary.browser
+  const now = useLiveClock(browser !== undefined && data?.closed === false)
   if (data === undefined) return null
-  const label = data.closed ? processTitle(data.summary, t)
-    : live.preparing ? t(`message.stepProcess.prepare.${live.activity === 'thinking' ? 'tools' : live.activity}`)
-      : live.activity === 'thinking' ? live.thinking : t(`message.stepProcess.${live.activity}`)
+  const label = browser !== undefined && data.closed ? browserTitle(browser, false, t)
+    : browser !== undefined && live.activity === 'browser'
+      ? `${browserTitle(browser, true, t)} ${formatRunDuration(now - browser.startedAt, t).map(part => part.text).join('')}`
+      : data.closed ? processTitle(data.summary, t)
+        : live.preparing ? t(`message.stepProcess.prepare.${live.activity === 'thinking' ? 'tools' : live.activity}`)
+          : live.activity === 'thinking' ? live.thinking : t(`message.stepProcess.${live.activity}`)
   const detail = detailed && !data.closed ? live.detail : ''
   const title = detail === '' ? label : `${label}${t('message.turnProcess.separator')}${detail}`
   const activity = data.closed ? data.summary.counts[0]?.kind ?? 'thinking' : live.activity

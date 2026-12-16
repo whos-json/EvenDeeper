@@ -58,3 +58,27 @@ export function thinkingTitle(
   if (first === undefined || first.kind === 'context') return t('message.stepProcess.thinking')
   return t('message.stepProcess.thinkingNext', { title: processTitle(summary, t) })
 }
+
+/**
+ * Title a group made only of browser steps: up to three actions, the remaining action count and the step count,
+ * such as "Clicked, waited, captured page in 3 steps" or, while running, "Opening, waiting, clicking +5 in 10 steps".
+ * @param browser - the group's browser steps.
+ * @param running - whether the group is still running, which selects present-tense verbs.
+ * @param t - Chat namespace translator.
+ * @returns the title without elapsed time.
+ */
+export function browserTitle(
+  browser: NonNullable<ProcessActivitySummary['browser']>,
+  running: boolean,
+  t: ChatViewSlotProps['t'],
+): string {
+  const tense = running ? 'running' : 'done'
+  const labels = browser.actions.slice(0, 3).map(action => t(`message.stepProcess.browserAction.${tense}.${action}`))
+  const continuation = (label: string): string => label.charAt(0).toLowerCase() + label.slice(1)
+  let actions = [labels[0] ?? '', ...labels.slice(1).map(continuation)].join(t('message.stepProcess.comma'))
+  const more = browser.actions.length - labels.length
+  if (more > 0) actions = t('message.stepProcess.browserMore', { actions, count: String(more) })
+  return browser.steps === 1
+    ? t('message.stepProcess.browserStep', { actions })
+    : t('message.stepProcess.browserSteps', { actions, count: String(browser.steps) })
+}

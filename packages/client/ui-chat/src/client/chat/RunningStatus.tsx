@@ -36,8 +36,8 @@ export const RunningStatus = memo(function RunningStatus({ startTime, paused, ho
   const action = activity === undefined ? undefined : t(`message.stepProcess.${activity}`)
   const duration = startTime === undefined ? undefined
     : formatRunDuration(Math.max(1000, now - startTime), t).map(part => part.text).join('')
-  const label = duration === undefined ? action ?? t('chat.deepDiving')
-    : action === undefined ? t('chat.deepDivingFor', { duration }) : t('chat.activityFor', { activity: action, duration })
+  let label = action ?? t('chat.deepDiving')
+  if (duration !== undefined) label = action === undefined ? t('chat.deepDivingFor', { duration }) : t('chat.activityFor', { activity: action, duration })
   return (
     <div className={css.running} data-chat-running data-holding={holding ? '' : undefined} aria-hidden={holding || undefined}>
       {holding ? null : (

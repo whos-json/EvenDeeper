@@ -24,6 +24,7 @@ the main reference. most of it came from reading its request bytes through a rec
 | system prompt habits (concise, lead with the answer, `file_path:line`, say what's verified) | reply-style line in the standard, ptc and claude presets | presets | on |
 | desktop app task card and wording | task list card, "Auto-accept in workspace" and the rest of the UI copy in 8 locales | client UI | on |
 | 32k output cap | `max_completion_tokens` default 32,000, down from 128,000 | llm-pi-ai | on |
+| Claude in Chrome and the desktop app's built-in browser | `browser_*` tools on an isolated Chrome profile (or your own Chrome over CDP), ask before each new site, pay/buy/send/delete clicks and downloads, refuse password and card fields, page text marked untrusted, steps collapse into "Clicked, waited, captured page in 3 steps" with inline screenshots | browser-tools, ui-chat, ui-tool | on in web and desktop, opt-in headless |
 
 ## Codex and ChatGPT
 

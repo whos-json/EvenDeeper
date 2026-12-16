@@ -171,6 +171,7 @@ The labels below describe recorded activity, not successful outcomes. For exampl
 | `code` | Running code | Ran code |
 | `webSearch` | Searching the web | Searched the web |
 | `webFetch` | Visiting web pages | Visited web pages |
+| `browser` | Using the browser | Used the browser |
 | `subagents` | Coordinating subagents | Coordinated subagents |
 | `plan` | Updating the plan | Updated the plan |
 | `questions` | Waiting for your action | Asked questions |
@@ -186,6 +187,7 @@ The labels below describe recorded activity, not successful outcomes. For exampl
 | Closed, two categories | Join ranked labels with “and”. Chinese removes the second leading `已` only when both labels start with it. |
 | Closed, three categories | Join all three ranked labels with commas. |
 | Closed, more than three categories | Show the first three labels followed by “etc.” (`等` in Chinese). |
+| Every call is a `browser_*` call | Name up to three distinct browser actions in first-use order, then `+N` for the remaining distinct actions and the step count, for example `Clicked, waited, captured page in 3 steps`. A running group uses present-tense verbs and appends the time since the first browser call, for example `Opening, waiting, clicking +5 in 10 steps 4m 28s`. |
 
 English lowercases the initial letter of joined labels after the first. Closing a group immediately selects the completed summary; the 150ms minimum applies to running-title changes, not to delaying completion. Detailed hides group headers in running Turns, including groups ended by a reply or steering before their Turn ends. Verbose also hides historical group headers.
 
@@ -273,6 +275,7 @@ Classification uses the recorded tool name exactly: no case folding, namespace s
 | `code` | `run_code`, `cua_run_code` |
 | `webSearch` | `web_search` |
 | `webFetch` | `web_fetch` |
+| `browser` | prefix `browser_` |
 | `subagents` | `subagent` or prefix `subagent_` |
 | `plan` | `todo_write`, `create_goal`, `update_goal`, `get_goal` |
 | `questions` | `ask_user_question`, `request_user_input` |

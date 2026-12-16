@@ -1,0 +1,5 @@
+/* A compact inline screenshot under the browser_screenshot row; the gallery opens it full size. */
+.shot {
+  max-width: min(480px, 100%);
+  margin: 4px 0 8px 22px;
+}

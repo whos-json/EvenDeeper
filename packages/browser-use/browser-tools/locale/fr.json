@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Outils de navigateur",
+    "description": "Permet à l’agent d’ouvrir des pages, de cliquer, de saisir et de faire des captures dans Chrome, en demandant avant les nouveaux sites, les paiements et les téléchargements."
+  }
+}

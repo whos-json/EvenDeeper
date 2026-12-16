@@ -1,0 +1,11 @@
+# UAT overlay: the built-in browser_* tools (packages/browser-use/browser-tools) on the headless tree.
+# dsh-base mounts both rows off; this turns them on with a hidden isolated Chrome.
+- id: browser-use
+  disabled: false
+- id: browser-tools
+  disabled: false
+  config:
+    backend: isolated
+    headless: true
+    profileDir: !!js dshHomePath('browser', 'profile')
+    downloadsDir: !!js dshHomePath('browser', 'downloads')

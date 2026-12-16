@@ -642,6 +642,21 @@
         fetch: true
         searchTimeoutMs: 60000
 
+    # Built-in browser_* tools (Claude in Chrome style) on an isolated Chrome profile under DSH_HOME.
+    # Off here, so headless runs opt in with `- id: browser-tools` + `disabled: false`; the Web app
+    # and Desktop turn it on. `backend: attach` drives the user's own Chrome over CDP instead.
+    - id: browser-use
+      name: '@deepseek-ai/dsh-browser-use'
+      disabled: true
+
+    - id: browser-tools
+      name: '@deepseek-ai/dsh-browser-tools'
+      disabled: true
+      config:
+        backend: isolated
+        profileDir: !!js dshHomePath('browser', 'profile')
+        downloadsDir: !!js dshHomePath('browser', 'downloads')
+
     - id: tool-reddit
       name: '@deepseek-ai/dsh-tool-reddit'
 

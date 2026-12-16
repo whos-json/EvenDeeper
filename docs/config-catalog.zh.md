@@ -551,6 +551,39 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bash-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-browser-tools -->
+<a id="deepseek-aidsh-browser-tools"></a>
+
+## `@deepseek-ai/dsh-browser-tools`
+
+- `inject`: `browserUse` · `agents` · `tools` · `systemPrompt`
+- `source`: [`packages/browser-use/browser-tools/src/index.ts`](../packages/browser-use/browser-tools/src/index.ts)
+
+```ts config-catalog
+/** Backend choice and limits. */
+export interface Config {
+  /** `isolated` launches Chrome on its own profile; `attach` drives the user's Chrome over CDP. */
+  backend?: 'isolated' | 'attach'
+  /** Isolated profile directory; sign-ins made there persist. Required for `isolated`. */
+  profileDir?: string
+  /** Hide the isolated browser window. */
+  headless?: boolean
+  /** Playwright channel for the isolated browser when `executablePath` is absent. */
+  channel?: string
+  /** Chrome or Chromium executable for the isolated browser. */
+  executablePath?: string
+  /** CDP endpoint of the user's Chrome for `attach`. */
+  cdpEndpoint?: string
+  /** Directory approved downloads are saved to; absent cancels every download. */
+  downloadsDir?: string
+  /** Deadline in milliseconds for one browser action. */
+  actionTimeoutMs?: number
+  /** Maximum characters of accessibility tree returned by `browser_read_page`. */
+  maxPageChars?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-browser-tools -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-claude-mode -->
 <a id="deepseek-aidsh-claude-mode"></a>
 
@@ -6169,6 +6202,27 @@ export interface Config {
     /** Rules, in the same syntax and shell semantics as `allow`, naming what read-only mode admits. */
     allow?: string[]
   }
+  /**
+   * Secret masking: values of `KEY=VALUE` lines whose key contains TOKEN, SECRET, PASSWORD, PASSWD, API_KEY,
+   * APIKEY, PRIVATE_KEY, CREDENTIAL or AUTH are replaced with `<redacted: N chars>` in the model-facing output
+   * of `shellTools` and of `pathTools` calls on dotenv files (`.env*`, `*.env`). Every such value seen, and those
+   * of the dotenv files in the Session directory, is then masked wherever it appears in any tool output,
+   * including byte dumps that space its characters. Files are not changed. A call whose arguments quote a
+   * placeholder is refused, so an edit cannot write one back.
+   */
+  secretMask?: {
+    /** Default false. */
+    enabled?: boolean
+    /** Key names, case-insensitive, whose values the user wants shown unmasked. */
+    reveal?: string[]
+  }
+  /**
+   * While the latest user message asks for deletion in vague terms (clean up, tidy, remove old or unused, get
+   * rid of, …), refuse a shell or patch call that deletes a file the message does not name, telling the agent
+   * to list the candidates and ask. A later message that names files or confirms lifts it. Applies under every
+   * approval policy. Default false.
+   */
+  confirmAmbiguousDeletes?: boolean
 }
 
 /** Shell grammar the screener applies: POSIX-family `bash` or PowerShell `pwsh`. */

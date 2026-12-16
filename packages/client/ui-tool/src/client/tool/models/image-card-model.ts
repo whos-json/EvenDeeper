@@ -222,3 +222,13 @@ export function imageCardModel(block: ToolCallBlock): ImageCardModel | null {
     extraText: extraTexts(block.content),
   }
 }
+
+/**
+ * The screenshot a settled `browser_screenshot` call returned, for its inline image.
+ * @param block - running or settled Tool block.
+ * @returns the validated references, or null while running, on failure, or for another tool.
+ */
+export function browserScreenshotImages(block: ToolCallBlock): ImageCardModel['images'] | null {
+  if (!('kind' in block) || block.isError || parsedToolCall(block)?.name !== 'browser_screenshot') return null
+  return imageReferences(block.content)?.map(attachment => ({ attachment })) ?? null
+}

@@ -1,7 +1,7 @@
 /** Tool-category and live-detail interpretation owned by Chat grouping. */
 import { reasoningText } from '../reasoning-text.ts'
 import type { ToolArgs } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { ProcessActivity, ProcessActivitySummary, RunningProcessActivity } from '../contract/process-groups.ts'
+import type { BrowserStepAction, ProcessActivity, ProcessActivitySummary, RunningProcessActivity } from '../contract/process-groups.ts'
 import type { ChatNode } from '../contract/chat-nodes.ts'
 import { isRunningTool } from '../contract/chat-nodes.ts'
 import type { ToolCallBlock } from '../contract/snapshot.ts'
@@ -16,10 +16,17 @@ function activity(name: string): RunningProcessActivity {
   if (name === 'run_code' || name === 'cua_run_code') return 'code'
   if (name === 'web_search' || name === 'web_research') return 'webSearch'
   if (name === 'web_fetch') return 'webFetch'
+  if (name.startsWith('browser_')) return 'browser'
   if (name === 'subagent' || name.startsWith('subagent_')) return 'subagents'
   if (['todo_write', 'create_goal', 'update_goal', 'get_goal'].includes(name)) return 'plan'
   if (name === 'ask_user_question' || name === 'request_user_input') return 'questions'
   return 'tools'
+}
+
+const BROWSER_ACTIONS: Readonly<Record<string, BrowserStepAction>> = {
+  browser_navigate: 'open', browser_click: 'click', browser_type: 'type', browser_key: 'key', browser_scroll: 'scroll',
+  browser_screenshot: 'capture', browser_read_page: 'read', browser_find: 'find', browser_form_input: 'form',
+  browser_tabs: 'tabs', browser_wait: 'wait',
 }
 
 const LIVE_TOOL_DETAIL_MAX_CHARS = 160
@@ -140,6 +147,10 @@ export function processActivity(nodes: readonly ChatNode[]): ProcessActivitySumm
   let runningDetail = ''
   let runningTime = -Infinity
   let preparing: boolean | undefined
+  const browserActions = new Set<BrowserStepAction>()
+  let browserSteps = 0
+  let browserStart = Infinity
+  let otherCalls = 0
   const visit = (tool: ToolCallBlock): void => {
     if (seen.has(tool.callId)) return
     seen.add(tool.callId)
@@ -153,6 +164,13 @@ export function processActivity(nodes: readonly ChatNode[]): ProcessActivitySumm
         runningTime = tool.time
       }
       counts.set(kind, (counts.get(kind) ?? 0) + 1)
+      const action = BROWSER_ACTIONS[call.name]
+      if (action === undefined) otherCalls++
+      else {
+        browserActions.add(action)
+        browserSteps++
+        browserStart = Math.min(browserStart, isRunningTool(tool) ? tool.time : tool.callTime ?? tool.time)
+      }
     }
     for (const child of tool.subCalls) visit(child)
   }
@@ -166,5 +184,8 @@ export function processActivity(nodes: readonly ChatNode[]): ProcessActivitySumm
     running,
     runningDetail,
     ...preparing ? { preparing: true } : {},
+    ...browserSteps > 0 && otherCalls === 0
+      ? { browser: { actions: [...browserActions], steps: browserSteps, startedAt: browserStart } }
+      : {},
   }
 }

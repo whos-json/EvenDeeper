@@ -722,6 +722,13 @@
 - id: tool-web
   disabled: true
 
+# Web app and Desktop turn on the built-in browser_* tools that dsh-base mounts off.
+- id: browser-use
+  disabled: false
+
+- id: browser-tools
+  disabled: false
+
 # The preset selection registry. The shipped preset declarations follow as
 # separate patch files under `presets/`, listed after this file in
 # `package.json` `dsh.bundle.patch`.

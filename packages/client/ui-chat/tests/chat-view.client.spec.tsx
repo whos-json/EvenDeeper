@@ -925,6 +925,32 @@ describe('ChatView', () => {
     expect(snapshot.nodes.get(omitted)).toBeDefined()
   })
 
+  it.each([
+    [true, '已点击，已等待，已截取页面，共 3 步'],
+    [false, '正在点击，正在等待，正在截取页面，共 3 步 '],
+  ])('titles a browser-only group with its actions and step count (closed: %s)', (closed, title) => {
+    const snapshot = chatSnapshotFixture({ nodes: [userInTurn(2, 'inside', 1)] })
+    const h = makeHarness({}, {}, snapshot)
+    const [inside] = snapshot.order.map(key => ({ kind: 'node' as const, key: key as NodeKey }))
+    if (inside === undefined) throw new Error('expected one Node')
+    const key = 'browser' as GroupKey
+    const groupStore = new ConversationGroupStore<ProcessGroupData>()
+    const summary = {
+      counts: [{ kind: 'browser' as const, count: 3 }], running: closed ? undefined : 'browser' as const, runningDetail: '',
+      browser: { actions: ['click', 'wait', 'capture'] as const, steps: 3, startedAt: Date.now() - 2_000 },
+    }
+    groupStore.prepareAndInstall({
+      entries: [{ kind: 'group', key }],
+      groups: { kind: 'replace', snapshots: [{ key, data: { turn: 1, closed, summary }, members: [inside] }] },
+    }, id => snapshot.nodes.get(id))
+    groupStore.publish()
+    h.setGrouped(groupStore)
+    const view = render(<h.ChatView {...h.props} />)
+    const header = view.container.querySelector<HTMLButtonElement>('[data-process-activity]')!
+    expect(header.getAttribute('data-process-activity')).toBe('browser')
+    expect(header.textContent?.startsWith(title)).toBe(true)
+  })
+
   it('keeps grouped Node instances mounted across presentation modes and group data updates', () => {
     const snapshot = chatSnapshotFixture({ nodes: [user(1, 'outside'), userInTurn(2, 'inside', 1)] })
     const h = makeHarness({}, {}, snapshot)

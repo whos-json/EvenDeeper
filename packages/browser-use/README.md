@@ -27,6 +27,7 @@ Choose one provider and mount the shared registration service.
 | Package | Role | ctx key |
 |---|---|---|
 | [`browser-use`](browser-use/README.md) | Exclusive named provider registration | `ctx.browserUse` |
+| [`browser-tools`](browser-tools/README.md) | Built-in `browser_*` tools over Playwright with per-site approval and refused secret fields | — |
 
 <a id="related-documentation"></a>
 ## Related documentation

@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/browser-use/browser-tools/README.md
+/:
+  en: 6fc439dbcdab6811
+  zh: 07d0beb90c644606
+/deepseek-ai-dsh-browser-tools:
+  en: 5f69c663c064ae3d
+  zh: 75b02bdc17f00da8
+/deepseek-ai-dsh-browser-tools/summary:
+  en: 9bfa92248fd4186a
+  zh: bccfb1e4d42e395b
+/deepseek-ai-dsh-browser-tools/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/deepseek-ai-dsh-browser-tools/use-this-package:
+  en: 8b444daa057bc112
+  zh: ac8d787733d072ce
+/deepseek-ai-dsh-browser-tools/use-this-package/use-your-own-chrome:
+  en: f33f80f81e8b7801
+  zh: 179d046ed454809c
+/deepseek-ai-dsh-browser-tools/use-this-package/what-asks-and-what-is-refused:
+  en: 2af720c69b1c8d07
+  zh: da9b34da33b37809
+/deepseek-ai-dsh-browser-tools/understand-the-implementation:
+  en: 1c483c2c242a1217
+  zh: 8a97962dd879b1af
+/deepseek-ai-dsh-browser-tools/further-exploration:
+  en: 8cb8ccb87853d042
+  zh: 5a2e5d5fa80e9fba
+/deepseek-ai-dsh-browser-tools/model-experience:
+  en: a3cb5f65fa5826f1
+  zh: 193d1e9bfaad29e4
+/deepseek-ai-dsh-browser-tools/model-experience/kv-cache-effect:
+  en: 2ce6f5a634c80618
+  zh: 514d5699d018a246
+/deepseek-ai-dsh-browser-tools/known-limitations-and-deferred-work:
+  en: f8d1e4b1fbc43740
+  zh: 82c5319e8065cb9e
+/deepseek-ai-dsh-browser-tools/known-limitations-and-deferred-work/dev-note:
+  en: 896a4cbb9cc02666
+  zh: 3e0c3eac9938a46e
