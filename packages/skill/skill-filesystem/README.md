@@ -35,6 +35,8 @@ Use this provider when skills live on disk — in the repository, a custom direc
 
 A skill is either a directory bundle `<name>/SKILL.md` or a flat file `<name>.md` at the top level of a scanned root; nested `**/SKILL.md` files are deliberately not discovered. The file starts with YAML frontmatter: required `name` and `description`, plus optional `whenToUse`, `metadata`, `disable-model-invocation`, and `user-invocable`.
 
+Claude Code skills and commands are read in Claude Code's own format. Under a `.claude/skills` root, frontmatter is optional: a missing `name` defaults to the directory or file name and a missing `description` to the first body line. Under a `.claude/commands` root, every `*.md` file at any depth (up to 8 levels) is a command named by its path segments joined with `:`, so `ops/deploy.md` becomes `/ops:deploy`; frontmatter is optional and `description` defaults to the first body line. For both, the `argument-hint`, `allowed-tools`, and `model` frontmatter keys go into the skill's metadata.
+
 `disable-model-invocation: true` keeps the skill out of model-facing catalogs and loaders; `user-invocable: false` keeps it out of human-facing commands, and omitted fields default to permitting their surface. The two keys accept YAML booleans plus the case-insensitive `true`/`false`, `yes`/`no`, `on`/`off`, and `1`/`0` forms; a rejected spelling or a non-boolean value drops the whole skill with a warning rather than silently permitting a surface.
 
 Catalog entries and loaded skills expose the resolved instruction-file path, so symlinked directories and flat files can open as regular-file previews. Reload locators and resource bases retain the discovered paths, including symlinks.
@@ -49,11 +51,15 @@ Default roots are scanned in this provider's rank order:
 |---|---|---|
 | 100 | `project-dsh` | `<projectRoot>/.dsh/skills` |
 | 200 | `project-agents` | `<projectRoot>/.agents/skills` |
+| 240 | `project-claude` | `<projectRoot>/.claude/skills` |
+| 260 | `project-claude-commands` | `<projectRoot>/.claude/commands` |
 | 300 | `custom` | `Config.customSkillDirs` |
 | 400 | `user-dsh` | `<dshHome>/skills` |
 | 500 | `user-agents` | `<agentsHome>/skills` |
+| 540 | `user-claude` | `<claudeHome>/skills`, when `claudeHome` is set |
+| 560 | `user-claude-commands` | `<claudeHome>/commands`, when `claudeHome` is set |
 
-The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. A lookup that names a non-local execution host reads both project roots, their bodies, and their relative resources in that execution host through `ctx.execHosts`, and their resource bases name that host, while the custom, user, and bundled roots stay on the local host; the execution host's roots are not watched, so a lookup there rediscovers them. While the optional `ctx.toolExecHosts` service reports that the model cannot switch hosts, that execution host is the agent's only machine: the same discovery run also reads its home roots `~/.dsh/skills`, without the `.system` child, and `~/.agents/skills` at the user ranks, and the lookup reads no root of the local host. The user DSH root skips its `.system` child. `includeDefaultRoots: false` omits the project and user rows plus the `$DSH_BUNDLED_SKILL_DIR` default so an isolated provider sees only its own configured roots; `bundledSkillDir` adds a bundled root at rank 600.
+The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. A lookup that names a non-local execution host reads both project roots, their bodies, and their relative resources in that execution host through `ctx.execHosts`, and their resource bases name that host, while the custom, user, and bundled roots stay on the local host; the execution host's roots are not watched, so a lookup there rediscovers them. While the optional `ctx.toolExecHosts` service reports that the model cannot switch hosts, that execution host is the agent's only machine: the same discovery run also reads its home roots `~/.dsh/skills`, without the `.system` child, and `~/.agents/skills` at the user ranks, and the lookup reads no root of the local host. The user DSH root skips its `.system` child. Because skills rank before commands, a skill beats a same-named command. `includeDefaultRoots: false` omits the project and user rows plus the `$DSH_BUNDLED_SKILL_DIR` default so an isolated provider sees only its own configured roots; `bundledSkillDir` adds a bundled root at rank 600.
 
 ### Mount and configure
 
@@ -70,6 +76,7 @@ Load the plugin alongside the skill registry; it requires `ctx.skills`.
 | `includeDefaultRoots` | `true` | Include project and user roots around `customSkillDirs` |
 | `dshHome` | `$DSH_HOME` or `~/.dsh` | Harness config root; its `skills` subdirectory is scanned |
 | `agentsHome` | `$DSH_AGENTS_HOME` or `~/.agents` | Shared agent config root scanned for compatible skills |
+| `claudeHome` | — | Claude Code user root whose `skills` and `commands` are scanned after the other user roots; the bundled configuration passes `~/.claude` (or `$CLAUDE_CONFIG_DIR`) |
 | `customSkillDirs` | `[]` | Additional local skill roots, after project roots and before user roots |
 | `watch` | `true` | Watch local roots and invalidate the provider when the catalog may have changed |
 | `bundledSkillDir` | — | Bundled skill root scanned at rank 600 when configured |
@@ -107,7 +114,7 @@ The provider is built on two separations. First, catalog versus body: discovery 
 
 ### Discovery flow
 
-Discovery resolves the root list for the lookup cwd, asks the watch manager to attach to each root, then scans each root's direct entries: directory bundles resolve `<name>/SKILL.md`, flat files resolve `<name>.md`. Each file is parsed for frontmatter — `name` must be kebab-case, `description` is required, and the invocation keys resolve through the strict boolean grammar — and candidates carry the root's source label and rank so the registry can merge them with other providers. Confirmed missing paths are valid empty state; malformed or non-text entries warn and skip.
+Discovery resolves the root list for the lookup cwd, asks the watch manager to attach to each root, then scans each root's direct entries: directory bundles resolve `<name>/SKILL.md`, flat files resolve `<name>.md`, and a commands root is walked for `*.md` files. Each file is parsed for frontmatter — `name` must be a valid skill name, `description` is required, and the invocation keys resolve through the strict boolean grammar — and candidates carry the root's source label and rank so the registry can merge them with other providers. Confirmed missing paths are valid empty state; malformed or non-text entries warn and skip.
 
 ### Watching and invalidation
 
@@ -145,7 +152,7 @@ Watcher invalidation can cause the named consumer to append a replacement catalo
 
 These limits define when the provider is a poor fit or needs special operational care. They are current package constraints, not a task backlog.
 
-- **Discovery is one level deep** — only `<root>/<name>/SKILL.md` and `<root>/<name>.md` are recognized; nested skill trees and package manifests are ignored.
+- **Discovery is one level deep** — only `<root>/<name>/SKILL.md` and `<root>/<name>.md` are recognized; nested skill trees and package manifests are ignored. Claude Code commands roots are the exception, but the watcher stops one directory down, so a command nested deeper appears on the next lookup rather than through a watch event.
 - **Project scope is the nearest `.git` ancestor** — workspaces without that marker fall back to the supplied cwd, with no alternate project-root marker or monorepo subproject selection.
 - **Malformed entries disappear with a warning** — the model catalog receives no per-skill diagnostic and cannot distinguish an absent skill from an invalid one.
 - **I/O failures omit the whole root** — one unreadable skill also hides its readable siblings for that observation. Other roots remain available, so a lower-priority same-name skill can supply the description and loaded body. Discovery retries on each lookup and restores normal priority when the root recovers.

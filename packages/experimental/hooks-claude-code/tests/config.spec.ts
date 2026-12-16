@@ -3,14 +3,16 @@ import { claudeToolAliases, parseClaudeCodeConfig, substituteCommand } from '@de
 
 describe('claudeToolAliases', () => {
   it('maps EvenDeeper tools to Claude Code names, preferred first', () => {
-    expect(claudeToolAliases('pwsh')).toEqual(['Bash'])
+    expect(claudeToolAliases('pwsh')).toEqual(['PowerShell', 'Bash'])
     expect(claudeToolAliases('apply_patch')).toEqual(['Edit', 'MultiEdit'])
-    expect(claudeToolAliases('subagent')).toEqual(['Task', 'Agent'])
+    expect(claudeToolAliases('subagent')).toEqual(['Agent', 'Task'])
+    expect(claudeToolAliases('agent')).toEqual(['Agent', 'Task'])
+    expect(claudeToolAliases('todo_write')).toEqual(['TodoWrite'])
     expect(claudeToolAliases('web_search')).toEqual(['WebSearch'])
   })
 
   it('returns no alias for tools without a counterpart or inherited keys', () => {
-    expect(claudeToolAliases('todo_write')).toEqual([])
+    expect(claudeToolAliases('create_goal')).toEqual([])
     expect(claudeToolAliases('constructor')).toEqual([])
   })
 })
@@ -105,5 +107,24 @@ describe('parseClaudeCodeConfig', () => {
     expect(config).toEqual({
       PreToolUse: [{ matcher: 'Bash', hooks: [{ command: 'kept.sh' }] }],
     })
+  })
+})
+
+describe('parseClaudeCodeConfig — event coverage', () => {
+  it('parses the added events, keeps a hook shell, and lists unsupported events', () => {
+    const { config, unsupportedEvents } = parseClaudeCodeConfig({
+      SessionEnd: [{ hooks: [{ type: 'command', command: 'end.sh', shell: 'powershell' }] }],
+      PostToolUseFailure: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'fail.sh', shell: 'zsh' }] }],
+      PreCompact: [{ matcher: 'auto', hooks: [{ type: 'command', command: 'pc.sh' }] }],
+      Notification: [{ hooks: [{ type: 'command', command: 'n.sh' }] }],
+      TeammateIdle: [{ hooks: [{ type: 'command', command: 't.sh' }] }],
+      Setup: [],
+      disableAllHooks: true,
+    })
+    expect(config.SessionEnd?.[0]?.hooks).toEqual([{ command: 'end.sh', shell: 'powershell' }])
+    expect(config.PostToolUseFailure?.[0]).toEqual({ matcher: 'Bash', hooks: [{ command: 'fail.sh' }] })
+    expect(config.PreCompact?.[0]?.matcher).toBe('auto')
+    expect(config.Notification?.[0]?.hooks).toEqual([{ command: 'n.sh' }])
+    expect(unsupportedEvents).toEqual(['TeammateIdle'])
   })
 })

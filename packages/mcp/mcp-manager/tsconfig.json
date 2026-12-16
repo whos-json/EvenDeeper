@@ -7,6 +7,7 @@
   "include": ["src"],
   "references": [
     { "path": "../../util/timeout" },
+    { "path": "../../util/home-paths" },
     { "path": "../../core/agent" },
     { "path": "../../session/working-directory" },
     { "path": "../../interaction/user-approval" },

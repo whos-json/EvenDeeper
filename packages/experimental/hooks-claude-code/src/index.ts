@@ -1,16 +1,25 @@
 /**
  * Bridge for unmodified Claude Code command hooks on harness interception
- * extension points. It supports SessionStart, prompt/tool pre/post, Stop, and subagent
- * start/stop. It owns Claude payloads, environment, substitution, and decision
- * mapping; shared execution and parsing live in `dsh-hook-protocol`.
- * `updatedInput` is logged and warned but not honored. Bespoke behavior should
- * use typed native plugins on the same extension points.
+ * extension points: SessionStart on `agent/created`, SessionEnd on
+ * `agent/disposed`, UserPromptSubmit on `agent/pre-step`, PreToolUse on
+ * `tools/pre-execute`, PostToolUse and PostToolUseFailure on
+ * `tools/post-execute`, Stop on `agent/turn-stopping`, SubagentStart/Stop on the
+ * subagent events, and PreCompact and Notification on the `compaction/start` and
+ * `approval/asked` Session events. It owns Claude payloads, environment,
+ * substitution, shell selection, and decision mapping; shared execution and
+ * parsing live in `dsh-hook-protocol`. `updatedInput` is warned about but not
+ * honored, and `permissionDecision: allow` does not skip later permission checks.
+ * Bespoke behavior should use typed native plugins on the same extension points.
  * @module @deepseek-ai/dsh-hooks-claude-code
  */
 
 import type {} from '@deepseek-ai/dsh-working-directory'
+import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { findGitBash } from '@deepseek-ai/dsh-bash-local'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
@@ -24,8 +33,9 @@ declare module '@deepseek-ai/dsh-llm' {
 }
 
 import type { ContentBlock, MessageSource } from '@deepseek-ai/dsh-llm'
-import type { UserMessage } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, UserMessage } from '@deepseek-ai/dsh-session'
 import type { PostToolDecision, PreToolDecision, ToolExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import type { ShellExecRequest } from '@deepseek-ai/dsh-shell'
 import {
   appendHookInvoked,
   appendHookResult,
@@ -38,6 +48,7 @@ import {
   mergeHookOutputs,
   runHook,
   matchesMatcher,
+  type CommandHook,
   type HookOutput,
   type MergedHookOutcome,
 } from '@deepseek-ai/dsh-hook-protocol'
@@ -45,6 +56,8 @@ import {
 // start/end edges.
 import { delegationDepthOf, type SubagentRunId } from '@deepseek-ai/dsh-subagent'
 import { claudeToolAliases, parseClaudeCodeConfig, type ClaudeCodeHookConfig, type SubstitutionVars } from './config.ts'
+
+export { CLAUDE_EVENTS, claudeToolAliases, parseClaudeCodeConfig, type ClaudeCodeHookConfig, type ParsedClaudeConfig, type SkippedHook, type SubstitutionVars } from './config.ts'
 
 export const name = 'hooks-claude-code'
 // `shell` runs hooks and `agents` supplies turn numbers; the rest
@@ -94,7 +107,26 @@ export interface Config {
   defaultTimeoutMs?: number
   /** Character cap for the `hook/result` event's persisted stderr summary. */
   stderrSummaryMaxChars?: number
+  /**
+   * Claude Code user root whose `settings.json` hooks run before the `configPath` hooks. They are the user's own
+   * configuration, so they run without a `trustedProjects` entry. Omitted reads none; the bundled configuration
+   * passes `claudeUserHome()`.
+   */
+  claudeHome?: string
+  /**
+   * Consecutive continuations Stop hooks may force before the bridge lets the turn end; a user prompt resets the
+   * count. Stop hooks also receive `stop_hook_active: true` once they have forced one.
+   */
+  maxStopContinuations?: number
+  /**
+   * Bash executable for hooks when the shared shell is PowerShell (Windows). Omitted uses the Git for Windows
+   * `bash.exe` when installed; without one, or for a hook whose `shell` is `powershell`, hooks run in PowerShell.
+   */
+  bashPath?: string
 }
+
+/** Default {@link Config.maxStopContinuations}. */
+export const DEFAULT_MAX_STOP_CONTINUATIONS = 5
 
 export const Config: z<Config> = z.object({
   configPath: z.string().required(),
@@ -103,7 +135,26 @@ export const Config: z<Config> = z.object({
   projectDir: z.string(),
   defaultTimeoutMs: z.number().default(DEFAULT_HOOK_TIMEOUT_MS),
   stderrSummaryMaxChars: z.number().default(DEFAULT_STDERR_SUMMARY_MAX_CHARS),
+  claudeHome: z.string(),
+  maxStopContinuations: z.number().default(DEFAULT_MAX_STOP_CONTINUATIONS),
+  bashPath: z.string(),
 })
+
+/** Quote a string as a PowerShell single-quoted literal. */
+function psQuote(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`
+}
+
+/** Plan-mode view read for `permission_mode`; the service is optional. */
+interface PlanModeView { get(agent: Agent): { readonly active: boolean } }
+/** Approval view read for `permission_mode`; the service is optional. */
+interface ApprovalView { effectivePolicy(session: Session): string }
+/** Sandbox view read for `permission_mode`; the service is optional. */
+interface SandboxView { readonly defaultMode: string; overrideOf(session: Session): string | undefined }
+/** Sandbox view resolving a Session's per-call policy; the service is optional. */
+interface SandboxResolver { resolve(request: { session: Session }): NonNullable<ShellExecRequest['sandboxPolicy']> }
+/** The JSONL persistence method naming a Session's current log file; other backends have none. */
+interface LogPathView { resolveCurrentLog?(id: string, signal?: AbortSignal): Promise<string | undefined> }
 
 /** The nearest ancestor of `cwd` (itself included) holding a `.git` entry, else `cwd`. */
 function projectRoot(cwd: string): string {
@@ -155,6 +206,11 @@ export function apply(ctx: Context, config: Config): void {
     ...config.pluginRoot !== undefined ? { pluginRoot: config.pluginRoot } : {},
     ...config.projectDir !== undefined ? { projectDir: config.projectDir } : {},
   }
+  const maxStopContinuations = config.maxStopContinuations ?? DEFAULT_MAX_STOP_CONTINUATIONS
+  if (!Number.isInteger(maxStopContinuations) || maxStopContinuations < 0) {
+    throw new Error('hooks-claude-code: maxStopContinuations must be a non-negative integer')
+  }
+  const claudeUserFile = config.claudeHome === undefined ? undefined : join(resolve(config.claudeHome), 'settings.json')
   const files = new Map<string, LoadedFile & { readonly stamp: string }>()
   const none: LoadedFile = { hooks: {}, trusted: new Set() }
   /**
@@ -180,44 +236,110 @@ export function apply(ctx: Context, config: Config): void {
       for (const s of result.skipped) {
         ctx.logger.warn(`hooks-claude-code: skipping unsupported "${s.type}" hook on ${s.event} in "${path}" (only command hooks run)`)
       }
+      for (const event of result.unsupportedEvents) {
+        ctx.logger.warn(`hooks-claude-code: skipping hooks on unsupported event ${event} in "${path}" (this host has no matching extension point)`)
+      }
     } catch (error: unknown) {
       ctx.logger.warn(`hooks-claude-code: could not load hook config "${path}": ${String(error)} — no hooks registered from it`)
     }
     files.set(path, { ...loaded, stamp })
     return loaded
   }
-  // Load the user file now so its problems are reported at startup.
+  // Load the user files now so their problems are reported at startup.
   if (!existsSync(config.configPath)) ctx.logger.debug(`hooks-claude-code: no hook config at "${config.configPath}" — no hooks registered from it`)
   load(config.configPath)
+  if (claudeUserFile !== undefined) load(claudeUserFile)
   const projectFiles = config.projectSettingsFiles ?? DEFAULT_PROJECT_SETTINGS_FILES
   // shortcut: a directory's project root is resolved once, so a repository created mid-session is not seen; key on the root's mtime if that matters.
   const roots = new Map<string, { readonly path: string; readonly key: string }>()
   const warnedUntrusted = new Set<string>()
   /**
-   * Hook configs in force for a directory: the user file, then the project files of its root when the
-   * user file's `trustedProjects` lists that root. An untrusted root with project hooks warns once.
+   * Hook configs in force for a directory: the Claude Code user file, the user file, then the project files of its
+   * root when the user file's `trustedProjects` lists that root. An untrusted root with project hooks warns once.
    */
   const layersFor = (cwd: string | undefined): ClaudeCodeHookConfig[] => {
-    const user = load(config.configPath)
-    if (cwd === undefined || projectFiles.length === 0) return [user.hooks]
+    const loaded = load(config.configPath)
+    // The Claude Code user file is the user's own configuration, so it joins the trusted user layer.
+    const claudeUser = claudeUserFile === undefined || resolve(claudeUserFile) === resolve(config.configPath) ? undefined : load(claudeUserFile)
+    const user = { trusted: loaded.trusted, hooks: loaded.hooks, layers: claudeUser === undefined ? [loaded.hooks] : [claudeUser.hooks, loaded.hooks] }
+    if (cwd === undefined || projectFiles.length === 0) return user.layers
     let root = roots.get(cwd)
     if (root === undefined) {
       const path = projectRoot(cwd)
       roots.set(cwd, root = { path, key: projectKey(path) })
     }
     const { path: rootPath, key } = root
-    const userFile = resolve(config.configPath)
-    // A project file that is also the user file runs its hooks once, as the user file.
-    const project = projectFiles.map(file => resolve(rootPath, file)).filter(file => file !== userFile)
+    const userFiles = new Set([resolve(config.configPath), ...claudeUserFile === undefined ? [] : [resolve(claudeUserFile)]])
+    // A project file that is also a user file runs its hooks once, as the user file.
+    const project = projectFiles.map(file => resolve(rootPath, file)).filter(file => !userFiles.has(file))
       .map(file => ({ file, hooks: load(file).hooks })).filter(layer => Object.keys(layer.hooks).length > 0)
-    if (project.length === 0) return [user.hooks]
-    if (user.trusted.has(key)) return [user.hooks, ...project.map(layer => layer.hooks)]
+    if (project.length === 0) return user.layers
+    if (user.trusted.has(key)) return [...user.layers, ...project.map(layer => layer.hooks)]
     if (!warnedUntrusted.has(key)) {
       warnedUntrusted.add(key)
       ctx.logger.warn(`hooks-claude-code: not running hooks from untrusted project "${rootPath}" (${project.map(layer => layer.file).join(', ')}); `
         + `add ${JSON.stringify(rootPath)} to "trustedProjects" in "${config.configPath}" to run them`)
     }
-    return [user.hooks]
+    return user.layers
+  }
+
+  // Resolved once: a Git for Windows install appearing mid-session is used after a restart.
+  const bashPath = config.bashPath ?? (process.platform === 'win32' ? findGitBash() : undefined)
+  /**
+   * The command line `ctx.shell` runs for one hook. A bash executor runs the command as written. A PowerShell
+   * executor (Windows) hands a bash hook to {@link bashPath} through a temporary script, as Claude Code runs hooks in
+   * Git Bash, when the hook runs unconfined; a `shell: powershell` hook, a hook without a bash, and a hook the sandbox
+   * confines (Git Bash cannot start inside the Windows sandbox) run in PowerShell. Both forms exit with the command's
+   * own exit code so exit 2 still blocks.
+   */
+  const prepareCommand = async (hook: CommandHook, confined: boolean): Promise<{ readonly command: string; dispose(): Promise<void> }> => {
+    const none = async (): Promise<void> => {}
+    if (ctx.shell.program?.dialect !== 'pwsh') return { command: hook.command, dispose: none }
+    if (hook.shell === 'powershell' || bashPath === undefined || confined) {
+      return { command: `${hook.command}\nif ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`, dispose: none }
+    }
+    const script = join(tmpdir(), `dsh-hook-${randomUUID()}.sh`)
+    await writeFile(script, `${hook.command}\n`, 'utf8')
+    return {
+      command: `& ${psQuote(bashPath)} ${psQuote(script)}; exit $LASTEXITCODE`,
+      dispose: () => rm(script, { force: true }),
+    }
+  }
+
+  /** Claude Code's `permission_mode` for an agent: `plan` in plan mode, `bypassPermissions` without prompts or sandbox, else `default`. */
+  const permissionMode = (agent: Agent | undefined): string => {
+    if (agent === undefined) return 'default'
+    const planMode: PlanModeView | undefined = ctx.get('planMode')
+    if (planMode?.get(agent).active === true) return 'plan'
+    const approval: ApprovalView | undefined = ctx.get('approval')
+    const sandbox: SandboxView | undefined = ctx.get('sandboxPolicy')
+    const mode = sandbox === undefined ? undefined : sandbox.overrideOf(agent.session) ?? sandbox.defaultMode
+    return approval?.effectivePolicy(agent.session) === 'never' && mode === 'danger-full-access' ? 'bypassPermissions' : 'default'
+  }
+
+  // A Session's log path is stable once its log exists, so a found path is kept; a missing one is looked up again.
+  const transcriptPaths = new Map<string, string>()
+  /**
+   * The Session's JSONL log path for `transcript_path`, or `''` before the log exists, on another backend, or for a
+   * Zstandard-compressed log (the JSONL backend's default), which a hook script cannot read as JSONL.
+   */
+  const transcriptPath = async (agent: Agent | undefined, signal: AbortSignal): Promise<string> => {
+    if (agent === undefined) return ''
+    const id = agent.session.header.id
+    const known = transcriptPaths.get(id)
+    if (known !== undefined) return known
+    const persistence: LogPathView | undefined = ctx.get('sessionPersistence')
+    if (persistence?.resolveCurrentLog === undefined) return ''
+    let path: string | undefined
+    try {
+      path = await persistence.resolveCurrentLog(id, signal)
+    } catch (error) {
+      ctx.logger.debug(`hooks-claude-code: transcript path of ${id} is unavailable: ${String(error)}`)
+      return ''
+    }
+    if (path === undefined || !path.endsWith('.jsonl')) return ''
+    transcriptPaths.set(id, path)
+    return path
   }
 
   // Emit-shaped points run detached, so track their chains; disposal aborts
@@ -238,13 +360,16 @@ export function apply(ctx: Context, config: Config): void {
    * already-most-restrictive view) for the caller to map onto its extension point
    * decision. `matchQuery` is the event's matcher subject (tool name, session
    * source, …), or several subjects of which any may match (a tool name and its
-   * Claude Code aliases); `''` for events that ignore matchers.
+   * Claude Code aliases); `''` for events that ignore matchers. With `plainStdoutContext`, a clean exit's
+   * non-JSON stdout becomes additional context, as Claude Code treats it for SessionStart and UserPromptSubmit.
+   * A hook that exits with a code other than 0 or 2, times out, is killed, or cannot start is a non-blocking error:
+   * it is reported as a warning and the event proceeds.
    */
   async function runPoint(
     point: string,
     matchQuery: string | readonly string[],
     payload: Record<string, unknown>,
-    opts: { agent?: Agent; turn?: number; directory?: 'committed'; readonly signal: AbortSignal },
+    opts: { agent?: Agent; turn?: number; directory?: 'committed'; plainStdoutContext?: boolean; readonly signal: AbortSignal },
   ): Promise<MergedHookOutcome> {
     const queries = typeof matchQuery === 'string' ? [matchQuery] : matchQuery
     const cwd = opts.agent === undefined ? undefined : ctx.workingDirectory.get(opts.agent.session)
@@ -259,6 +384,15 @@ export function apply(ctx: Context, config: Config): void {
     // workspace (the same dir the hook runs in).
     const projectDir = config.projectDir ?? workdir
     const hookEnv = projectDir !== undefined ? { CLAUDE_PROJECT_DIR: projectDir } : undefined
+    // Hooks run under the owning Session's sandbox policy, so a full-access Session's hooks are not confined.
+    const sandbox: SandboxResolver | undefined = ctx.get('sandboxPolicy')
+    const sandboxPolicy = opts.agent === undefined || sandbox === undefined ? undefined : sandbox.resolve({ session: opts.agent.session })
+    const confined = ctx.shell.sandboxMode !== undefined && (sandboxPolicy?.mode ?? ctx.shell.sandboxMode) !== 'danger-full-access'
+    const common = {
+      cwd: workdir ?? process.cwd(),
+      transcript_path: await transcriptPath(opts.agent, opts.signal),
+      permission_mode: permissionMode(opts.agent),
+    }
     for (const group of groups) {
       for (const hook of group.hooks) {
         const handlerId = nextHandlerId(point)
@@ -269,23 +403,41 @@ export function apply(ctx: Context, config: Config): void {
             matcher: group.matcher,
           })
         }
-        const { output, durationMs } = await runHook(ctx.shell, hook, {
-          payload: { ...payload, cwd: workdir ?? process.cwd() },
-          defaultTimeoutMs,
-          ...hookEnv ? { env: hookEnv } : {},
-          ...workdir !== undefined ? { cwd: workdir } : {},
-          signal: opts.signal,
-          trailingNewline: true,
-          // Discard a `hookSpecificOutput` block whose `hookEventName` names a
-          // different event than the one firing (the schemas key it by event).
-          expectedEventName: point,
-        }, () => performance.now())
+        const prepared = await prepareCommand(hook, confined)
+        let result
+        try {
+          result = await runHook(ctx.shell, { ...hook, command: prepared.command }, {
+            payload: { ...payload, ...common },
+            defaultTimeoutMs,
+            ...hookEnv ? { env: hookEnv } : {},
+            ...workdir !== undefined ? { cwd: workdir } : {},
+            signal: opts.signal,
+            trailingNewline: true,
+            // Discard a `hookSpecificOutput` block whose `hookEventName` names a
+            // different event than the one firing (the schemas key it by event).
+            expectedEventName: point,
+            ...sandboxPolicy === undefined ? {} : { sandboxPolicy },
+          }, () => performance.now())
+        } finally {
+          await prepared.dispose()
+        }
+        const { output, durationMs, timedOut } = result
+        if (opts.plainStdoutContext === true && output.exitCode === 0 && output.additionalContext === undefined
+          && output.stdout.length > 0 && !output.stdout.startsWith('{')) {
+          output.additionalContext = output.stdout
+        }
         outputs.push(output)
+        if (timedOut || (output.exitCode !== 0 && output.exitCode !== 2 && !opts.signal.aborted)) {
+          const status = timedOut ? `timed out after ${(hook.timeoutSec ?? defaultTimeoutMs / 1000)}s`
+            : output.exitCode === undefined ? 'was killed or could not start' : `exited with code ${output.exitCode}`
+          const detail = output.stderr.length > 0 ? `: ${output.stderr.slice(0, stderrSummaryMaxChars)}` : ''
+          ctx.logger.warn(`hooks-claude-code: ${point} hook "${hook.command}" ${status} (non-blocking error; continuing)${detail}`)
+        }
         if (output.updatedInput !== undefined) {
-          ctx.logger.warn(`hooks-claude-code: ${point} hook requested updatedInput, which is not yet honored (ignored)`)
+          ctx.logger.warn(`hooks-claude-code: ${point} hook requested updatedInput, which this host cannot apply (tool input unchanged)`)
         }
         if (output.systemMessage !== undefined) {
-          ctx.logger.warn(`hooks-claude-code: ${point} hook emitted a systemMessage, which is not yet surfaced (ignored)`)
+          ctx.logger.warn(`hooks-claude-code: ${point} hook: ${output.systemMessage}`)
         }
         if (session && opts.turn !== undefined) {
           appendHookResult(session, { turn: opts.turn, point, handlerId, output, stderrSummaryMaxChars, durationMs })
@@ -295,7 +447,12 @@ export function apply(ctx: Context, config: Config): void {
     return mergeHookOutputs(outputs)
   }
 
-  // TODO(hook-continue-false): `merged.stop` is logged but needs a run-level halt mechanism.
+  /** Honor `continue: false` by ending the agent's current turn, reporting the hook's stop reason. */
+  function haltIfStopped(merged: MergedHookOutcome, agent: Agent | undefined, point: string): void {
+    if (!merged.stop || agent === undefined) return
+    ctx.logger.warn(`hooks-claude-code: ${point} hook stopped the turn${merged.stopReason === undefined ? '' : `: ${merged.stopReason}`}`)
+    agent.cancel({ kind: 'hook', reason: merged.stopReason ?? `${point} hook returned continue: false` })
+  }
 
   /** Build additional model context from hook output, or return undefined when empty. */
   function contextFrom(merged: MergedHookOutcome): UserMessage | undefined {
@@ -314,7 +471,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.on('agent/created', async ({ agent, source, signal }) => {
     if (delegationDepthOf(agent) > 0) return
     const ownerSignal = signal === undefined ? detached.signal : AbortSignal.any([signal, detached.signal])
-    const run = runPoint('SessionStart', source, sessionStartPayload(agent, source), { agent, signal: ownerSignal })
+    const run = runPoint('SessionStart', source, sessionStartPayload(agent, source), { agent, plainStdoutContext: true, signal: ownerSignal })
       .then((merged) => {
         const context = contextFrom(merged)
         if (context) agent.inject(context)
@@ -330,9 +487,12 @@ export function apply(ctx: Context, config: Config): void {
   // matcher subject (CC ignores matchers for this event). ---
   ctx.on('agent/pre-step', async ({ agent, messages, turn, signal }, next): Promise<PreStepDecision> => {
     if (messages.length === 0 || delegationDepthOf(agent) > 0) return next()
+    // A user prompt starts a fresh allowance of Stop-hook continuations.
+    if (messages.some(message => message.source.kind === 'user')) stopContinuations.delete(agent)
     const content = messages.flatMap(message => message.content)
-    const merged = await runPoint('UserPromptSubmit', '', promptPayload(agent, content), { agent, turn, signal })
-    if (merged.decision === 'deny') {
+    const merged = await runPoint('UserPromptSubmit', '', promptPayload(agent, content), { agent, turn, plainStdoutContext: true, signal })
+    if (merged.decision === 'deny' || merged.stop) {
+      if (merged.stop) ctx.logger.warn(`hooks-claude-code: UserPromptSubmit hook stopped the prompt${merged.stopReason === undefined ? '' : `: ${merged.stopReason}`}`)
       return { kind: 'reject' }
     }
     // Delegate so later listeners may still rewrite or reject, then prepend our
@@ -350,20 +510,27 @@ export function apply(ctx: Context, config: Config): void {
   ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
     const turn = lastTurn(ctx, exec.agent)
     const merged = await runPoint('PreToolUse', toolSubjects(exec.name), preToolPayload(exec), { ...exec.agent ? { agent: exec.agent } : {}, turn, signal: exec.signal })
+    if (merged.stop) {
+      haltIfStopped(merged, exec.agent, 'PreToolUse')
+      return { kind: 'deny', reason: merged.stopReason ?? merged.reason ?? 'stopped by PreToolUse hook', info: { name: HOOK_ERROR_NAME, code: HOOK_DENIED } }
+    }
     if (merged.decision === 'deny') return { kind: 'deny', reason: merged.reason ?? 'blocked by PreToolUse hook', info: { name: HOOK_ERROR_NAME, code: HOOK_DENIED } }
     if (merged.decision === 'ask') return { kind: 'ask', ...merged.reason !== undefined ? { reason: merged.reason } : {} }
     return next()
   })
 
-  // --- PostToolUse → PostToolDecision. Matcher subject is the tool name. ---
+  // --- PostToolUse (success) or PostToolUseFailure (error result) → PostToolDecision. Matcher subject is the tool name. ---
   ctx.on('tools/post-execute', async (exec, result, next): Promise<PostToolDecision> => {
     const turn = lastTurn(ctx, exec.agent)
-    const merged = await runPoint('PostToolUse', toolSubjects(exec.name), postToolPayload(exec, result), { ...exec.agent ? { agent: exec.agent } : {}, turn, signal: exec.signal })
+    const point = result.isError === true ? 'PostToolUseFailure' : 'PostToolUse'
+    const payload = result.isError === true ? postToolFailurePayload(exec, result) : postToolPayload(exec, result)
+    const merged = await runPoint(point, toolSubjects(exec.name), payload, { ...exec.agent ? { agent: exec.agent } : {}, turn, signal: exec.signal })
+    haltIfStopped(merged, exec.agent, point)
     const context = contextFrom(merged)
     if (merged.decision === 'deny') {
       return {
         kind: 'block',
-        feedback: [{ type: 'text', text: merged.reason ?? 'blocked by PostToolUse hook' }],
+        feedback: [{ type: 'text', text: merged.reason ?? `blocked by ${point} hook` }],
         info: { name: HOOK_ERROR_NAME, code: HOOK_BLOCKED },
         ...context ? { additionalContexts: [context] } : {},
       }
@@ -382,16 +549,54 @@ export function apply(ctx: Context, config: Config): void {
   })
 
   // A blocking Stop hook steers at the stopping boundary, which makes the
-  // machine observe pending input and run another step.
-  // TODO(stop-loop-guard): cap consecutive forced continuations; hooks must self-limit meanwhile.
+  // machine observe pending input and run another step. Forced continuations
+  // since the last user prompt are counted: hooks see `stop_hook_active: true`
+  // after the first, and the cap lets the turn end.
+  const stopContinuations = new WeakMap<Agent, number>()
   ctx.on('agent/turn-stopping', async ({ agent, turn, signal }): Promise<void> => {
     if (delegationDepthOf(agent) > 0) return
-    const merged = await runPoint('Stop', '', stopPayload(agent), { agent, turn, signal })
-    if (merged.decision === 'deny') {
-      // A blocking Stop hook forces continuation.
-      const text = merged.reason ?? 'continue: blocked by Stop hook'
-      agent.steer(createUserMessage({ content: [{ type: 'text', text }], source: CONTEXT_SOURCE }))
+    const forced = stopContinuations.get(agent) ?? 0
+    const merged = await runPoint('Stop', '', stopPayload(agent, forced > 0), { agent, turn, signal })
+    if (merged.decision !== 'deny' || merged.stop) {
+      stopContinuations.delete(agent)
+      return
     }
+    if (forced >= maxStopContinuations) {
+      ctx.logger.warn(`hooks-claude-code: Stop hooks forced ${forced} continuations in a row; ending the turn (maxStopContinuations)`)
+      stopContinuations.delete(agent)
+      return
+    }
+    stopContinuations.set(agent, forced + 1)
+    const text = merged.reason ?? 'continue: blocked by Stop hook'
+    agent.steer(createUserMessage({ content: [{ type: 'text', text }], source: CONTEXT_SOURCE }))
+  })
+
+  // SessionEnd: the top-level agent left the registry; its committed Session state stays readable.
+  ctx.on('agent/disposed', ({ agent }) => {
+    if (delegationDepthOf(agent) > 0) return
+    stopContinuations.delete(agent)
+    detached.track(runPoint('SessionEnd', 'other', { ...base(agent, 'SessionEnd'), reason: 'other' }, { agent, directory: 'committed', signal: detached.signal })
+      .then(() => { transcriptPaths.delete(agent.session.header.id) })
+      .catch((error: unknown) => { ctx.logger.warn(`hooks-claude-code: SessionEnd hook failed: ${String(error)}`) }))
+  })
+
+  // PreCompact and Notification observe log-only Session events, so they run detached and cannot block.
+  ctx.on('session/event', (session: Session, event: SessionEvent) => {
+    const type: string = event.type
+    if (type !== 'compaction/start' && type !== 'approval/asked') return
+    const agent = ctx.agents.get(session.header.id)
+    if (agent === undefined || delegationDepthOf(agent) > 0) return
+    const data: Record<string, unknown> = { ...event.data }
+    const run = type === 'compaction/start'
+      ? runPoint('PreCompact', data.sourceCommandId === undefined ? 'auto' : 'manual', {
+        ...base(agent, 'PreCompact'), trigger: data.sourceCommandId === undefined ? 'auto' : 'manual', custom_instructions: '',
+      }, { agent, directory: 'committed', signal: detached.signal })
+      : runPoint('Notification', 'permission_prompt', {
+        ...base(agent, 'Notification'),
+        message: `Claude needs your permission to use ${claudeToolAliases(String(data.toolName))[0] ?? String(data.toolName)}`,
+        notification_type: 'permission_prompt',
+      }, { agent, directory: 'committed', signal: detached.signal })
+    detached.track(run.catch((error: unknown) => { ctx.logger.warn(`hooks-claude-code: ${type === 'compaction/start' ? 'PreCompact' : 'Notification'} hook failed: ${String(error)}`) }))
   })
 
   // SubagentStart may inject child context; SubagentStop only observes. Both
@@ -432,12 +637,10 @@ function lastTurn(ctx: Context, agent: Agent | undefined): number {
   return ctx.agents.turnBoundaryOf(agent.session).lastTurn
 }
 
+/** Event-independent payload fields; `cwd`, `transcript_path` and `permission_mode` are added when the hook runs. */
 function base(agent: Agent | undefined, event: string): Record<string, unknown> {
   return {
     session_id: agent?.session.header.id ?? '',
-    // The persistence seam exposes no artifact path; the field stays empty
-    // (a durable consumer gap recorded in this package's README).
-    transcript_path: '',
     hook_event_name: event,
   }
 }
@@ -466,8 +669,11 @@ function preToolPayload(exec: ToolExecution): Record<string, unknown> {
 function postToolPayload(exec: ToolExecution, result: ToolExecutionResult): Record<string, unknown> {
   return { ...base(exec.agent, 'PostToolUse'), ...toolIdentity(exec), tool_input: exec.arguments, tool_use_id: exec.callId, tool_response: extractTextContent(result.content) }
 }
-function stopPayload(agent: Agent): Record<string, unknown> {
-  return { ...base(agent, 'Stop'), stop_hook_active: false }
+function postToolFailurePayload(exec: ToolExecution, result: ToolExecutionResult): Record<string, unknown> {
+  return { ...base(exec.agent, 'PostToolUseFailure'), ...toolIdentity(exec), tool_input: exec.arguments, tool_use_id: exec.callId, error: extractTextContent(result.content) }
+}
+function stopPayload(agent: Agent, active: boolean): Record<string, unknown> {
+  return { ...base(agent, 'Stop'), stop_hook_active: active }
 }
 /**
  * Build a SubagentStart/SubagentStop payload from the CC base (the child's

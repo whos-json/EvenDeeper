@@ -185,6 +185,42 @@ describe('headless command-line provider', () => {
     expect(JSON.parse(observed.out)).toMatchObject({ type: 'error' })
   })
 
+  it('maps the Claude Code print-mode flags onto the run options', async () => {
+    const { task } = await bootStartup([
+      '-p', '--output-format', 'json', '--resume', 'session-x', '--max-turns', '7', '--model', 'basalt/local',
+      '--append-system-prompt', 'be terse', '--disallowedTools', 'Bash,WebSearch', '--disallowedTools', 'Read', 'do it',
+    ])
+    expect(task).toEqual({
+      task: 'do it', sessionId: 'session-x', json: false, maxSteps: 7, resultJson: true, model: 'basalt/local',
+      appendSystemPrompt: 'be terse', disallowedTools: ['Bash', 'WebSearch', 'Read'],
+    })
+    expect((await bootStartup(['--output-format', 'stream-json', '-c', 'go'])).task).toMatchObject({ json: true, continueLatest: true })
+  })
+
+  it.each([
+    [['--resume', 'a', '--session-id', 'b'], 'either --resume or --session-id'],
+    [['--continue', '--resume', 'a'], '--continue resumes the latest Session'],
+    [['--max-turns', '2', '--max-steps', '3'], 'either --max-turns or --max-steps'],
+    [['--json', '--output-format', 'text'], '--json conflicts with --output-format text'],
+    [['--max-turns', '0'], '--max-turns requires a positive integer'],
+  ])('rejects conflicting Claude Code flags: %s', async (args, message) => {
+    const { task, observed } = await bootStartup([...args, 'do it'])
+    expect(task).toBeUndefined()
+    expect(observed.out).toContain(message)
+  })
+
+  it('warns that --allowedTools is not applied', async () => {
+    let err = ''
+    startupInternals.stderr = { write: (chunk: string) => { err += chunk; return true } }
+    try {
+      const { task } = await bootStartup(['--allowedTools', 'Bash(git:*)', 'do it'])
+      expect(task).toMatchObject({ task: 'do it' })
+      expect(err).toContain('--allowedTools is not applied')
+    } finally {
+      startupInternals.stderr = process.stderr
+    }
+  })
+
   it('publishes run budgets with the timeout in milliseconds', async () => {
     const { task } = await bootStartup(['--max-steps', '5', '--max-tokens-total', '20000', '--timeout', '10m', 'do it'])
     expect(task).toMatchObject({ maxSteps: 5, maxTokensTotal: 20000, timeoutMs: 600_000 })

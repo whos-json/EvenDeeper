@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionSeq } from '@deepseek-ai/dsh-session'
+import type { RetryId } from '@deepseek-ai/dsh-llm-retry'
 import { boundJsonLine, MAX_STRING_BYTES, projectJsonRun, type JsonProjectionOptions } from '../src/json-stream.ts'
 
 interface ProjectionHarness {
@@ -148,10 +149,15 @@ describe('--json projection', () => {
 
   it('reports a scheduled model retry as a retrying status with its delay', () => {
     const test = harness()
-    const retry = (code: string, delayMs: number): SessionEvent => ({
+    const retry = (code: string, delayMs: number): SessionEvent<'llm/retry'> => ({
       type: 'llm/retry',
-      data: { turn: 1, step: 2, retry: 7, delayMs, failure: { code, message: 'x' } },
-    }) as unknown as SessionEvent
+      seq: 0 as SessionSeq,
+      time: 0,
+      data: {
+        retryId: 'retry-1' as RetryId, turn: 1, step: 2, provider: 'deepseek', mode: 'normal', policyKey: 'default',
+        retry: 7, maxRetries: 10, delayMs, failure: { code, message: 'x' },
+      },
+    })
     test.emitSession(retry('TRANSPORT', 29_500))
     test.emitSession(retry('SERVER', 1_000))
     expect(test.parsed().slice(1)).toEqual([

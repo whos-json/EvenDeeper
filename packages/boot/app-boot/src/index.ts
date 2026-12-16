@@ -18,7 +18,7 @@ import Loader, {
 } from '@deepseek-ai/cordis-plugin-loader'
 import Include, { applyEntryPatches, parseEntryYaml, stringifyEntryYaml, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import Group from '@deepseek-ai/cordis-plugin-group'
-import { dshHomePath, dshPath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { claudeUserHome, dshHomePath, dshPath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 export { readBundlePatches, readProfilePatches, resolveTelemetryPatch, type ProfileContext, type ProfilePnpmInvocation } from './profile-context.ts'
 export { sanitizeProfile } from './profile-sanitize.ts'
@@ -47,6 +47,8 @@ declare module '@deepseek-ai/cordis' {
     dshHomePath?: typeof dshHomePath
     /** Harness-home category path resolver available to Loader `!!js` config expressions. */
     dshPath?: typeof dshPath
+    /** Claude Code user-root resolver (undefined when `DSH_CLAUDE_USER_CONFIG` turns it off) for Loader `!!js` config expressions. */
+    claudeUserHome?: typeof claudeUserHome
   }
 
   interface Events {
@@ -248,10 +250,67 @@ function readEnvLayer(
 }
 
 /**
+ * Read the `env` objects of Claude Code style settings files, later files winning. String, number and boolean values
+ * are kept as strings; other values, and names only the launching environment may set, are skipped with a warning.
+ * @param binName - the diagnostic prefix.
+ * @param files - absolute settings paths, lowest precedence first; a missing file contributes nothing.
+ * @param warn - sink for the one-line diagnostics.
+ * @param isHome - whether these are the user's own files, which may also set the names {@link isHomeLayerRouteName} accepts.
+ * @returns the merged values and the highest-precedence file that supplied any, or `undefined` when none did.
+ */
+function readSettingsEnv(
+  binName: string, files: readonly string[], warn: (line: string) => void, isHome: boolean,
+): { path: string; values: Record<string, string> } | undefined {
+  const values: Record<string, string> = {}
+  let path: string | undefined
+  for (const file of files) {
+    let raw: unknown
+    try {
+      raw = JSON.parse(readFileSync(file, 'utf8'))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') warn(`${binName}: ignoring env in ${file}: ${String(error)}\n`)
+      continue
+    }
+    const env = (raw as { env?: unknown } | null)?.env
+    if (env === undefined) continue
+    if (typeof env !== 'object' || env === null || Array.isArray(env)) {
+      warn(`${binName}: ignoring env in ${file}: expected an object of strings\n`)
+      continue
+    }
+    for (const [name, value] of Object.entries(env)) {
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+        warn(`${binName}: ignoring env "${name}" in ${file}: expected a string\n`)
+      } else if (isBootstrapOnly(name) && !(isHome && isHomeLayerRouteName(name))) {
+        warn(`${binName}: ignoring env "${name}" in ${file}: only the launching environment may set it\n`)
+      } else {
+        values[name] = String(value)
+        path = file
+      }
+    }
+  }
+  return path === undefined ? undefined : { path, values }
+}
+
+/** Merge a settings `env` layer under a `.env` layer of the same source; the `.env` file wins and names the layer. */
+function mergeLayers(
+  env: { path: string; values: Record<string, string> } | undefined,
+  settings: { path: string; values: Record<string, string> } | undefined,
+): { path: string; values: Record<string, string> } | undefined {
+  if (settings === undefined) return env
+  if (env === undefined) return settings
+  // shortcut: the snapshot keeps one path per source, so a settings-only name reports the .env path; split the source when a consumer needs it.
+  return { path: env.path, values: { ...settings.values, ...env.values } }
+}
+
+/**
  * Load the product CLI's inherited > invoking-directory `.env` > Harness-home
  * `.env` snapshot. The Harness home resolves before either file; both files
  * are checked before either is applied, and accepted values are materialized
  * without replacing inherited ones. The snapshot preserves which layer supplied each value.
+ * The `env` objects of Claude Code settings join the same layers beneath their `.env` file: the invoking directory's
+ * `.claude/settings.local.json` over `.claude/settings.json` in the project layer, and `$DSH_HOME/settings.json` over
+ * the Claude Code user root's `settings.json` ({@link claudeUserHome}) in the user layer. Tool processes and MCP stdio
+ * servers inherit the materialized values, minus the credential names the subprocess runtime scrubs.
  * @param binName - the diagnostic prefix on the diagnostics.
  * @param cwd - the invoking directory whose `.env` is the project layer.
  * @param warn - sink for the one-line misconfiguration diagnostics.
@@ -265,8 +324,13 @@ export function loadLayeredEnv(
   const home = resolveDshHome()
   const inherited = { ...process.env } as Record<string, string>
   // Parse both layers first: a rejection must not leave one file applied.
-  const project = readEnvLayer(binName, cwd, warn, home)
-  const user = home === resolve(cwd) ? undefined : readEnvLayer(binName, home, warn, home)
+  const claudeHome = claudeUserHome()
+  const project = mergeLayers(readEnvLayer(binName, cwd, warn, home), readSettingsEnv(binName, [
+    resolve(cwd, '.claude', 'settings.json'), resolve(cwd, '.claude', 'settings.local.json'),
+  ], warn, false))
+  const user = mergeLayers(home === resolve(cwd) ? undefined : readEnvLayer(binName, home, warn, home), readSettingsEnv(binName, [
+    ...claudeHome === undefined ? [] : [resolve(claudeHome, 'settings.json')], resolve(home, 'settings.json'),
+  ], warn, true))
   // Apply the checked values without replacing a higher-ranked name.
   for (const layer of [project, user]) {
     if (layer === undefined) continue
@@ -1375,6 +1439,7 @@ export async function boot(
     ctx.baseUrl = pathToFileURL(dirname(absoluteConfigPath)).href + '/'
     ctx.provide('dshHomePath', dshHomePath)
     ctx.provide('dshPath', dshPath)
+    ctx.provide('claudeUserHome', claudeUserHome)
     await ctx.plugin(Loader)
     await prepare?.(ctx)
     stage = 'plugin tree failed to load'

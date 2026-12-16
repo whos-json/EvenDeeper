@@ -18,7 +18,7 @@ import * as nodeFs from 'node:fs/promises'
 import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { unwatchFile, watchFile, type Stats } from 'node:fs'
 import * as nodePath from 'node:path'
-import { dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path'
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ExecHostRegistry, ExecHostRunner } from '@deepseek-ai/dsh-exec-host'
 import { ExecHostFiles } from '@deepseek-ai/dsh-fs-exec-host'
@@ -30,7 +30,7 @@ import type Schema from '@deepseek-ai/schemastery'
 import { parse as parseYaml } from 'yaml'
 import type { FileSystem, FsTarget } from '@deepseek-ai/dsh-fs'
 import { errorMessage } from '@deepseek-ai/dsh-error'
-import { AGENTS_HOME_DIR_NAME, canonicalizeWatchPath, DSH_HOME_DIR_NAME, resolveAgentsHome, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { AGENTS_HOME_DIR_NAME, canonicalizeWatchPath, DSH_HOME_DIR_NAME, resolveAgentsHome, resolveClaudeHome, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import {
   BUNDLED_SKILL_RANK,
   isSkillName,
@@ -54,20 +54,46 @@ import {
   type SkillDiscoveryResult,
   type SkillDiscoveryRootResult,
   type SkillDiscoveryRootSpec,
+  type SkillRootLayout,
 } from './discover.ts'
 
 const PROJECT_DSH_RANK = 100
 const PROJECT_AGENTS_RANK = 200
+// Claude Code gives a skill precedence over a command of the same name.
+const PROJECT_CLAUDE_RANK = 240
+const PROJECT_CLAUDE_COMMANDS_RANK = 260
 const CUSTOM_RANK = 300
 const USER_DSH_RANK = 400
 const USER_AGENTS_RANK = 500
+const USER_CLAUDE_RANK = 540
+const USER_CLAUDE_COMMANDS_RANK = 560
 const SOURCE_RANKS: Record<FileSystemSkillSource, number> = {
   'project-dsh': PROJECT_DSH_RANK,
   'project-agents': PROJECT_AGENTS_RANK,
+  'project-claude': PROJECT_CLAUDE_RANK,
+  'project-claude-commands': PROJECT_CLAUDE_COMMANDS_RANK,
   'custom': CUSTOM_RANK,
   'user-dsh': USER_DSH_RANK,
   'user-agents': USER_AGENTS_RANK,
+  'user-claude': USER_CLAUDE_RANK,
+  'user-claude-commands': USER_CLAUDE_COMMANDS_RANK,
   'bundled': BUNDLED_SKILL_RANK,
+}
+
+/**
+ * How a file's frontmatter becomes a skill: `skill` requires `name` and `description`; `claude-skill` (a Claude Code
+ * skills root) defaults the name to the directory or file name and the description to the first body line; `command`
+ * (a Claude Code commands root) takes its name from the file's path and treats frontmatter as optional.
+ */
+type ParseMode =
+  | { readonly kind: 'skill' }
+  | { readonly kind: 'claude-skill' }
+  | { readonly kind: 'command'; readonly name: string }
+
+/** The parse mode for a file from a root of `source`; a `commands` root's file carries its derived command name. */
+function parseModeOf(source: string, commandName: string | undefined): ParseMode {
+  if (commandName !== undefined) return { kind: 'command', name: commandName }
+  return source === 'project-claude' || source === 'user-claude' ? { kind: 'claude-skill' } : { kind: 'skill' }
 }
 const DEFAULT_WATCH_STABILITY_THRESHOLD_MS = 200
 const DEFAULT_WATCH_POLL_INTERVAL_MS = 100
@@ -86,6 +112,11 @@ export interface Config {
   dshHome?: string
   /** Shared agent config root. Defaults to `$DSH_AGENTS_HOME` or `~/.agents`. */
   agentsHome?: string
+  /**
+   * Claude Code user root whose `skills/` and `commands/` are scanned after the other user roots, when default roots
+   * are included. Omitted means none; the bundled configuration passes `claudeUserHome()`.
+   */
+  claudeHome?: string
   /** Additional skill roots scanned after project roots and before user roots. */
   customSkillDirs?: string[]
   /** Whether host-local skill roots are watched for catalog changes. */
@@ -109,6 +140,7 @@ export const Config: Schema<Config> = z.object({
   includeDefaultRoots: z.boolean().default(true),
   dshHome: z.string(),
   agentsHome: z.string(),
+  claudeHome: z.string(),
   customSkillDirs: z.array(z.string()).default([]),
   watch: z.boolean().default(true),
   watchUsePolling: z.boolean().default(false),
@@ -124,6 +156,7 @@ interface SkillRoot {
   source: FileSystemSkillSource
   rank: number
   skipSystem?: boolean
+  layout?: SkillRootLayout
   projectRoot?: string
   trustedHost?: boolean
 }
@@ -146,6 +179,8 @@ interface LocalLocator {
   directory: string
   /** Non-local execution host that holds the file; undefined for the local host. */
   host?: string
+  /** Command name of a file from a Claude Code commands root. */
+  commandName?: string
 }
 
 interface ResolvedWatchConfig {
@@ -179,6 +214,7 @@ export class FileSystemSkillProvider implements SkillProvider {
   private readonly includeDefaultRoots: boolean
   private readonly dshHome: string
   private readonly agentsHome: string
+  private readonly claudeHome: string | undefined
   private readonly customSkillDirs: string[]
   private readonly watchManager: SkillWatchManager
   private readonly bundledSkillDir: string | undefined
@@ -199,6 +235,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     this.includeDefaultRoots = config.includeDefaultRoots ?? true
     this.dshHome = resolveDshHome(config.dshHome)
     this.agentsHome = resolveAgentsHome(config.agentsHome)
+    this.claudeHome = config.claudeHome === undefined ? undefined : resolveClaudeHome(config.claudeHome)
     this.customSkillDirs = (config.customSkillDirs ?? []).map(root => resolve(root))
     this.watchManager = new SkillWatchManager(ctx, control.invalidate, resolveWatchConfig(config))
     control.signal.addEventListener('abort', () => { void this.dispose() }, { once: true })
@@ -270,7 +307,7 @@ export class FileSystemSkillProvider implements SkillProvider {
   async get(candidate: SkillCandidate, options: SkillLookupOptions): Promise<SkillDefinition | undefined> {
     const locator = candidate.locator as LocalLocator
     const files = this.files(candidate.source === 'bundled', locator.host)
-    const parsed = await parseSkillFile(locator.path, this.ctx, files, options.signal)
+    const parsed = await parseSkillFile(locator.path, this.ctx, files, parseModeOf(candidate.source, locator.commandName), options.signal)
     if (parsed === undefined) return undefined
     return {
       name: parsed.name,
@@ -358,6 +395,8 @@ export class FileSystemSkillProvider implements SkillProvider {
     const fallbackRoot = resolve(cwd)
     logSkippedRoot(this.ctx, join(fallbackRoot, '.dsh/skills'), host, message)
     logSkippedRoot(this.ctx, join(fallbackRoot, '.agents/skills'), host, message)
+    logSkippedRoot(this.ctx, join(fallbackRoot, '.claude/skills'), host, message)
+    logSkippedRoot(this.ctx, join(fallbackRoot, '.claude/commands'), host, message)
   }
 
   private async roots(cwd: string | undefined, signal?: AbortSignal): Promise<SkillRoot[]> {
@@ -372,6 +411,7 @@ export class FileSystemSkillProvider implements SkillProvider {
           path: root.path,
           source: root.source,
           rank: SOURCE_RANKS[root.source],
+          ...root.source === 'project-claude-commands' ? { layout: 'commands' as const } : {},
           projectRoot: dirname(dirname(root.path)),
         })
       }
@@ -382,6 +422,12 @@ export class FileSystemSkillProvider implements SkillProvider {
         { path: join(this.dshHome, 'skills'), source: 'user-dsh', rank: USER_DSH_RANK, skipSystem: true },
         { path: join(this.agentsHome, 'skills'), source: 'user-agents', rank: USER_AGENTS_RANK },
       )
+      if (this.claudeHome !== undefined) {
+        roots.push(
+          { path: join(this.claudeHome, 'skills'), source: 'user-claude', rank: USER_CLAUDE_RANK },
+          { path: join(this.claudeHome, 'commands'), source: 'user-claude-commands', rank: USER_CLAUDE_COMMANDS_RANK, layout: 'commands' },
+        )
+      }
     }
     if (this.bundledSkillDir !== undefined) {
       roots.push({ path: this.bundledSkillDir, source: 'bundled', rank: BUNDLED_SKILL_RANK, trustedHost: true })
@@ -801,6 +847,8 @@ function isRelevantWatchEvent(
   if (segments === undefined) return false
   if (segments.length === 0) return event === 'addDir' || event === 'unlinkDir'
   if (root.skipSystem === true && segments[0] === '.system') return false
+  // shortcut: the root watcher has depth 1, so a command two directories down is seen on the next lookup only; raise the depth for commands roots if that matters.
+  if (root.layout === 'commands') return event === 'addDir' || event === 'unlinkDir' || segments.at(-1)?.endsWith('.md') === true
   if (segments.length === 1) {
     if (event === 'addDir' || event === 'unlinkDir') return true
     return segments[0]?.endsWith('.md') === true
@@ -813,7 +861,9 @@ function isRelevantWatchEvent(
 
 function isPotentialSkillPath(root: SkillRoot, path: string): boolean {
   const segments = containedSegments(root.path, path)
-  if (segments === undefined || segments.length === 0 || segments.length > 2) return false
+  if (segments === undefined || segments.length === 0) return false
+  if (root.layout === 'commands') return segments.at(-1)?.endsWith('.md') === true
+  if (segments.length > 2) return false
   if (root.skipSystem === true && segments[0] === '.system') return false
   return segments.length === 1
     ? segments[0]?.endsWith('.md') === true
@@ -917,11 +967,17 @@ function collectDiscoveredCandidates(
         ctx.logger.warn(`skill file ${entry.locatorPath} ignored: ${entry.message}`)
         continue
       }
-      const parsed = parseSkillContent({ path: entry.resolvedPath, content: entry.content }, entry.locatorPath, ctx)
+      const mode = parseModeOf(root.source, entry.commandName)
+      const parsed = parseSkillContent({ path: entry.resolvedPath, content: entry.content }, entry.locatorPath, ctx, mode)
       if (parsed === undefined) continue
       candidates.push(buildSkillCandidate(
         parsed,
-        { path: entry.locatorPath, directory: entry.directory, ...place },
+        {
+          path: entry.locatorPath,
+          directory: entry.directory,
+          ...place,
+          ...entry.commandName === undefined ? {} : { commandName: entry.commandName },
+        },
         { source: root.source, rank },
         provider,
       ))
@@ -971,17 +1027,20 @@ function execHostHomeRoots(capabilities: { readonly home: string; readonly platf
 }
 
 async function parseSkillFile(
-  path: string, ctx: Context, files: SkillDiscoveryFiles | undefined, signal?: AbortSignal,
+  path: string, ctx: Context, files: SkillDiscoveryFiles | undefined, mode: ParseMode, signal?: AbortSignal,
 ): Promise<ParsedSkill | undefined> {
   const raw = await readSkillText(ctx, path, files, signal)
   signal?.throwIfAborted()
   if (raw === undefined) {
     return undefined
   }
-  return parseSkillContent(raw, path, ctx)
+  return parseSkillContent(raw, path, ctx, mode)
 }
 
-function parseSkillContent(raw: SkillText, path: string, ctx: Context): ParsedSkill | undefined {
+/** Claude Code frontmatter keys kept as skill metadata for invocation (`argument-hint`, `allowed-tools`, `model`). */
+const CLAUDE_METADATA_KEYS = ['argument-hint', 'allowed-tools', 'model'] as const
+
+function parseSkillContent(raw: SkillText, path: string, ctx: Context, mode: ParseMode): ParsedSkill | undefined {
   let parsed
   try {
     parsed = parseFrontmatter(raw.content)
@@ -989,12 +1048,29 @@ function parseSkillContent(raw: SkillText, path: string, ctx: Context): ParsedSk
     ctx.logger.warn(`skill file ${path} ignored: invalid YAML frontmatter: ${errorMessage(error)}`)
     return undefined
   }
+  // Claude Code skills and commands may omit frontmatter entirely.
+  if (!parsed && mode.kind !== 'skill') parsed = { data: {}, body: raw.content }
   if (!parsed) {
     ctx.logger.warn(`skill file ${path} ignored: missing YAML frontmatter`)
     return undefined
   }
-  const name = stringField(parsed.data, 'name')
-  const description = stringField(parsed.data, 'description')
+  let name = stringField(parsed.data, 'name')
+  let description = stringField(parsed.data, 'description')
+  switch (mode.kind) {
+    case 'skill':
+      break
+    case 'claude-skill':
+      name ??= basename(path) === 'SKILL.md' ? basename(dirname(path)) : basename(path, '.md')
+      description ??= firstBodyLine(parsed.body) ?? `Skill ${name}`
+      break
+    case 'command':
+      name = mode.name
+      description ??= firstBodyLine(parsed.body) ?? `Custom command /${name}`
+      break
+    /* v8 ignore next 2 -- ParseMode is closed; this arm only makes adding a kind a compile error. */
+    default:
+      assertNeverMode(mode)
+  }
   if (name === undefined || description === undefined) {
     ctx.logger.warn(`skill file ${path} ignored: frontmatter requires name and description`)
     return undefined
@@ -1010,15 +1086,37 @@ function parseSkillContent(raw: SkillText, path: string, ctx: Context): ParsedSk
     ctx.logger.warn(`skill file ${path} ignored: invalid invocation frontmatter: ${errorMessage(error)}`)
     return undefined
   }
+  const metadata = mode.kind === 'skill' ? optionalMetadata(parsed.data) : claudeMetadata(parsed.data)
   return {
     name,
     description,
     ...optionalString(parsed.data, 'whenToUse'),
     invocation,
-    ...optionalMetadata(parsed.data),
+    ...metadata,
     path: raw.path,
     content: parsed.body.trim(),
   }
+}
+
+/** Reject an unknown parse mode at compile time. */
+function assertNeverMode(mode: never): never {
+  throw new TypeError(`unknown skill parse mode ${JSON.stringify(mode)}`)
+}
+
+/** The first non-blank body line without Markdown heading marks, as Claude Code derives a missing description. */
+function firstBodyLine(body: string): string | undefined {
+  for (const line of body.split(/\r?\n/)) {
+    const text = line.replace(/^#+\s*/, '').trim()
+    if (text.length > 0) return text
+  }
+  return undefined
+}
+
+/** Frontmatter `metadata` merged with the Claude Code invocation keys that are present. */
+function claudeMetadata(data: Record<string, unknown>): { metadata?: Record<string, unknown> } {
+  const metadata: Record<string, unknown> = { ...optionalMetadata(data).metadata }
+  for (const key of CLAUDE_METADATA_KEYS) if (data[key] !== undefined && data[key] !== null) metadata[key] = data[key]
+  return Object.keys(metadata).length === 0 ? {} : { metadata }
 }
 
 function optionalFileSystem(ctx: Context): FileSystem | undefined {

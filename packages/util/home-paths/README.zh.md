@@ -9,7 +9,7 @@ kind: "package-library"
 
 ## 概述
 
-`@deepseek-ai/dsh-home-paths` 让包作者能够解析 DeepSeek Harness 数据根目录，以及其消费方读取的共享 agent 配置根目录。显式路径优先于环境变量，后者优先于操作系统主目录下的默认值；空白环境变量会被忽略。其公开辅助函数可以在不暴露机器绝对路径的情况下显示根目录，仅展开单独或当前用户的波浪号形式，并规范化最终路径段尚不存在的监听目标。请把它作为库依赖直接使用，不要通过 `cordis.yml` 加载。
+`@deepseek-ai/dsh-home-paths` 让包作者能够解析其消费方读取的 DeepSeek Harness 数据根目录、共享 agent 配置根目录与 Claude Code 用户根目录。显式路径优先于环境变量，后者优先于操作系统主目录下的默认值；空白环境变量会被忽略。其公开辅助函数可以在不暴露机器绝对路径的情况下显示根目录，仅展开单独或当前用户的波浪号形式，并规范化最终路径段尚不存在的监听目标。请把它作为库依赖直接使用，不要通过 `cordis.yml` 加载。
 
 ## 目录
 
@@ -65,9 +65,21 @@ agentsHomeDisplay(agents)            // ~/.agents, or $DSH_AGENTS_HOME for any c
 
 `resolveAgentsHome` 采用与 `resolveDshHome` 相同的优先级、空白值处理与波浪号展开。该根目录刻意位于 `$DSH_HOME` 之外，因为其他 agent 工具也会共享它：`dsh-agent-instructions` 读取其中的用户全局 `AGENTS.md`，`dsh-skill-filesystem` 扫描其中的 `skills/` 目录。
 
+### 解析 Claude Code 根目录
+
+```ts
+import { claudeUserHome, resolveClaudeHome, claudeGlobalConfigPath } from '@deepseek-ai/dsh-home-paths'
+
+const claude = resolveClaudeHome()           // configured path, else $CLAUDE_CONFIG_DIR, else ~/.claude
+const enabled = claudeUserHome()             // the same root, or undefined when DSH_CLAUDE_USER_CONFIG is 0/false/off
+const globalFile = claudeGlobalConfigPath(claude) // ~/.claude.json for the default root, else <root>/.claude.json
+```
+
+`resolveClaudeHome` 遵循 Claude Code 自身的顺序：显式路径，然后是 `$CLAUDE_CONFIG_DIR`（`CLAUDE_CONFIG_DIR_ENV`），最后是 `~/.claude`（`defaultClaudeHome`），空白值会被忽略。`claudeUserHome` 是配置行作为 `claudeHome` 选项传给读取 Claude Code 用户文件的插件的值，因此把 `DSH_CLAUDE_USER_CONFIG`（`CLAUDE_USER_CONFIG_ENV`）设为 `0`、`false` 或 `off` 会把它们全部关闭。`claudeGlobalConfigPath` 指向 Claude Code 的全局状态文件，其中保存 `claude mcp add` 写入的 `mcpServers`。
+
 ### 展示主目录
 
-面向用户的路径请以符号形式渲染根目录，而不是机器路径：默认主目录显示为 `~/.dsh`，任何已配置的主目录显示为 `$DSH_HOME`，默认共享 agents 根目录显示为 `~/.agents`，任何已配置的共享 agents 根目录显示为 `$DSH_AGENTS_HOME`。两种展示形式都不会泄露机器的绝对路径。
+面向用户的路径请以符号形式渲染根目录，而不是机器路径：默认主目录显示为 `~/.dsh`，任何已配置的主目录显示为 `$DSH_HOME`，默认共享 agents 根目录显示为 `~/.agents`，任何已配置的共享 agents 根目录显示为 `$DSH_AGENTS_HOME`。`claudeHomeDisplay` 把默认 Claude Code 根目录显示为 `~/.claude`（`DEFAULT_CLAUDE_HOME_DISPLAY`），其他根目录显示为 `$CLAUDE_CONFIG_DIR`。所有展示形式都不会泄露机器的绝对路径。
 
 ### 展开用户路径
 

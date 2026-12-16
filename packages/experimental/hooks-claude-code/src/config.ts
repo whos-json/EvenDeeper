@@ -1,41 +1,68 @@
 /**
  * Parse Claude Code's event-to-matcher-group hook format into shared {@link MatcherGroup}s.
- * Only command hooks run; other hook types are returned as skipped so the
- * bridge can warn. Plugin-root and project-directory substitutions are applied
- * to commands at parse time.
+ * Only command hooks on supported events run; other hook types and events are
+ * returned as skipped so the bridge can warn. Plugin-root and project-directory
+ * substitutions are applied to commands at parse time.
  * @module @deepseek-ai/dsh-hooks-claude-code/config
  */
 
 import { matcherDiagnostic, type MatcherGroup } from '@deepseek-ai/dsh-hook-protocol'
 
-const CLAUDE_EVENTS = [
+/** Claude Code hook events the bridge runs, each on the extension point the bridge's module docs name. */
+export const CLAUDE_EVENTS = [
   'SessionStart',
+  'SessionEnd',
   'UserPromptSubmit',
   'PreToolUse',
   'PostToolUse',
+  'PostToolUseFailure',
+  'Notification',
+  'PreCompact',
   'Stop',
   'SubagentStart',
   'SubagentStop',
 ] as const
 
+/** Events without a matcher subject; a matcher on them is discarded, as Claude Code ignores it. */
+const UNMATCHED_EVENTS: ReadonlySet<string> = new Set(['UserPromptSubmit', 'Stop'])
+
+/** A settings key naming a hook event: Claude Code event names are PascalCase, settings keys are camelCase. */
+const EVENT_NAME = /^[A-Z][A-Za-z]+$/
+
 /**
- * Claude Code tool names for each EvenDeeper tool with a Claude Code counterpart, first name
- * preferred. Fixed by Claude Code's tool set (`Task` and its newer name `Agent` both map to the
- * delegation tools; `MultiEdit` to both edit tools). Tools absent here have no alias.
+ * Claude Code tool names for each EvenDeeper tool with a Claude Code counterpart, first name preferred
+ * (reported as `tool_name`); every listed name is a matcher subject. The reverse of `CLAUDE_TOOL_NAMES` in
+ * `@deepseek-ai/dsh-tool-permission-rules`, kept in step with it (`NotebookEdit` and `LS` are rule-only
+ * approximations and are not reported). `Agent` is the current name of the delegation tool and `Task` its
+ * older name; `PowerShell` calls also match `Bash` matchers, as in Claude Code. Tools absent here have no alias.
  */
 const CLAUDE_TOOL_ALIASES: Readonly<Record<string, readonly string[]>> = {
   bash: ['Bash'],
-  pwsh: ['Bash'],
+  pwsh: ['PowerShell', 'Bash'],
   write: ['Write'],
   edit: ['Edit', 'MultiEdit'],
   apply_patch: ['Edit', 'MultiEdit'],
+  str_replace_editor: ['Edit'],
   read: ['Read'],
+  read_image: ['Read'],
   grep: ['Grep'],
   glob: ['Glob'],
   web_fetch: ['WebFetch'],
   web_search: ['WebSearch'],
-  subagent: ['Task', 'Agent'],
-  subagent_fork: ['Task', 'Agent'],
+  web_research: ['WebSearch'],
+  todo_write: ['TodoWrite'],
+  skill: ['Skill'],
+  agent: ['Agent', 'Task'],
+  subagent: ['Agent', 'Task'],
+  subagent_fork: ['Agent', 'Task'],
+  ask_user_question: ['AskUserQuestion'],
+  exit_plan_mode: ['ExitPlanMode'],
+  job_kill: ['TaskStop', 'KillShell'],
+  job_output: ['TaskOutput', 'BashOutput'],
+  send_message: ['SendMessage'],
+  list_agents: ['ListAgents'],
+  list_mcp_resources: ['ListMcpResourcesTool'],
+  read_mcp_resource: ['ReadMcpResourceTool'],
 }
 
 /**
@@ -60,6 +87,8 @@ export interface SkippedHook {
 export interface ParsedClaudeConfig {
   config: ClaudeCodeHookConfig
   skipped: SkippedHook[]
+  /** Event names with hooks configured that the bridge does not run, in file order. */
+  unsupportedEvents: string[]
 }
 
 /** Substitution variables applied to each `command` string at parse time. */
@@ -92,17 +121,17 @@ export function substituteCommand(command: string, vars: SubstitutionVars): stri
 
 /**
  * Parse either a settings `hooks` value or a bare `hooks.json` event map. Malformed entries are
- * ignored rather than failing boot; unsupported events are ignored before their groups are parsed,
- * non-command hooks are returned in `skipped`, and substitutions are applied to every surviving
- * command. Matcher fields on UserPromptSubmit and Stop are discarded because those events have no
- * matcher subject. A matcher-bearing supported runnable group with an invalid regex throws a
+ * ignored rather than failing boot; unsupported events are returned in `unsupportedEvents` before
+ * their groups are parsed, non-command hooks are returned in `skipped`, and substitutions are
+ * applied to every surviving command. A hook's `"shell": "powershell"` or `"bash"` is kept. Matcher
+ * fields on UserPromptSubmit and Stop are discarded because those events have no matcher subject. A matcher-bearing supported runnable group with an invalid regex throws a
  * `SyntaxError`, allowing the bridge to reject the complete config before listener registration.
  *
  * @param raw - the parsed JSON config: a settings object with a `hooks` key, or the bare
  *   event map.
  * @param vars - substitution values applied to every surviving `command` (defaults to
  *   none).
- * @returns the runnable per-event groups plus the skipped non-command hooks.
+ * @returns the runnable per-event groups plus the skipped non-command hooks and unsupported events.
  */
 export function parseClaudeCodeConfig(raw: unknown, vars: SubstitutionVars = {}): ParsedClaudeConfig {
   const config: ClaudeCodeHookConfig = {}
@@ -110,7 +139,10 @@ export function parseClaudeCodeConfig(raw: unknown, vars: SubstitutionVars = {})
   // Accept either `{ hooks: { … } }` (a settings file) or the bare event map.
   const root = asObject(raw)
   const hooksMap = root ? asObject(root.hooks) ?? root : undefined
-  if (!hooksMap) return { config, skipped }
+  if (!hooksMap) return { config, skipped, unsupportedEvents: [] }
+  const supported: ReadonlySet<string> = new Set(CLAUDE_EVENTS)
+  const unsupportedEvents = Object.keys(hooksMap)
+    .filter(key => EVENT_NAME.test(key) && !supported.has(key) && Array.isArray(hooksMap[key]) && hooksMap[key].length > 0)
 
   for (const event of CLAUDE_EVENTS) {
     const rawGroups = hooksMap[event]
@@ -132,10 +164,11 @@ export function parseClaudeCodeConfig(raw: unknown, vars: SubstitutionVars = {})
         commands.push({
           command: substituteCommand(hook.command, vars),
           ...typeof hook.timeout === 'number' ? { timeoutSec: hook.timeout } : {},
+          ...hook.shell === 'powershell' || hook.shell === 'bash' ? { shell: hook.shell } : {},
         })
       }
       if (commands.length === 0) continue
-      const matcher = event === 'UserPromptSubmit' || event === 'Stop'
+      const matcher = UNMATCHED_EVENTS.has(event)
         ? undefined
         : typeof group.matcher === 'string' ? group.matcher : undefined
       const diagnostic = matcherDiagnostic(matcher, 'claude-code')
@@ -148,5 +181,5 @@ export function parseClaudeCodeConfig(raw: unknown, vars: SubstitutionVars = {})
     if (groups.length > 0) config[event] = groups
   }
 
-  return { config, skipped }
+  return { config, skipped, unsupportedEvents }
 }

@@ -10,8 +10,9 @@
  * `dsh --profile tui --resume abc` boots the tui profile with `--resume abc`,
  * and `dsh --profile web -h` prints the web app's help, not this one's.
  *
- * `dsh <name>` abbreviates `dsh --profile <name>`; `plugin` manages a profile's
- * plugin dependencies by forwarding to pnpm.
+ * `dsh <name>` abbreviates `dsh --profile <name>`, and `dsh -p` / `dsh --print`
+ * abbreviate `dsh --profile headless` as Claude Code's print mode; `plugin`
+ * manages a profile's plugin dependencies by forwarding to pnpm.
  * @module @deepseek-ai/dsh/args
  */
 
@@ -103,6 +104,7 @@ Examples:
   dsh rescue --from-default-profile web
                                             recreate rescue from the shipped web template, then boot it
   dsh headless "run the tests"              answer one task, print the result, and exit
+  dsh -p "run the tests"                    the same, spelled as Claude Code's print mode
   dsh tui --patch ./extra.yml               boot a custom profile with one extra overlay
   dsh tui --resume <session>                arguments after the launcher flags reach the app
   dsh web --help                            the web app's own flags and help
@@ -213,9 +215,11 @@ export function parseDshArgs(argv: readonly string[], version: string, manageDes
   }
 
   try {
-    const expanded = first !== undefined && !first.startsWith('-') && first !== 'plugin'
-      ? ['--profile', ...argv]
-      : argv
+    const expanded = first === '-p' || first === '--print'
+      ? ['--profile', 'headless', ...argv.slice(1)]
+      : first !== undefined && !first.startsWith('-') && first !== 'plugin'
+        ? ['--profile', ...argv]
+        : argv
     program.parse(expanded, { from: 'user' })
   } catch (error) {
     // `.exitOverride()` throws `CommanderError` after writing `--version`, `--help`,

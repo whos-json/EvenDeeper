@@ -22,7 +22,7 @@ import type Schema from '@deepseek-ai/schemastery'
 
 export { SkillError, type SkillErrorCode } from './error.ts'
 
-const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const SKILL_NAME = /^[a-z0-9]+(?:[-_][a-z0-9]+)*(?::[a-z0-9]+(?:[-_][a-z0-9]+)*)*$/
 const DEFAULT_COLLECT_CACHE_ENTRIES = 128
 const MAX_COLLECT_ATTEMPTS = 2
 const RUNTIME_PROVIDER = 'runtime'
@@ -32,7 +32,8 @@ const RUNTIME_RANK = 250
 export const BUNDLED_SKILL_RANK = 600
 
 /**
- * Return whether a string is a valid kebab-case skill name.
+ * Return whether a string is a valid skill name: lowercase letters and digits in words joined by `-` or `_`,
+ * optionally namespaced with `:` as Claude Code names a command in a subdirectory (`frontend:component`).
  * @param name - candidate skill name to validate.
  * @returns whether the name matches the public skill-name grammar.
  */

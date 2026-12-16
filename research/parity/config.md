@@ -212,3 +212,38 @@ prompt: `/foo bar`, then state both rules, `echo` the env variable, read `secret
 | P2 | status line command | cosmetic until a TUI exists | CLI | 1 day |
 
 P0 total is about 12 days; P1 about 12 days; P2 about 18 days.
+
+## Status
+
+what changed after this audit, and what is still open. details and test counts are in `research/TUNING.md` P-C1 to P-C8.
+
+| finding | state |
+|---|---|
+| user file in the wrong place | `~/.claude` (or `$CLAUDE_CONFIG_DIR`) is read beside `$DSH_HOME`: CLAUDE.md, skills, commands, settings hooks, settings env, `~/.claude.json` MCP servers. off with `DSH_CLAUDE_USER_CONFIG=0`. |
+| `.claude/skills`, `.claude/commands` | discovered; commands namespaced by subfolder (`/ops:deploy`), `$ARGUMENTS`/`$1`, `` !`cmd` `` through the shell tool and its approvals, `@file` through `read`. |
+| `@imports` in CLAUDE.md | done: relative, `~/`, absolute, 5 levels, cycle-safe, not in code. |
+| `env` | applied to the process at launch, so tool processes and MCP stdio children inherit it (credential names are scrubbed for children as before). an exported variable still wins. |
+| hooks | user layer from `~/.claude/settings.json`; SessionEnd, PostToolUseFailure, PreCompact, Notification added (11 of 30); `stop_hook_active` and a continuation cap; `permission_mode`; `transcript_path` for uncompressed logs; `continue:false`, `systemMessage`, plain-stdout context; failures, kills and timeouts warn and continue; Git Bash on Windows when the hook is unconfined; hooks run under the Session's sandbox policy. |
+| headless flags | `-p`, `--output-format`, `--resume`, `--continue`, `--max-turns`, `--model`, `--append-system-prompt`, `--disallowedTools`. |
+| MCP | `~/.claude.json` user and local scopes, `${VAR:-default}`, literal-with-warning for unset variables. |
+
+still open:
+
+- `sse` MCP transport: mcp-client only has stdio and streamable HTTP. adding it touches the client, the connector UI and egress checks.
+- `updatedInput` on PreToolUse: `PreToolDecision` has no argument rewrite (core/tools owns it).
+- `~/.claude/agents`: the agent roster lives in claude-mode (`userAgentsDir`), owned elsewhere.
+- `allowed-tools` and `model` in command frontmatter are recorded but not honoured; they need allow-grants and the model alias table (section 8).
+- `argument-hint` does not reach the `/` menu (the remote skill list has no field for it), and the client chip does not style `a:b` names.
+- an edit to a file pulled in by `@import` does not refresh instructions until the importing file changes.
+- headless shows no logger warnings, so a hook failure there is only visible in the session log (`hook/result`).
+- `--continue` picks the newest created Session in the directory; the session list has no last-activity time.
+- managed settings, `model`, `outputStyle`, `statusLine` and the other ignored keys from section 1 are unchanged.
+
+### plan: permission modes, trust prompt, allow-grants
+
+these wait for the tool-permission-rules work in flight; nothing here is implemented.
+
+1. **`~/.claude/settings.json` permissions.** `tool-permission-rules` takes one `settingsPath`. add a list (`settingsPaths`, lowest first) and concatenate deny/ask/allow across them, with `~/.claude/settings.json` before `$DSH_HOME/settings.json`; the bundle passes `!!js claudeUserHome()`. a second plugin row would also work but would evaluate allow partial matches separately, so one list is better.
+2. **mode names.** accept `default`, `acceptEdits`, `plan`, `bypassPermissions`, `dontAsk` (and `auto` as an alias of the current auto preset) in `--permission-mode`, in `permissions.defaultMode`, and in the session picker; map them onto presets: default → workspace-write + ask; acceptEdits → workspace-write with edits granted and shell asking (new preset); plan → plan mode on; bypassPermissions → danger-full-access + never; dontAsk → ask turned into deny. the hooks bridge already reports `permission_mode` with these names, so it would read the preset instead of guessing from sandbox + approval.
+3. **allow-grants.** a full allow-rule match returns a `grant` that tells the approval layer to skip its prompt for that call (today allow only means "not denied"). in `default` mode, shell and write tools that no rule matches ask. headless `--allowedTools` would then add session-scoped allow rules instead of warning.
+4. **trust prompt.** a first-run question per project root ("trust this folder's hooks, MCP servers and settings env?"), written to `trustedProjects` in `$DSH_HOME/settings.json` (the hooks bridge already reads it). headless keeps today's rule: only listed roots run project hooks, and project MCP servers wait for `enabledMcpjsonServers`. project `env` is applied today without trust, the same as the project `.env`; once the prompt exists it should be gated the same way.

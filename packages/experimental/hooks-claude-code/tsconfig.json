@@ -40,6 +40,9 @@
     },
     {
       "path": "../../session/working-directory"
+    },
+    {
+      "path": "../../shell/bash-local"
     }
   ]
 }

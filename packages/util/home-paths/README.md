@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`@deepseek-ai/dsh-home-paths` lets package authors resolve the DeepSeek Harness data root and the shared agent configuration root their consumers read. An explicit path wins over the environment variable, which wins over the default under the operating-system home; blank environment values are ignored. Its public helpers can render a root without revealing an absolute machine path, expand only bare or current-user tilde forms, and canonicalize watch targets whose final components do not yet exist. Use it as a direct library dependency, not through `cordis.yml`.
+`@deepseek-ai/dsh-home-paths` lets package authors resolve the DeepSeek Harness data root, the shared agent configuration root, and Claude Code's user root that their consumers read. An explicit path wins over the environment variable, which wins over the default under the operating-system home; blank environment values are ignored. Its public helpers can render a root without revealing an absolute machine path, expand only bare or current-user tilde forms, and canonicalize watch targets whose final components do not yet exist. Use it as a direct library dependency, not through `cordis.yml`.
 
 ## Table of Contents
 
@@ -65,9 +65,21 @@ agentsHomeDisplay(agents)            // ~/.agents, or $DSH_AGENTS_HOME for any c
 
 `resolveAgentsHome` applies the same precedence, blank-value handling, and tilde expansion as `resolveDshHome`. The root is deliberately outside `$DSH_HOME` because other agent tools share it; `dsh-agent-instructions` reads its user-global `AGENTS.md`, and `dsh-skill-filesystem` scans its `skills/` directory.
 
+### Resolving the Claude Code root
+
+```ts
+import { claudeUserHome, resolveClaudeHome, claudeGlobalConfigPath } from '@deepseek-ai/dsh-home-paths'
+
+const claude = resolveClaudeHome()           // configured path, else $CLAUDE_CONFIG_DIR, else ~/.claude
+const enabled = claudeUserHome()             // the same root, or undefined when DSH_CLAUDE_USER_CONFIG is 0/false/off
+const globalFile = claudeGlobalConfigPath(claude) // ~/.claude.json for the default root, else <root>/.claude.json
+```
+
+`resolveClaudeHome` follows Claude Code's own order: an explicit path, then `$CLAUDE_CONFIG_DIR` (`CLAUDE_CONFIG_DIR_ENV`), then `~/.claude` (`defaultClaudeHome`), with blank values ignored. `claudeUserHome` is the value configuration rows pass as the `claudeHome` option of the plugins that read Claude Code's user files, so setting `DSH_CLAUDE_USER_CONFIG` (`CLAUDE_USER_CONFIG_ENV`) to `0`, `false`, or `off` turns all of them off. `claudeGlobalConfigPath` names Claude Code's global state file, which holds the `mcpServers` that `claude mcp add` writes.
+
 ### Displaying a home
 
-For user-facing paths, render a root symbolically rather than as a machine path: the default harness home displays as `~/.dsh`, any configured harness home as `$DSH_HOME`, the default shared agents root as `~/.agents`, and any configured shared agents root as `$DSH_AGENTS_HOME`. Neither display form leaks an absolute machine path.
+For user-facing paths, render a root symbolically rather than as a machine path: the default harness home displays as `~/.dsh`, any configured harness home as `$DSH_HOME`, the default shared agents root as `~/.agents`, and any configured shared agents root as `$DSH_AGENTS_HOME`. `claudeHomeDisplay` renders the default Claude Code root as `~/.claude` (`DEFAULT_CLAUDE_HOME_DISPLAY`) and any other as `$CLAUDE_CONFIG_DIR`. No display form leaks an absolute machine path.
 
 ### Expanding user paths
 

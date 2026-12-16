@@ -20,6 +20,7 @@ import {
   readScopeInstruction,
   relativeDisplay,
   scopeInstructionFile,
+  userGlobalRoots,
   type ExecutionHostFiles,
   type InstructionFileSystem,
   type LoadedInstructionFile,
@@ -33,8 +34,7 @@ import {
   isExecutionHostHomeDirectory,
   isUserGlobalDirectory,
   renderInstructionChanges,
-  USER_GLOBAL_DIRECTORIES,
-  USER_GLOBAL_FILE,
+  userGlobalFile,
   type ChangeRenderItem,
   type AgentInstructionChange,
   type InstructionHosts,
@@ -299,7 +299,8 @@ export async function reconcileInstructionContext(
   const addProjectScopes = (target: Set<string>, dir: string): void => {
     addDirScopes(target, relativeScope(projectRoot, dir))
   }
-  for (const directory of USER_GLOBAL_DIRECTORIES) baselineScopes.add(candidateScopeKey(directory, USER_GLOBAL_FILE))
+  const enabledRoots = userGlobalRoots(resolved)
+  for (const root of enabledRoots) baselineScopes.add(candidateScopeKey(root.directory, root.file))
   for (const homeFile of options.executionHost?.homeFiles ?? []) baselineScopes.add(instructionScopeKey(homeFile))
   for (const dir of ancestorChain(projectRoot, cwd)) addProjectScopes(baselineScopes, dir)
   if (options.includeBaselineScopes) {
@@ -316,7 +317,9 @@ export async function reconcileInstructionContext(
   for (const scope of effective.keys()) {
     if (!options.includeBaselineScopes && baselineScopes.has(scope)) continue
     const { directory } = decodeScopeKey(scope)
-    if (inUserGlobalChain(directory)) scopes.add(candidateScopeKey(directory, USER_GLOBAL_FILE))
+    // A user-global root this configuration does not read, such as a disabled Claude Code root, is not probed.
+    if (isUserGlobalDirectory(directory) && !enabledRoots.some(root => root.directory === directory)) continue
+    if (inUserGlobalChain(directory)) scopes.add(candidateScopeKey(directory, userGlobalFile(directory)))
     else addDirScopes(scopes, directory)
   }
   for (const touchedPath of options.touchedPaths) {

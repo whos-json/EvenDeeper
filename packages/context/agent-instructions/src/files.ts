@@ -8,12 +8,14 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path'
 import type { FileSystem, FsInfo, FsTarget, FsVersion } from '@deepseek-ai/dsh-fs'
-import { AGENTS_HOME_DIR_NAME, DSH_HOME_DIR_NAME, agentsHomeDisplay, dshHomeDisplay } from '@deepseek-ai/dsh-home-paths'
+import { AGENTS_HOME_DIR_NAME, DSH_HOME_DIR_NAME, agentsHomeDisplay, claudeHomeDisplay, dshHomeDisplay } from '@deepseek-ai/dsh-home-paths'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { resolveConfig, resolveDiscoveryConfig, type ResolvedConfig, type ResolvedDiscoveryConfig } from './config.ts'
 import { trimmedInstructionDigest } from './digest.ts'
+import { expandImports, type ImportReader } from './imports.ts'
 import {
   AGENTS_GLOBAL_DIRECTORY,
+  CLAUDE_GLOBAL_DIRECTORY,
   decodeScopeKey,
   displayPathFunctions,
   escapeProjectDisplayPath,
@@ -25,7 +27,7 @@ import {
   type RenderedAgentInstructions,
   USER_GLOBAL_DIRECTORY,
   USER_GLOBAL_DIRECTORIES,
-  USER_GLOBAL_FILE,
+  userGlobalFile,
 } from './render.ts'
 
 /** An instruction candidate identified by absolute and model-facing paths. */
@@ -74,6 +76,8 @@ interface DiscoverOptions {
    * and passes it down so reconciliation and baseline loading cannot disagree.
    */
   agentsHome?: string
+  /** Already-resolved Claude Code user root whose `CLAUDE.md` is read last among user-global files; undefined reads none. */
+  claudeHome?: string
   projectRootMarkers?: string[]
   instructionFileCandidates?: string[]
   localInstructionFileCandidates?: string[]
@@ -113,7 +117,7 @@ export function instructionFileKey(absolutePath: string, host: string | undefine
  */
 export function executionHostHomeFiles(home: string, platform: string): string[] {
   const path = platform === 'win32' ? win32 : posix
-  return [DSH_HOME_DIR_NAME, AGENTS_HOME_DIR_NAME].map(root => path.join(home, root, USER_GLOBAL_FILE))
+  return [DSH_HOME_DIR_NAME, AGENTS_HOME_DIR_NAME].map(root => path.join(home, root, userGlobalFile(USER_GLOBAL_DIRECTORY)))
 }
 
 interface UserGlobalRoot {
@@ -123,28 +127,57 @@ interface UserGlobalRoot {
   home: string
   /** Model-facing directory label. */
   display: string
+  /** Candidate file name in the root ({@link userGlobalFile}). */
+  file: string
 }
 
 /**
- * Ordered user-global instruction roots: the harness home, then the shared
- * agents root. Both contribute the fixed {@link USER_GLOBAL_FILE} candidate and
- * form one candidate group, so a file that matches the harness-home content
- * renders once.
+ * Ordered user-global instruction roots: the harness home, the shared agents
+ * root, then, when configured, Claude Code's user root. They form one candidate
+ * group, so a file that matches earlier content renders once.
  * @param config - normalized discovery configuration.
- * @returns the roots in model precedence order.
+ * @returns the enabled roots in model precedence order.
+ * @internal
  */
-function userGlobalRoots(config: ResolvedDiscoveryConfig): UserGlobalRoot[] {
-  return USER_GLOBAL_DIRECTORIES.map((directory) => {
+export function userGlobalRoots(config: ResolvedDiscoveryConfig): UserGlobalRoot[] {
+  return USER_GLOBAL_DIRECTORIES.flatMap((directory): UserGlobalRoot[] => {
+    const file = userGlobalFile(directory)
     switch (directory) {
       case USER_GLOBAL_DIRECTORY:
-        return { directory, home: config.dshHome, display: dshHomeDisplay(config.dshHome) }
+        return [{ directory, home: config.dshHome, display: dshHomeDisplay(config.dshHome), file }]
       case AGENTS_GLOBAL_DIRECTORY:
-        return { directory, home: config.agentsHome, display: agentsHomeDisplay(config.agentsHome) }
+        return [{ directory, home: config.agentsHome, display: agentsHomeDisplay(config.agentsHome), file }]
+      case CLAUDE_GLOBAL_DIRECTORY:
+        return config.claudeHome === undefined ? [] : [{ directory, home: config.claudeHome, display: claudeHomeDisplay(config.claudeHome), file }]
       /* v8 ignore next -- USER_GLOBAL_DIRECTORIES is closed; this arm only makes adding a label a compile error. */
       default:
         return assertNever(directory, 'user-global directory')
     }
   })
+}
+
+/**
+ * Reader for the `@path` imports of an instruction file, through the provider that read the file and under the same
+ * per-file size cap.
+ */
+function importReader(maxSourceBytes: number, fileSystem: InstructionFileSystem | undefined, signal?: AbortSignal): ImportReader {
+  return async (absolutePath) => {
+    const probe = await statFile(absolutePath, fileSystem, signal)
+    if (probe.kind !== 'present') return undefined
+    return readBounded({ absolutePath, ...probe.info }, maxSourceBytes, fileSystem, signal)
+  }
+}
+
+/** Read one instruction file and expand its `@path` imports; undefined when the file itself cannot be read. */
+async function readInstruction(
+  file: { absolutePath: string; target?: FsTarget; size?: number },
+  maxSourceBytes: number,
+  fileSystem?: InstructionFileSystem,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  const content = await readBounded(file, maxSourceBytes, fileSystem, signal)
+  if (content === undefined) return undefined
+  return expandImports(content, file.absolutePath, importReader(maxSourceBytes, fileSystem, signal), signal)
 }
 
 interface LoadOptions extends DiscoverOptions {
@@ -391,8 +424,8 @@ async function discoverInstructionFiles(
   // This machine's user-global files, then the home files of an execution host that is the agent's only machine.
   const userGlobalFiles = [
     ...userGlobalRoots(config).map(root => ({
-      absolutePath: join(root.home, USER_GLOBAL_FILE),
-      displayPath: `${root.display}/${USER_GLOBAL_FILE}`,
+      absolutePath: join(root.home, root.file),
+      displayPath: `${root.display}/${root.file}`,
       provider: fileSystem,
       host: undefined,
     })),
@@ -552,7 +585,7 @@ export async function loadBaselineInstructionSet(
   const discovered = await discoverInstructionFiles(options, fileSystem, projectFileSystem)
   const loaded: LoadedInstructionFile[] = []
   for (const file of discovered) {
-    const content = await readBounded(file, config.maxSourceBytes, file.fileSystem, options.signal)
+    const content = await readInstruction(file, config.maxSourceBytes, file.fileSystem, options.signal)
     if (content !== undefined) {
       loaded.push({
         absolutePath: file.absolutePath,
@@ -674,7 +707,7 @@ export async function readScopeInstruction(
   fileSystem: InstructionFileSystem,
   signal?: AbortSignal,
 ): Promise<LoadedInstructionFile | undefined> {
-  const content = await readBounded(file, maxSourceBytes, fileSystem, signal)
+  const content = await readInstruction(file, maxSourceBytes, fileSystem, signal)
   if (content === undefined) return undefined
   return {
     absolutePath: file.absolutePath,

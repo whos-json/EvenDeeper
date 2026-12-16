@@ -6,7 +6,7 @@
 
 import { relative } from 'node:path'
 import z from '@deepseek-ai/schemastery'
-import { resolveAgentsHome, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { resolveAgentsHome, resolveClaudeHome, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 
 const DEFAULT_PROJECT_ROOT_MARKERS = ['.git'] as const
 const DEFAULT_INSTRUCTION_FILE_CANDIDATES = ['AGENTS.md', 'CLAUDE.md', 'EVENDEEPER.md'] as const
@@ -36,6 +36,11 @@ export interface Config {
    * under the same per-directory trimmed-content dedup; empty disables the overlay.
    */
   localInstructionFileCandidates?: string[]
+  /**
+   * Claude Code user root whose `CLAUDE.md` loads as the last user-global instruction file. Omitted reads none; the
+   * bundled configuration passes `claudeUserHome()`, which `DSH_CLAUDE_USER_CONFIG=0` turns off.
+   */
+  claudeHome?: string
 }
 
 export const Config: z<Config> = z.object({
@@ -44,12 +49,15 @@ export const Config: z<Config> = z.object({
   maxSourceBytes: z.number().step(1).min(1).default(DEFAULT_MAX_SOURCE_BYTES),
   instructionFileCandidates: z.array(z.string()).default([...DEFAULT_INSTRUCTION_FILE_CANDIDATES]),
   localInstructionFileCandidates: z.array(z.string()).default([...DEFAULT_LOCAL_INSTRUCTION_FILE_CANDIDATES]),
+  claudeHome: z.string(),
 })
 
 /** Normalized instruction discovery configuration. */
 export interface ResolvedDiscoveryConfig {
   dshHome: string
   agentsHome: string
+  /** Claude Code user root, or undefined when it is not read. */
+  claudeHome: string | undefined
   projectRootMarkers: string[]
   instructionFileCandidates: string[]
   localInstructionFileCandidates: string[]
@@ -81,6 +89,8 @@ export function workspaceBaselineIdentity(
     maxSourceBytes: config.maxSourceBytes,
     instructionFileCandidates: config.instructionFileCandidates,
     localInstructionFileCandidates: config.localInstructionFileCandidates,
+    // Present only when off, so baselines recorded before the Claude Code root existed keep their identity.
+    ...config.claudeHome === undefined ? { claudeUserMemory: false } : {},
   })
 }
 
@@ -98,6 +108,7 @@ export function resolveConfig(config: Config): ResolvedConfig {
       ...config.localInstructionFileCandidates === undefined
         ? {}
         : { localInstructionFileCandidates: config.localInstructionFileCandidates },
+      ...config.claudeHome === undefined ? {} : { claudeHome: config.claudeHome },
     }),
     maxBytes: config.maxBytes,
     maxSourceBytes: config.maxSourceBytes ?? DEFAULT_MAX_SOURCE_BYTES,
@@ -110,18 +121,20 @@ export function resolveConfig(config: Config): ResolvedConfig {
  * The harness home comes from the process environment through
  * {@link resolveDshHome}; the row cannot point instruction loading at a second
  * root that other harness consumers would not share. An owner that already
- * resolved the homes passes them as `dshHome` and `agentsHome`, which are
- * normalized here so discovery and reconciliation use the same values.
+ * resolved the homes passes them as `dshHome`, `agentsHome` and `claudeHome`, which are
+ * normalized here so discovery and reconciliation use the same values. An absent
+ * `claudeHome` reads no Claude Code user root.
  * @param config - optional discovery controls plus the already-resolved homes.
  * @returns normalized home, root markers, and instruction candidates.
  */
 export function resolveDiscoveryConfig(
   config: Pick<Config, 'projectRootMarkers' | 'instructionFileCandidates' | 'localInstructionFileCandidates'>
-    & { dshHome?: string; agentsHome?: string },
+    & { dshHome?: string; agentsHome?: string; claudeHome?: string | undefined },
 ): ResolvedDiscoveryConfig {
   return {
     dshHome: resolveDshHome(config.dshHome),
     agentsHome: resolveAgentsHome(config.agentsHome),
+    claudeHome: config.claudeHome === undefined ? undefined : resolveClaudeHome(config.claudeHome),
     projectRootMarkers: config.projectRootMarkers ?? [...DEFAULT_PROJECT_ROOT_MARKERS],
     instructionFileCandidates: resolveInstructionFileCandidates(
       config.instructionFileCandidates,

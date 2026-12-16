@@ -223,6 +223,47 @@ describe('FileSystemSkillProvider', () => {
     expect((await ctx.skills.list({ cwd: noGit })).map(skill => skill.name)).toContain('fallback-root')
   })
 
+  it('reads Claude Code skills and commands from the project and the configured Claude user root', async () => {
+    const home = await tempDir('skill-home')
+    const project = await tempDir('skill-project')
+    await mkdir(join(project, '.git'), { recursive: true })
+    // A Claude Code skill may omit name and description: they default to the directory name and first body line.
+    await mkdir(join(project, '.claude/skills/hello'), { recursive: true })
+    await writeFile(join(project, '.claude/skills/hello/SKILL.md'), '# Say hello politely\n\nGreet the user.\n')
+    await mkdir(join(project, '.claude/commands/frontend'), { recursive: true })
+    await writeFile(join(project, '.claude/commands/fix_issue.md'), 'Fix issue $1 with priority $2.\n')
+    await writeFile(join(project, '.claude/commands/frontend/component.md'),
+      '---\ndescription: Make a component\nargument-hint: <name>\nallowed-tools: Bash(git status:*)\nmodel: sonnet\n---\nCreate $ARGUMENTS.\n')
+    await writeFile(join(project, '.claude/commands/Bad Name.md'), 'ignored\n')
+    await writeSkill(join(home, '.claude/skills'), 'user-claude-skill', 'From the Claude user root')
+    await mkdir(join(home, '.claude/commands'), { recursive: true })
+    await writeFile(join(home, '.claude/commands/fix_issue.md'), 'User copy, shadowed by the project.\n')
+    await writeFile(join(home, '.claude/commands/review.md'), 'Review the diff.\n')
+
+    const ctx = await setupLocal(home, { claudeHome: join(home, '.claude') })
+    const skills = await ctx.skills.list({ cwd: project })
+    expect(skills.map(skill => [skill.name, skill.source])).toEqual([
+      ['fix_issue', 'project-claude-commands'],
+      ['frontend:component', 'project-claude-commands'],
+      ['hello', 'project-claude'],
+      ['review', 'user-claude-commands'],
+      ['user-claude-skill', 'user-claude'],
+    ])
+    expect(skills.find(skill => skill.name === 'hello')?.description).toBe('Say hello politely')
+    expect(skills.find(skill => skill.name === 'fix_issue')?.description).toBe('Fix issue $1 with priority $2.')
+    const component = await ctx.skills.get('frontend:component', { cwd: project })
+    expect(component).toMatchObject({
+      description: 'Make a component',
+      content: 'Create $ARGUMENTS.',
+      metadata: { 'argument-hint': '<name>', 'allowed-tools': 'Bash(git status:*)', model: 'sonnet' },
+    })
+    expect((await ctx.skills.get('fix_issue', { cwd: project }))?.content).toBe('Fix issue $1 with priority $2.')
+
+    // Without `claudeHome` the Claude user root is not read; the project's .claude roots still are.
+    const off = await setupLocal(home)
+    expect((await off.skills.list({ cwd: project })).map(skill => skill.name)).toEqual(['fix_issue', 'frontend:component', 'hello'])
+  })
+
   it('reports an unreadable trusted-host skill file as SKILL_READ_FAILED', async () => {
     const home = await tempDir('skill-unreadable-home')
     const bundled = await tempDir('skill-unreadable-bundled')

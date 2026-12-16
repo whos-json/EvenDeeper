@@ -36,7 +36,7 @@ function setup(preferences: Partial<Behavior>) {
 it('notifies on finish and on a new pending interaction only while enabled and unfocused', () => {
   const { shown, status, behavior, stop } = setup({ notify: true })
   status.set(table({ running: false }))
-  status.set(table({ running: false, pendingInteraction: { key: 'k', kind: 'approval', sessionId: id } }))
+  status.set(table({ running: false, pendingInteraction: { key: 'k', kind: 'approval', sessionId: id } as never }))
   expect(shown.map(item => item.body)).toEqual(['finished', 'input'])
   behavior.set({ ...defaults, notify: false })
   status.set(table({ running: true }))

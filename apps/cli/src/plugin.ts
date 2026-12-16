@@ -10,7 +10,7 @@ import { join } from 'node:path'
 
 function requireDesktopProfile(dir: string): void {
   if (!existsSync(join(dir, 'package.json'))) {
-    throw new Error('Open EvenDeeper Desktop once to initialize its profile, then fully quit it before running dsh plugin --profile desktop.')
+    throw /* plain-error: CLI usage error printed to the person running the command. */ new Error('Open EvenDeeper Desktop once to initialize its profile, then fully quit it before running dsh plugin --profile desktop.')
   }
 }
 

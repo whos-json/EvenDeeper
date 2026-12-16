@@ -35,6 +35,8 @@ agent（智能体）可以使用来自仓库、自定义目录或用户 agent �
 
 skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也可以是平铺文件 `<name>.md`；刻意不支持发现嵌套的 `**/SKILL.md`。文件以 YAML frontmatter 开头：必填 `name` 与 `description`，另有可选 `whenToUse`、`metadata`、`disable-model-invocation` 与 `user-invocable`。
 
+Claude Code skill 与命令按 Claude Code 自身的格式读取。在 `.claude/skills` 根目录下，frontmatter 可选：缺少 `name` 时默认为目录名或文件名，缺少 `description` 时默认为正文第一行。在 `.claude/commands` 根目录下，任意深度（最多 8 层）的每个 `*.md` 文件都是一个命令，名称由其路径段以 `:` 连接而成，因此 `ops/deploy.md` 成为 `/ops:deploy`；frontmatter 可选，`description` 默认为正文第一行。两者的 `argument-hint`、`allowed-tools` 与 `model` frontmatter 键都会进入 skill 的 metadata。
+
 `disable-model-invocation: true` 会把 skill 从面向模型的目录和 loader 中排除；`user-invocable: false` 会把它从面向用户的命令中排除，省略的字段默认允许对应接口调用。这两个键接受 YAML 布尔值，以及不区分大小写的 `true`/`false`、`yes`/`no`、`on`/`off` 和 `1`/`0` 形式；被拒绝的拼写或非布尔值会让整个 skill 随警告一起被丢弃，而不会静默允许某个接口。
 
 目录条目和已加载 skill 提供解析后的指令文件路径，使符号链接目录和扁平文件都能作为普通文件预览。重新加载的定位信息和资源根保留发现时的路径，包括符号链接。
@@ -49,11 +51,15 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 |---|---|---|
 | 100 | `project-dsh` | `<projectRoot>/.dsh/skills` |
 | 200 | `project-agents` | `<projectRoot>/.agents/skills` |
+| 240 | `project-claude` | `<projectRoot>/.claude/skills` |
+| 260 | `project-claude-commands` | `<projectRoot>/.claude/commands` |
 | 300 | `custom` | `Config.customSkillDirs` |
 | 400 | `user-dsh` | `<dshHome>/skills` |
 | 500 | `user-agents` | `<agentsHome>/skills` |
+| 540 | `user-claude` | `<claudeHome>/skills`（设置 `claudeHome` 时） |
+| 560 | `user-claude-commands` | `<claudeHome>/commands`（设置 `claudeHome` 时） |
 
-项目根目录是包含 `.git` 的最近祖先目录；如果不存在，则使用当前 cwd。指定非本地执行宿主的查找会在该执行宿主中通过 `ctx.execHosts` 读取这两个项目根、其正文及相对资源，其资源基底会标明该宿主，而自定义根、用户根与 bundled 根仍留在本地宿主；执行宿主中的根不会被监视，因此该处的查找每次都会重新发现。可选的 `ctx.toolExecHosts` 服务报告模型无法切换宿主时，该执行宿主就是 agent 唯一的机器：同一次发现运行还会以用户根的 rank 读取其家目录根 `~/.dsh/skills`（不含 `.system` 子目录）与 `~/.agents/skills`，且该查找不读取本地宿主的任何根。用户 DSH 根目录会跳过其 `.system` 子目录。`includeDefaultRoots: false` 会省略项目根、用户根以及 `$DSH_BUNDLED_SKILL_DIR` 默认值，使隔离提供方只看到自身配置的根；`bundledSkillDir` 会按 rank 600 添加一个随包提供的根目录。
+项目根目录是包含 `.git` 的最近祖先目录；如果不存在，则使用当前 cwd。指定非本地执行宿主的查找会在该执行宿主中通过 `ctx.execHosts` 读取这两个项目根、其正文及相对资源，其资源基底会标明该宿主，而自定义根、用户根与 bundled 根仍留在本地宿主；执行宿主中的根不会被监视，因此该处的查找每次都会重新发现。可选的 `ctx.toolExecHosts` 服务报告模型无法切换宿主时，该执行宿主就是 agent 唯一的机器：同一次发现运行还会以用户根的 rank 读取其家目录根 `~/.dsh/skills`（不含 `.system` 子目录）与 `~/.agents/skills`，且该查找不读取本地宿主的任何根。用户 DSH 根目录会跳过其 `.system` 子目录。由于 skill 的 rank 排在命令之前，skill 会胜过同名命令。`includeDefaultRoots: false` 会省略项目根、用户根以及 `$DSH_BUNDLED_SKILL_DIR` 默认值，使隔离提供方只看到自身配置的根；`bundledSkillDir` 会按 rank 600 添加一个随包提供的根目录。
 
 ### 挂载与配置
 
@@ -70,6 +76,7 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 | `includeDefaultRoots` | `true` | 在 `customSkillDirs` 周围包含项目根与用户根 |
 | `dshHome` | `$DSH_HOME` 或 `~/.dsh` | Harness 配置根目录；扫描其 `skills` 子目录 |
 | `agentsHome` | `$DSH_AGENTS_HOME` 或 `~/.agents` | 为兼容 skill 扫描的共享 agent 配置根目录 |
+| `claudeHome` | — | Claude Code 用户根目录，其 `skills` 与 `commands` 在其他用户根之后扫描；随附配置传入 `~/.claude`（或 `$CLAUDE_CONFIG_DIR`） |
 | `customSkillDirs` | `[]` | 其他本地 skill 根目录，位于项目根之后、用户根之前 |
 | `watch` | `true` | 监视本地根，并在目录可能变化时使提供方失效 |
 | `bundledSkillDir` | — | 配置后按 rank 600 扫描的随包提供的 skill 根目录 |
@@ -107,7 +114,7 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 
 ### 发现流程
 
-发现过程先为查找 cwd 解析根列表，让监视管理器附加到每个根，再扫描每个根的直接条目：目录 bundle 解析为 `<name>/SKILL.md`，平铺文件解析为 `<name>.md`。每个文件都会解析 frontmatter——`name` 必须为 kebab-case，`description` 必填，调用键按严格布尔语法解析——候选项携带根目录的来源标签与 rank，供注册表与其他提供方合并。已确认缺失的路径属于有效空状态；格式错误或非文本条目会随警告跳过。
+发现过程先为查找 cwd 解析根列表，让监视管理器附加到每个根，再扫描每个根的直接条目：目录 bundle 解析为 `<name>/SKILL.md`，平铺文件解析为 `<name>.md`，命令根目录则遍历其中的 `*.md` 文件。每个文件都会解析 frontmatter——`name` 必须是有效的 skill 名称，`description` 必填，调用键按严格布尔语法解析——候选项携带根目录的来源标签与 rank，供注册表与其他提供方合并。已确认缺失的路径属于有效空状态；格式错误或非文本条目会随警告跳过。
 
 ### 监视与失效
 
@@ -145,7 +152,7 @@ watcher 触发的失效可促使上述消费方在现有请求历史中追加替
 
 这些限制说明该提供方何时不合适，或何时需要特别的运维注意。它们是当前包约束，不是任务积压。
 
-- **发现深度为一层**——只识别 `<root>/<name>/SKILL.md` 与 `<root>/<name>.md`；忽略嵌套 skill 树与包 manifest（元数据清单）。
+- **发现深度为一层**——只识别 `<root>/<name>/SKILL.md` 与 `<root>/<name>.md`；忽略嵌套 skill 树与包 manifest（元数据清单）。Claude Code 命令根目录是例外，但监视器只深入一层目录，因此嵌套更深的命令会在下一次查找时出现，而不是通过监视事件出现。
 - **项目范围为最近 `.git` 祖先**——没有该标记的工作区回退到提供的 cwd，不支持其他项目根标记或 monorepo 子项目选择。
 - **格式错误的条目随警告消失**——模型目录不会收到逐 skill 诊断，无法区分缺失的 skill 与无效的 skill。
 - **I/O 失败会省略整个根目录**——一个不可读 skill 会使该次观测同时隐藏同根下的可读 skill。其他根仍可用，因此较低优先级的同名 skill 可能提供描述与加载的正文。每次查询都会重试发现，根目录恢复后重新按正常优先级选择。

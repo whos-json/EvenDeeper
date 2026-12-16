@@ -76,6 +76,7 @@
 # dependency, which no plugin row names.
 - id: skill-filesystem
   config:
+    claudeHome: !!js claudeUserHome()
     customSkillDirs:
       - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
 

@@ -401,23 +401,29 @@
       config:
         sampleOverCapGlobResults: false
 
+    # `claudeHome` adds Claude Code's user root (`~/.claude`, or
+    # `$CLAUDE_CONFIG_DIR`) to these rows; `DSH_CLAUDE_USER_CONFIG=0` turns it off.
     - id: agent-instructions
       name: '@deepseek-ai/dsh-agent-instructions'
       config:
         maxBytes: 65536
+        claudeHome: !!js claudeUserHome()
 
-    # Claude Code command hooks from the `hooks` key of `$DSH_HOME/settings.json`
-    # (the `~/.claude/settings.json` format). A missing file registers no hooks.
+    # Claude Code command hooks from the `hooks` key of `~/.claude/settings.json`
+    # and `$DSH_HOME/settings.json`. A missing file registers no hooks.
     - id: hooks-claude-code
       name: '@deepseek-ai/dsh-hooks-claude-code'
       config:
         configPath: !!js dshHomePath('settings.json')
+        claudeHome: !!js claudeUserHome()
 
     - id: skill
       name: '@deepseek-ai/dsh-skill'
 
     - id: skill-filesystem
       name: '@deepseek-ai/dsh-skill-filesystem'
+      config:
+        claudeHome: !!js claudeUserHome()
 
     - id: tool-skill
       name: '@deepseek-ai/dsh-tool-skill'
@@ -669,13 +675,15 @@
     - id: mcp-manager
       name: '@deepseek-ai/dsh-mcp-manager'
 
-    # Claude Code parity: servers from `mcpServers` in `$DSH_HOME/settings.json`
-    # and, after approval, from the project's `.mcp.json` and `.claude/settings*.json`.
+    # Claude Code parity: servers from `mcpServers` in `~/.claude.json` and
+    # `$DSH_HOME/settings.json`, the project's local servers in `~/.claude.json`,
+    # and, after approval, the project's `.mcp.json` and `.claude/settings*.json`.
     - id: mcp-claude-servers
       name: '@deepseek-ai/dsh-mcp-manager/claude-servers'
       config:
         projectRoot: !!js process.cwd()
         settingsPath: !!js dshHomePath('settings.json')
+        claudeHome: !!js claudeUserHome()
 
     # ── rows every mode mounts, whose values each overlay may state ──────────────
 

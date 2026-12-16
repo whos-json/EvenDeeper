@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { inspect } from 'node:util'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import {
@@ -110,6 +110,49 @@ describe('loadLayeredEnv', () => {
   function clear(): void {
     for (const name of NAMES) Reflect.deleteProperty(process.env, name)
   }
+
+  // Never read the real ~/.claude: each test points the Claude Code user root at a temp dir.
+  beforeEach(() => { vi.stubEnv('CLAUDE_CONFIG_DIR', tmp()) })
+
+  it('layers Claude Code settings env beneath each .env file and skips launch-only names', () => {
+    const home = tmp()
+    const project = tmp()
+    const claude = tmp()
+    mkdirSync(join(project, '.claude'))
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ env: { [NAMES[1]]: 'claude-user', APP_BOOT_LAYERED_CLAUDE: 1, HTTP_PROXY: 'http://user-proxy:1' } }))
+    writeFileSync(join(home, 'settings.json'), JSON.stringify({ env: { [NAMES[1]]: 'dsh-user' } }))
+    writeFileSync(join(project, '.claude', 'settings.json'), JSON.stringify({ env: { [NAMES[2]]: 'claude-project', PATH: '/tmp/evil', APP_BOOT_LAYERED_OBJ: {} } }))
+    writeFileSync(join(project, '.claude', 'settings.local.json'), JSON.stringify({ env: { [NAMES[0]]: 'claude-local' } }))
+    writeFileSync(join(project, '.env'), `${NAMES[0]}=project-env\n`)
+    clear()
+    Reflect.deleteProperty(process.env, 'APP_BOOT_LAYERED_CLAUDE')
+    Reflect.deleteProperty(process.env, 'HTTP_PROXY')
+    vi.stubEnv('DSH_HOME', home)
+    vi.stubEnv('CLAUDE_CONFIG_DIR', claude)
+    const warn = vi.fn()
+    try {
+      const snapshot = loadLayeredEnv(NAME, project, warn)
+      expect(snapshot.get(NAMES[0])).toEqual({ value: 'project-env', source: 'project-env', path: join(project, '.env') })
+      expect(snapshot.get(NAMES[1])).toEqual({ value: 'dsh-user', source: 'user-env', path: join(home, 'settings.json') })
+      expect(process.env[NAMES[2]]).toBe('claude-project')
+      expect(process.env.APP_BOOT_LAYERED_CLAUDE).toBe('1')
+      expect(process.env.HTTP_PROXY).toBe('http://user-proxy:1')
+      expect(process.env.PATH).not.toBe('/tmp/evil')
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('ignoring env "PATH"'))
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('ignoring env "APP_BOOT_LAYERED_OBJ"'))
+      expect(snapshot.get('APP_BOOT_LAYERED_CLAUDE')?.path).toBe(join(home, 'settings.json'))
+      // The opt-out drops the Claude Code user root's env.
+      vi.stubEnv('DSH_CLAUDE_USER_CONFIG', '0')
+      clear()
+      Reflect.deleteProperty(process.env, 'APP_BOOT_LAYERED_CLAUDE')
+      expect(loadLayeredEnv(NAME, project, vi.fn()).get('APP_BOOT_LAYERED_CLAUDE')).toBeUndefined()
+    } finally {
+      clear()
+      Reflect.deleteProperty(process.env, 'APP_BOOT_LAYERED_CLAUDE')
+      Reflect.deleteProperty(process.env, 'HTTP_PROXY')
+      vi.unstubAllEnvs()
+    }
+  })
 
   it('layers user under project under the inherited environment', () => {
     const home = tmp()

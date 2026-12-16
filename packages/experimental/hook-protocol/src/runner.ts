@@ -6,7 +6,7 @@
  * @module @deepseek-ai/dsh-hook-protocol/runner
  */
 
-import type { ShellExecutor } from '@deepseek-ai/dsh-shell'
+import type { ShellExecRequest, ShellExecutor } from '@deepseek-ai/dsh-shell'
 import { parseHookOutput } from './codec.ts'
 import type { CommandHook, HookOutput } from './types.ts'
 
@@ -44,6 +44,11 @@ export interface RunHookOptions {
    * {@link parseHookOutput}). Omit it to apply any block as-is.
    */
   expectedEventName?: string
+  /**
+   * Sandbox policy for the hook process, typically the owning Session's resolved policy; omitted leaves the
+   * executor's deployment default.
+   */
+  sandboxPolicy?: ShellExecRequest['sandboxPolicy']
 }
 
 /** The {@link HookOutput} plus the wall-clock duration of the run (for `hook/result`). */
@@ -51,6 +56,8 @@ export interface RunHookResult {
   output: HookOutput
   /** Wall-clock duration of the run, from `now` — durable on the `hook/result` event. */
   durationMs: number
+  /** Whether the executor stopped the hook at its timeout. */
+  timedOut: boolean
 }
 
 /**
@@ -81,6 +88,7 @@ export async function runHook(
     signal: options.signal,
     ...options.cwd !== undefined ? { workdir: options.cwd } : {},
     ...options.env !== undefined ? { env: options.env } : {},
+    ...options.sandboxPolicy !== undefined ? { sandboxPolicy: options.sandboxPolicy } : {},
   }
 
   try {
@@ -92,6 +100,7 @@ export async function runHook(
     return {
       output: parseHookOutput(exitCode, result.stdout.text, result.stderr.text, options.expectedEventName),
       durationMs: now() - started,
+      timedOut: result.timedOut,
     }
   } catch (error: unknown) {
     // The executor rejects only on infrastructure faults (unusable workdir,
@@ -101,6 +110,7 @@ export async function runHook(
     return {
       output: parseHookOutput(undefined, '', message),
       durationMs: now() - started,
+      timedOut: false,
     }
   }
 }

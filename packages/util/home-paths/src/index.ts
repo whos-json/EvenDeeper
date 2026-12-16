@@ -236,3 +236,68 @@ export function dshHomeDisplay(resolvedHome: string): string {
 export function agentsHomeDisplay(resolvedHome: string): string {
   return rootDisplay(resolvedHome, defaultAgentsHome(), DEFAULT_AGENTS_HOME_DISPLAY, AGENTS_HOME_ENV)
 }
+
+/** Directory name of Claude Code's user configuration root under the OS home. */
+export const CLAUDE_HOME_DIR_NAME = '.claude'
+
+/** Stable user-facing display form for Claude Code's default user configuration root. */
+export const DEFAULT_CLAUDE_HOME_DISPLAY = `~/${CLAUDE_HOME_DIR_NAME}`
+
+/** Claude Code's own environment variable that relocates its user configuration root. */
+export const CLAUDE_CONFIG_DIR_ENV = 'CLAUDE_CONFIG_DIR'
+
+/** Environment variable whose value `0`, `false` or `off` stops EvenDeeper from reading Claude Code's user configuration. */
+export const CLAUDE_USER_CONFIG_ENV = 'DSH_CLAUDE_USER_CONFIG'
+
+/**
+ * Resolve the default Claude Code user configuration root using Node's platform path rules.
+ * @returns the absolute `~/.claude` path.
+ */
+export function defaultClaudeHome(): string {
+  return join(homedir(), CLAUDE_HOME_DIR_NAME)
+}
+
+/**
+ * Resolve Claude Code's user configuration root.
+ *
+ * Precedence, highest first: an explicit configured path, `$CLAUDE_CONFIG_DIR`, then `~/.claude`, the order Claude
+ * Code itself uses. An empty or whitespace-only `$CLAUDE_CONFIG_DIR` is treated as unset.
+ * @param configured - explicit root override, which has highest precedence.
+ * @param env - environment mapping used to read `CLAUDE_CONFIG_DIR`.
+ * @returns the normalized absolute Claude Code user configuration root.
+ */
+export function resolveClaudeHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
+  return resolveRoot(configured, env, CLAUDE_CONFIG_DIR_ENV, defaultClaudeHome)
+}
+
+/**
+ * Claude Code's user configuration root when reading it is enabled. Configuration rows pass the result as the
+ * `claudeHome` option of the plugins that read Claude Code's user files, so one switch turns all of them off.
+ * @param env - environment mapping used to read `DSH_CLAUDE_USER_CONFIG` and `CLAUDE_CONFIG_DIR`.
+ * @returns the resolved root, or undefined when `DSH_CLAUDE_USER_CONFIG` is `0`, `false` or `off` (case-insensitive).
+ */
+export function claudeUserHome(env: Record<string, string | undefined> = process.env): string | undefined {
+  const flag = env[CLAUDE_USER_CONFIG_ENV]?.trim().toLowerCase()
+  if (flag === '0' || flag === 'false' || flag === 'off') return undefined
+  return resolveClaudeHome(undefined, env)
+}
+
+/**
+ * Path of Claude Code's global state file, which holds the user and per-project `mcpServers` that `claude mcp add`
+ * writes: `~/.claude.json` beside the default root, or `.claude.json` inside a relocated root.
+ * @param claudeHome - the resolved Claude Code user configuration root.
+ * @returns the absolute path of the global state file.
+ */
+export function claudeGlobalConfigPath(claudeHome: string): string {
+  const home = resolve(claudeHome)
+  return home === resolve(defaultClaudeHome()) ? join(dirname(home), '.claude.json') : join(home, '.claude.json')
+}
+
+/**
+ * Describe a resolved Claude Code user configuration root symbolically for user-facing display.
+ * @param resolvedHome - the absolute path returned by {@link resolveClaudeHome}.
+ * @returns `~/.claude` for the default root, otherwise `$CLAUDE_CONFIG_DIR`.
+ */
+export function claudeHomeDisplay(resolvedHome: string): string {
+  return rootDisplay(resolvedHome, defaultClaudeHome(), DEFAULT_CLAUDE_HOME_DISPLAY, CLAUDE_CONFIG_DIR_ENV)
+}

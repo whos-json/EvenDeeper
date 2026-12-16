@@ -108,9 +108,9 @@ export function createRunBudget(
       agentCtx.on('session/event', (session, event) => {
         if (session !== agent.session) return
         if (event.type === 'step/start') steps += 1
-        const usage = event.type === 'assistant/attempt'
-          ? streamUsage(event.data.stream)
-          : event.type === 'assistant/message' ? event.data.usage ?? streamUsage(event.data.stream) : undefined
+        let usage
+        if (event.type === 'assistant/attempt') usage = streamUsage(event.data.stream)
+        else if (event.type === 'assistant/message') usage = event.data.usage ?? streamUsage(event.data.stream)
         if (usage !== undefined) tokens += usage.inputTokens + usage.outputTokens
       })
       primitives.attachReportBudget(agentCtx, exhausted)

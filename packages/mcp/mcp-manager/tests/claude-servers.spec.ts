@@ -65,9 +65,39 @@ describe('reading Claude Code servers', () => {
       shared: ['project', 'project'],
       a: ['project', 'a'],
       b: ['project', 'b-local'],
+      bad: ['project', '${UNSET_FOR_TEST}'],
     })
     expect(approvals).toEqual({ enableAll: false, enabled: new Set(['a']), disabled: new Set() })
-    expect(warnings).toEqual([expect.stringContaining('skipping MCP server "bad"')])
+    // An unset variable without a default stays literal with a warning, as in Claude Code.
+    expect(warnings).toEqual([expect.stringContaining('MCP server "bad" from ' + join(paths.projectRoot, '.mcp.json') + ': environment variable UNSET_FOR_TEST is not set; keeping ${UNSET_FOR_TEST} literally')])
+  })
+
+  it('reads user and per-project local servers from the Claude Code global file', () => {
+    const paths = layout({
+      user: { mcpServers: { dsh: { command: 'dsh-user' } } },
+      mcpJson: { mcpServers: { shared: { command: 'project' } } },
+    })
+    const claudeConfigPath = join(paths.projectRoot, '..', '.claude.json')
+    // Claude Code writes project keys with forward slashes, also on Windows.
+    writeFileSync(claudeConfigPath, JSON.stringify({
+      mcpServers: { cc: { command: 'cc-user' }, dsh: { command: 'cc-loses' } },
+      projects: {
+        [paths.projectRoot.replaceAll('\\', '/')]: { mcpServers: { shared: { command: 'local' }, mine: { type: 'http', url: 'http://${HOST:-localhost}/mcp' } } },
+        '/elsewhere': { mcpServers: { other: { command: 'other' } } },
+      },
+    }))
+    const warnings: string[] = []
+    const read = readClaudeServers({ ...paths, claudeConfigPath }, {}, message => warnings.push(message))
+    expect(Object.fromEntries([...read.servers].map(([name, server]) => [name, [server.scope, server.entry.command || server.entry.url]]))).toEqual({
+      cc: ['user', 'cc-user'],
+      dsh: ['user', 'dsh-user'],
+      shared: ['local', 'local'],
+      mine: ['local', 'http://localhost/mcp'],
+    })
+    expect(warnings).toEqual([])
+    // Per-root reads in session mode skip the global user servers.
+    const local = readClaudeServers({ ...paths, settingsPath: '', claudeConfigPath, claudeUser: false }, {}, () => {})
+    expect([...local.servers.keys()].sort()).toEqual(['mine', 'shared'])
   })
 
   it('refuses credential templates in project servers only', () => {

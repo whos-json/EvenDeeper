@@ -43,7 +43,24 @@ export interface HeadlessStartupValues {
   maxTokensTotal?: number
   /** Wall-clock budget in milliseconds from task submission (`--timeout`); absent is unbounded. */
   timeoutMs?: number
+  /** Print one Claude Code style JSON result object instead of the final text (`--output-format json`). */
+  resultJson?: boolean
+  /** Resume the most recently updated top-level Session recorded in the working directory (`--continue`). */
+  continueLatest?: boolean
+  /** Model for this run (`--model`): `provider/model`, or a model of the default provider. */
+  model?: string
+  /** Text appended to the system prompt of this run's Agent (`--append-system-prompt`). */
+  appendSystemPrompt?: string
+  /** Tool names removed from this run's Agent (`--disallowedTools`); Claude Code names match case- and `_`-insensitively. */
+  disallowedTools?: string[]
 }
+
+/** `--output-format` values, as Claude Code spells them. */
+const OUTPUT_FORMATS = ['text', 'json', 'stream-json'] as const
+
+/** Split repeatable or comma- and space-separated tool lists the way Claude Code accepts them. */
+const collectTools = (value: string, previous?: string[]): string[] =>
+  [...previous ?? [], ...value.split(/[\s,]+/u).filter(item => item !== '')]
 
 /**
  * Parse a `--timeout` duration: a positive integer with an optional `ms`, `s`,
@@ -95,6 +112,17 @@ function headlessCommand(): Command {
     .option('--max-steps <n>', 'stop after n model steps and return a partial report (like claude -p --max-turns)')
     .option('--max-tokens-total <n>', 'stop once the run has used n input plus output tokens and return a partial report')
     .option('--timeout <duration>', 'stop after this wall-clock time (90s, 10m, 1h; a bare number is seconds) and return a partial report')
+    .option('-p, --print', 'accepted for Claude Code compatibility; this app always prints one answer and exits')
+    .addOption(new Option('--output-format <format>', 'text (default), json (one result object), or stream-json (same as --json)')
+      .choices([...OUTPUT_FORMATS]))
+    .option('-r, --resume <id>', 'same as --session-id')
+    .option('-c, --continue', 'resume the most recent Session recorded in this directory')
+    .option('--max-turns <n>', 'same as --max-steps')
+    .option('--model <model>', 'model for this run: provider/model, or a model of the default provider')
+    .option('--append-system-prompt <text>', 'append text to the system prompt for this run')
+    .option('--disallowedTools <tools>', 'remove these tools from the agent (comma or space separated, repeatable); Claude Code names are accepted',
+      collectTools)
+    .option('--allowedTools <tools>', 'accepted for Claude Code compatibility but not applied: use --permission-mode', collectTools)
     .argument('[task...]', 'the task text; multiple words are joined by spaces, and `-` reads stdin')
     .addHelpText('after', `
 Examples:
@@ -106,6 +134,7 @@ Examples:
                                                         grant shared Git metadata for this task
   dsh --profile headless --max-steps 20 --timeout 10m --json "fix the lint errors"
                                                         bound an unattended run
+  dsh -p --output-format json --continue "and now the docs"   Claude Code style flags
 `)
 }
 
@@ -121,8 +150,11 @@ function jsonRequested(argv: readonly string[]): boolean {
     const argument = argv[index]
     if (argument === '--') return false
     if (argument === '--json') return true
+    if (argument === '--output-format') return argv[index + 1] === 'stream-json'
     if (argument === '--session-id' || argument === '--permission-mode' || argument === '--approval-policy' || argument === '--add-dir'
-      || argument === '--max-steps' || argument === '--max-tokens-total' || argument === '--timeout') index += 1
+      || argument === '--max-steps' || argument === '--max-tokens-total' || argument === '--timeout' || argument === '--resume'
+      || argument === '-r' || argument === '--max-turns' || argument === '--model' || argument === '--append-system-prompt'
+      || argument === '--disallowedTools' || argument === '--allowedTools') index += 1
   }
   return false
 }
@@ -171,12 +203,32 @@ export function apply(ctx: Context): void {
       maxSteps?: string
       maxTokensTotal?: string
       timeout?: string
+      outputFormat?: typeof OUTPUT_FORMATS[number]
+      resume?: string
+      continue?: boolean
+      maxTurns?: string
+      model?: string
+      appendSystemPrompt?: string
+      disallowedTools?: string[]
+      allowedTools?: string[]
     }>()
+    if (options.resume !== undefined && options.sessionId !== undefined) program.error('error: use either --resume or --session-id, not both')
+    if (options.continue === true && (options.resume ?? options.sessionId) !== undefined) {
+      program.error('error: --continue resumes the latest Session; it cannot be combined with --resume or --session-id')
+    }
+    if (options.maxTurns !== undefined && options.maxSteps !== undefined) program.error('error: use either --max-turns or --max-steps, not both')
+    if (options.outputFormat !== undefined && options.json === true && options.outputFormat !== 'stream-json') {
+      program.error(`error: --json conflicts with --output-format ${options.outputFormat}`)
+    }
+    if (options.model?.trim() === '') program.error('error: --model requires a model name')
+    if (options.allowedTools !== undefined) {
+      internals.stderr.write('dsh: --allowedTools is not applied; tool grants come from --permission-mode and the permission rules\n')
+    }
     // A SessionId is opaque, so whitespace is part of the identity: validate
     // emptiness on the trimmed value but hand the runner the exact string.
-    const sessionId = options.sessionId
+    const sessionId = options.resume ?? options.sessionId
     if (sessionId !== undefined && sessionId.trim() === '') {
-      program.error('error: --session-id requires a non-empty session id')
+      program.error(`error: ${options.resume === undefined ? '--session-id' : '--resume'} requires a non-empty session id`)
     }
     if (options.permissionMode !== undefined && options.permissionMode.trim() === '') {
       program.error('error: --permission-mode requires a non-empty preset name')
@@ -184,9 +236,10 @@ export function apply(ctx: Context): void {
     if (options.addDir?.some(path => !isAbsolute(path) || path.includes('\0')) === true) {
       program.error('error: --add-dir requires an absolute directory path in the execution environment')
     }
-    const maxSteps = options.maxSteps === undefined ? undefined : parsePositiveInteger(options.maxSteps)
-    if (options.maxSteps !== undefined && maxSteps === undefined) {
-      program.error('error: --max-steps requires a positive integer')
+    const stepsText = options.maxSteps ?? options.maxTurns
+    const maxSteps = stepsText === undefined ? undefined : parsePositiveInteger(stepsText)
+    if (stepsText !== undefined && maxSteps === undefined) {
+      program.error(`error: ${options.maxSteps === undefined ? '--max-turns' : '--max-steps'} requires a positive integer`)
     }
     const maxTokensTotal = options.maxTokensTotal === undefined ? undefined : parsePositiveInteger(options.maxTokensTotal)
     if (options.maxTokensTotal !== undefined && maxTokensTotal === undefined) {
@@ -199,13 +252,18 @@ export function apply(ctx: Context): void {
     ctx.provide(HEADLESS_STARTUP_SERVICE, {
       task,
       sessionId,
-      json: options.json === true,
+      json: options.json === true || options.outputFormat === 'stream-json',
       ...options.permissionMode === undefined ? {} : { permissionMode: options.permissionMode.trim() },
       ...options.approvalPolicy === undefined ? {} : { approvalPolicy: options.approvalPolicy },
       ...options.addDir === undefined ? {} : { additionalWritableRoots: [...new Set(options.addDir)] },
       ...maxSteps === undefined ? {} : { maxSteps },
       ...maxTokensTotal === undefined ? {} : { maxTokensTotal },
       ...timeoutMs === undefined ? {} : { timeoutMs },
+      ...options.outputFormat === 'json' ? { resultJson: true } : {},
+      ...options.continue === true ? { continueLatest: true } : {},
+      ...options.model === undefined ? {} : { model: options.model.trim() },
+      ...options.appendSystemPrompt === undefined || options.appendSystemPrompt.trim() === '' ? {} : { appendSystemPrompt: options.appendSystemPrompt },
+      ...options.disallowedTools === undefined ? {} : { disallowedTools: [...new Set(options.disallowedTools)] },
     } satisfies HeadlessStartupValues)
   })
   parseCmdline(ctx, program)

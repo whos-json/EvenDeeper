@@ -5,8 +5,12 @@
  * `--session-id` names), drives the task to quiescence, streams provider
  * reasoning to stderr, flushes its Session, prints the final assistant text to
  * stdout, and exits. With `--json` it projects the run as newline-delimited
- * events instead of the final text. Optional root-agent budgets (steps, total
- * tokens, wall clock) end an unattended run with a partial report.
+ * events instead of the final text, and with `--output-format json` it prints
+ * one Claude Code style result object. Optional root-agent budgets (steps, total
+ * tokens, wall clock) end an unattended run with a partial report. `--continue`
+ * adopts the newest top-level Session of the working directory, `--model`
+ * selects the run's model, `--append-system-prompt` adds a prompt section, and
+ * `--disallowedTools` hides tools from the run's Agent.
  *
  * @module @deepseek-ai/dsh-headless
  */
@@ -198,6 +202,27 @@ function requirePresets(ctx: Context): Context['agentPresets'] {
   return presets
 }
 
+/**
+ * The newest top-level Session recorded in `cwd`, for `--continue`.
+ * @param ctx - plugin context carrying the session query service.
+ * @param cwd - the run's working directory.
+ * @returns the Session id.
+ * @throws when the query service is missing or no Session of `cwd` exists.
+ */
+async function latestSessionIn(ctx: Context, cwd: string): Promise<string> {
+  const query = ctx.get('sessionQuery')
+  if (query === undefined) throw new Error('headless --continue requires the sessionQuery service; the dsh-headless bundle mounts it')
+  // shortcut: picks the newest created Session, not the latest active one; use last activity once the list exposes it.
+  const latest = (await query.listSessions())
+    .filter(record => record.header.cwd === cwd && record.header.origin !== 'subagent' && record.header.parentSession === undefined)
+    .sort((a, b) => b.header.createdAt - a.header.createdAt)[0]
+  if (latest === undefined) throw new Error(`no Session to continue in "${cwd}"; omit --continue to start a new one`)
+  return latest.header.id
+}
+
+/** Comparable form of a tool name: Claude Code's `WebSearch` and EvenDeeper's `web_search` both become `websearch`. */
+const toolKey = (name: string): string => name.toLowerCase().replaceAll(/[_-]/gu, '')
+
 /** Reject a Session the one-shot runner must not adopt. */
 function assertAdoptable(header: AdoptableHeader, preset: string | null, sessionId: SessionId, cwd: string): void {
   if (preset !== null) {
@@ -338,6 +363,12 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
     }
   }
 
+  const fs = ctx.get('fs')
+  const cwd = fs === undefined ? process.cwd() : fs.processPath(await fs.resolve('.'))
+  if (config.sessionId === undefined && startup?.continueLatest === true) {
+    config = { ...config, sessionId: await latestSessionIn(ctx, cwd) }
+  }
+
   const task = config.task === undefined || config.task === '-'
     ? await internals.readStdin()
     : config.task
@@ -355,7 +386,12 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
     ? createRunBudget(limits, await import('@deepseek-ai/dsh-subagent'))
     : undefined
 
-  const selection = defaultModel.currentSelection()
+  const defaultSelection = defaultModel.currentSelection()
+  const requestedModel = startup?.model
+  const slash = requestedModel?.indexOf('/') ?? -1
+  // `--model provider/model` names both; a bare name keeps the default provider. A new model drops the default effort.
+  const selection = requestedModel === undefined ? defaultSelection
+    : { provider: slash > 0 ? requestedModel.slice(0, slash) : defaultSelection.provider, model: slash > 0 ? requestedModel.slice(slash + 1) : requestedModel }
   const agentOptions: AgentOptions = { ...selection }
   // This bundle composes no preset roster, so the model-facing rows sit in the
   // host plane and the agent reads them from the global layer. A deployment
@@ -375,10 +411,15 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
     }
     installModelSelection(agentCtx)
     budget?.setup(agentCtx, agent)
+    const appended = startup?.appendSystemPrompt
+    if (appended !== undefined) {
+      const prompt = agentCtx.get('systemPrompt')
+      if (prompt === undefined) throw new Error('headless --append-system-prompt requires the systemPrompt service')
+      // After every repository section, as Claude Code appends to its default prompt.
+      prompt.section({ name: 'headless:append-system-prompt', order: Number.MAX_SAFE_INTEGER, text: appended, interpolate: false })
+    }
   }
   const sessionId = brandString<SessionId>(config.sessionId ?? `session-${randomUUID()}`)
-  const fs = ctx.get('fs')
-  const cwd = fs === undefined ? process.cwd() : fs.processPath(await fs.resolve('.'))
   const agent = config.sessionId === undefined
     ? (await agents.create({
       sessionId,
@@ -393,6 +434,16 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
     // preset selection between it and the interval this run now owns, so
     // re-read the Session the runner holds before submitting the task.
     assertAdoptable(agent.session.header, requirePresets(ctx).presetForSession(agent.session), sessionId, cwd)
+  }
+  const disallowed = startup?.disallowedTools
+  if (disallowed !== undefined && disallowed.length > 0) {
+    const patterned = disallowed.filter(entry => entry.includes('('))
+    if (patterned.length > 0) io.stderr.write(`dsh: --disallowedTools ignores rule patterns (${patterned.join(', ')}); use the permission rules for them\n`)
+    const keys = new Set(disallowed.filter(entry => !entry.includes('(')).map(toolKey))
+    const tools = agent.ctx.get('tools')
+    if (tools === undefined) throw new Error('headless --disallowedTools requires the tools service')
+    const deny = tools.getAll(agent).map(tool => tool.name).filter(toolName => keys.has(toolKey(toolName)))
+    if (deny.length > 0) tools.restrict({ deny })
   }
   if (permissionMode !== undefined && permissions !== undefined) permissions.set(agent.session, permissionMode)
   if (approvalPolicy !== undefined && approval?.overrideOf(agent.session) !== approvalPolicy) {
@@ -422,6 +473,7 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
       foldFailure = { error }
     }
   })
+  const startedAt = performance.now()
   try {
     try {
       budget?.start()
@@ -444,7 +496,17 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
     if (failure !== undefined) throw failure.error
     if (foldFailure !== undefined) throw foldFailure.error
     const stop = budget?.stop
-    if (projection === undefined) io.stdout.write(outcome.text + '\n')
+    if (startup?.resultJson === true) {
+      const completed = outcome.reason?.kind === 'completed' && stop === undefined
+      io.stdout.write(`${JSON.stringify({
+        type: 'result',
+        subtype: completed ? 'success' : stop === undefined ? 'error_during_execution' : 'error_max_turns',
+        is_error: !completed,
+        result: outcome.text,
+        session_id: sessionId,
+        duration_ms: Math.round(performance.now() - startedAt),
+      })}\n`)
+    } else if (projection === undefined) io.stdout.write(outcome.text + '\n')
     else projection.finish(outcome.text, stop === undefined ? outcome.reason : { ...stop, turnReason: outcome.reason ?? null })
     if (outcome.reason?.kind === 'error') {
       io.stderr.write(`dsh: ${outcome.reason.error.code}: ${outcome.reason.error.message}\n`)

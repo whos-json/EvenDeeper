@@ -31,7 +31,7 @@ Mount this package, point `configPath` at your hook config, and the hooks you al
 
 ### Default user settings file
 
-Every base-backed profile (`web`, `headless`, `sdk`, and `acp`) already mounts the bridge with `configPath` set to `$DSH_HOME/settings.json` (`~/.dsh/settings.json` unless `DSH_HOME` is set). Put the same `hooks` key you would write in `~/.claude/settings.json` there; the file is re-read when it changes, and having no file means no hooks and no warning. The bridge also reads the `hooks` of the agent's project settings files: `.claude/settings.json`, `.evendeeper/settings.json`, `.claude/settings.local.json`, and `.evendeeper/settings.local.json` under the project root, which is the nearest ancestor of the Session directory holding `.git`, or the directory itself outside a repository. Hooks concatenate across files, user file first. Project hooks are commands from the repository the agent works in, so they run only when the user file's top-level `trustedProjects` lists the project root, compared by real path and case-insensitively on Windows. An untrusted root with project hooks logs one warning naming the files and the entry to add, for example `"trustedProjects": ["/home/me/src/app"]`. A `trustedProjects` list in a project file is ignored. Set `projectSettingsFiles: []` to turn project hooks off. This example denies the `write` tool with a model-visible reason:
+Every base-backed profile (`web`, `headless`, `sdk`, and `acp`) already mounts the bridge with `configPath` set to `$DSH_HOME/settings.json` (`~/.dsh/settings.json` unless `DSH_HOME` is set). Put the same `hooks` key you would write in `~/.claude/settings.json` there; the file is re-read when it changes, and having no file means no hooks and no warning. These profiles also pass `claudeHome` as Claude Code's user root (`~/.claude`, or `$CLAUDE_CONFIG_DIR` when set; off when `DSH_CLAUDE_USER_CONFIG=0`), so the hooks in `<claudeHome>/settings.json` run as a trusted user layer before the `configPath` hooks, with no `trustedProjects` entry. The bridge also reads the `hooks` of the agent's project settings files: `.claude/settings.json`, `.evendeeper/settings.json`, `.claude/settings.local.json`, and `.evendeeper/settings.local.json` under the project root, which is the nearest ancestor of the Session directory holding `.git`, or the directory itself outside a repository. Hooks concatenate across files, user files first. Project hooks are commands from the repository the agent works in, so they run only when the user file's top-level `trustedProjects` lists the project root, compared by real path and case-insensitively on Windows. An untrusted root with project hooks logs one warning naming the files and the entry to add, for example `"trustedProjects": ["/home/me/src/app"]`. A `trustedProjects` list in a project file is ignored. Set `projectSettingsFiles: []` to turn project hooks off. This example denies the `write` tool with a model-visible reason:
 
 ```json
 {
@@ -43,7 +43,7 @@ Every base-backed profile (`web`, `headless`, `sdk`, and `acp`) already mounts t
 }
 ```
 
-The hook prints `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"..."}}` on stdout. Tool matchers accept both names: a literal or regex matcher selects a tool when it matches the EvenDeeper name or one of its Claude Code names, so existing `~/.claude/settings.json` matchers work unchanged. The aliases are `Bash` → `bash`/`pwsh`, `Write` → `write`, `Edit`/`MultiEdit` → `edit`/`apply_patch`, `Read` → `read`, `Grep` → `grep`, `Glob` → `glob`, `WebFetch` → `web_fetch`, `WebSearch` → `web_search`, and `Task`/`Agent` → `subagent`/`subagent_fork`. In the stdin payload, `tool_name` carries the first Claude Code name when one exists (otherwise the EvenDeeper name), `dsh_tool_name` always carries the EvenDeeper name, and `tool_input` keeps the EvenDeeper argument fields. To use another file, override the `hooks-claude-code` row's `configPath` in a profile patch.
+The hook prints `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"..."}}` on stdout. Tool matchers accept both names: a literal or regex matcher selects a tool when it matches the EvenDeeper name or one of its Claude Code names, so existing `~/.claude/settings.json` matchers work unchanged. The aliases are `Bash` → `bash`/`pwsh`, `PowerShell` → `pwsh`, `Write` → `write`, `Edit`/`MultiEdit` → `edit`/`apply_patch` (and `Edit` → `str_replace_editor`), `Read` → `read`/`read_image`, `Grep` → `grep`, `Glob` → `glob`, `WebFetch` → `web_fetch`, `WebSearch` → `web_search`/`web_research`, `TodoWrite` → `todo_write`, `Skill` → `skill`, `Agent`/`Task` → `agent`/`subagent`/`subagent_fork`, `AskUserQuestion` → `ask_user_question`, `ExitPlanMode` → `exit_plan_mode`, `TaskStop`/`KillShell` → `job_kill`, `TaskOutput`/`BashOutput` → `job_output`, `SendMessage` → `send_message`, `ListAgents` → `list_agents`, `ListMcpResourcesTool` → `list_mcp_resources`, and `ReadMcpResourceTool` → `read_mcp_resource`. In the stdin payload, `tool_name` carries the first Claude Code name when one exists (otherwise the EvenDeeper name), `dsh_tool_name` always carries the EvenDeeper name, and `tool_input` keeps the EvenDeeper argument fields. To use another file, override the `hooks-claude-code` row's `configPath` in a profile patch.
 
 ### When to choose it
 
@@ -67,6 +67,9 @@ Use it when you own a Claude Code `hooks.json` (or a settings file whose `hooks`
 | `projectDir` | session workspace | Replaces `${CLAUDE_PROJECT_DIR}` and sets the `CLAUDE_PROJECT_DIR` env var |
 | `defaultTimeoutMs` | `600,000` | Per-hook timeout when a hook sets none (the Claude Code default) |
 | `stderrSummaryMaxChars` | `500` | Character cap on the persisted `hook/result` stderr summary |
+| `claudeHome` | — | Claude Code user root whose `settings.json` hooks run before the `configPath` hooks, without a `trustedProjects` entry |
+| `maxStopContinuations` | `5` | Consecutive continuations Stop hooks may force before the turn ends with a warning; a user prompt resets the count |
+| `bashPath` | Git for Windows `bash.exe` | Bash used for hooks when the shared shell is PowerShell (Windows) |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-hooks-claude-code) is the exhaustive source for every accepted field.
 
@@ -74,13 +77,19 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 | Your hook | When it runs | What it can do |
 |---|---|---|
-| `SessionStart` | when a top-level session starts (not a subagent) | attach context the model sees in that session |
-| `UserPromptSubmit` | when a top-level agent receives a prompt | block the prompt, or attach extra context |
+| `SessionStart` | when a top-level session starts (not a subagent) | attach context the model sees in that session; plain stdout counts as context |
+| `SessionEnd` | when a top-level agent is disposed (`reason` is `other`) | observe only |
+| `UserPromptSubmit` | when a top-level agent receives a prompt | block the prompt, or attach extra context; plain stdout counts as context |
 | `PreToolUse` | before a tool runs | block the tool, or ask for approval before it runs |
-| `PostToolUse` | after a tool runs | block the result with feedback, or attach extra context |
-| `Stop` | when a top-level run is about to stop | force another step with a reason |
+| `PostToolUse` | after a tool succeeds | block the result with feedback, or attach extra context |
+| `PostToolUseFailure` | after a tool returns an error result (payload carries `error`) | block the result with feedback, or attach extra context |
+| `Notification` | when a top-level agent asks for tool approval (`notification_type` `permission_prompt`) | observe only |
+| `PreCompact` | when a top-level session starts compaction (`trigger` `auto` or `manual`) | observe only |
+| `Stop` | when a top-level run is about to stop | force another step with a reason, up to `maxStopContinuations` in a row; after the first, the payload has `stop_hook_active: true` |
 | `SubagentStart` | when a subagent starts | attach context to a still-running subagent (in-process only) |
 | `SubagentStop` | when a subagent ends | observe only — cannot block or add context |
+
+Any hook may return `{"continue": false}`: on `PreToolUse` it denies the call and ends the turn as aborted with cause `{kind: 'hook'}`, on `PostToolUse` and `PostToolUseFailure` it ends the turn, and on `UserPromptSubmit` it rejects the prompt. A `systemMessage` is shown to the user as a warning (`<Event> hook: <text>`) and is not sent to the model. Hooks on any other Claude Code event are skipped with one warning per file (`skipping hooks on unsupported event X`).
 
 ### How hooks run and fail
 
@@ -89,8 +98,8 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 - The `configPath` file applies to every agent, and a relative `configPath` resolves from the directory that launched the process. Project settings files are resolved from each agent's Session directory. Each file is read on first use and re-read when its modification time or size changes.
 - Hooks on the same event run one after another, in config order.
 - A missing config file adds no hooks; a missing `configPath` file logs only at debug level. If an existing file cannot be read or parsed, the bridge logs a warning and runs no hooks from that file — the agent still starts.
-- Commands run through the profile's shell executor: PowerShell on Windows, bash elsewhere.
-- A hook that fails to run (a bad command or a crash) is logged, and the agent continues.
+- Commands run through the profile's shell executor. When that shell is PowerShell (Windows), each hook runs in Git Bash through a temporary script, as in Claude Code; a hook with `"shell": "powershell"`, any hook when no bash is found, and any hook the sandbox confines (Git Bash cannot start inside the Windows sandbox) run in PowerShell. Hooks run under the owning Session's sandbox policy, so a full-access Session's hooks are unconfined. The hook's exit code is kept either way, so exit 2 still blocks.
+- A hook that exits with a code other than 0 or 2, times out (`timed out after Ns`), is killed, or cannot start is a non-blocking error: a warning names the command, status, and stderr, and the event proceeds.
 
 -----
 
@@ -104,11 +113,11 @@ This section explains the design decisions behind the bridge and points at the c
 
 ### Hook point mapping
 
-Each supported event programs against one harness extension point: `SessionStart` adds context through awaited `agent/created` initialization before the first turn, `UserPromptSubmit` and `PreToolUse` are waterfalls that can reject the incoming action (`agent/pre-step`, `tools/pre-execute`), `PostToolUse` is a waterfall that can block with feedback or add context to the downstream decision (`tools/post-execute`), and `Stop` is a serial listener whose blocking result forces another step through `steer()` (`agent/turn-stopping`). The two subagent events emit into the child lifecycle (`subagent/start`, `subagent/end`): start injects context into a live in-process child, stop observes only. Context-only hooks always delegate via `next()` before folding a sourced message into the downstream decision, so a later listener can still reject or rewrite; blocking decisions map to `deny` (`ask` for `PreToolUse`). The per-event wiring lives in [`src/index.ts`](src/index.ts).
+Each supported event programs against one harness extension point: `SessionStart` adds context through awaited `agent/created` initialization before the first turn, `UserPromptSubmit` and `PreToolUse` are waterfalls that can reject the incoming action (`agent/pre-step`, `tools/pre-execute`), `PostToolUse` is a waterfall that can block with feedback or add context to the downstream decision (`tools/post-execute`), `PostToolUseFailure` shares that point for error results, and `Stop` is a serial listener whose blocking result forces another step through `steer()` (`agent/turn-stopping`) and counts forced continuations per agent. `SessionEnd` observes `agent/disposed`, and `PreCompact` and `Notification` observe the `compaction/start` and `approval/asked` Session events. The two subagent events emit into the child lifecycle (`subagent/start`, `subagent/end`): start injects context into a live in-process child, stop observes only. `continue: false` cancels the agent's turn with cause `{kind: 'hook'}`. Context-only hooks always delegate via `next()` before folding a sourced message into the downstream decision, so a later listener can still reject or rewrite; blocking decisions map to `deny` (`ask` for `PreToolUse`). The per-event wiring lives in [`src/index.ts`](src/index.ts).
 
 ### Payloads and environment
 
-The bridge builds each event's stdin payload from a base of `session_id`, string-shaped `transcript_path`, `cwd`, and `hook_event_name` plus per-event fields. `transcript_path` stays in the payload for compatibility but is always `''`: the persistence seam exposes no artifact paths, and the default Zstandard-compressed session log is not readable by hook scripts. `CLAUDE_PROJECT_DIR` defaults per-run to the session workspace when `projectDir` is omitted, matching the directory the hook runs in; `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PROJECT_DIR}` substitution happens at config parse time.
+The bridge builds each event's stdin payload from a base of `session_id`, `transcript_path`, `cwd`, `permission_mode`, and `hook_event_name` plus per-event fields. `transcript_path` is the Session's JSONL log path when the JSONL backend stores it uncompressed (`compression: none`); it is `''` for the default Zstandard-compressed log, which hook scripts cannot read, on other backends, and before the log exists. `permission_mode` is `plan` in plan mode, `bypassPermissions` when approvals are off and the sandbox is `danger-full-access`, and otherwise `default`. `CLAUDE_PROJECT_DIR` defaults per-run to the session workspace when `projectDir` is omitted, matching the directory the hook runs in; `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PROJECT_DIR}` substitution happens at config parse time.
 
 ### Matcher subjects and serial execution
 
@@ -116,7 +125,7 @@ The matcher subject is the tool name or any of its Claude Code aliases from `cla
 
 ### Detached runs and disposal
 
-The three emit points (`SessionStart`, `SubagentStart`, `SubagentStop`) run detached — no extension point awaits them. Each run chain is tracked, and disposing the bridge aborts still-running hook processes, then drains the continuations before the dispose resolves (`createDetachedRuns` in `dsh-hook-protocol`).
+The observe-only points (`SessionStart`, `SessionEnd`, `PreCompact`, `Notification`, `SubagentStart`, `SubagentStop`) run detached — no extension point awaits them. Each run chain is tracked, and disposing the bridge aborts still-running hook processes, then drains the continuations before the dispose resolves (`createDetachedRuns` in `dsh-hook-protocol`).
 
 ### Design philosophy
 
@@ -190,15 +199,16 @@ A blocked prompt sends no request and invalidates nothing. Denial, feedback, and
 
 These limits describe what your Claude Code hooks cannot do through this bridge yet, and where behavior differs from the reference tool. They are current package constraints, not a task backlog.
 
-- **Unsupported hook events (23 of Claude Code's current 30)** — `Setup`, `InstructionsLoaded`, `UserPromptExpansion`, `MessageDisplay`, `PermissionRequest`, `PostToolUseFailure`, `PostToolBatch`, `PermissionDenied`, `Notification`, `TaskCreated`, `TaskCompleted`, `StopFailure`, `TeammateIdle`, `ConfigChange`, `CwdChanged`, `FileChanged`, `WorktreeCreate`, `WorktreeRemove`, `PreCompact`, `PostCompact`, `SessionEnd`, `Elicitation`, and `ElicitationResult`. Config for these events is ignored before group parsing, so an unsupported event cannot invalidate or register hooks. The comparison baseline is Claude Code's [official hook-event reference](https://code.claude.com/docs/en/hooks#hook-events).
-- **`SessionStart` is partial** — JSON `additionalContext` is consumed, but plain stdout context, `initialUserMessage`, `sessionTitle`, `watchPaths`, `reloadSkills`, and `CLAUDE_ENV_FILE` are unsupported. The hook runs detached, so context can miss the first request, and the payload omits optional fields such as `model`, `agent_type`, and `session_title`.
-- **`UserPromptSubmit` is partial** — blocking and JSON `additionalContext` work, but plain stdout context, `sessionTitle`, and `suppressOriginalPrompt` are unsupported. Unless overridden, the bridge also uses its 600-second default instead of Claude Code's event-specific 30-second command timeout.
+- **Unsupported hook events (19 of Claude Code's current 30)** — `Setup`, `InstructionsLoaded`, `UserPromptExpansion`, `MessageDisplay`, `PermissionRequest`, `PostToolBatch`, `PermissionDenied`, `TaskCreated`, `TaskCompleted`, `StopFailure`, `TeammateIdle`, `ConfigChange`, `CwdChanged`, `FileChanged`, `WorktreeCreate`, `WorktreeRemove`, `PostCompact`, `Elicitation`, and `ElicitationResult`. Config for these events warns once per file and is dropped before group parsing, so an unsupported event cannot invalidate or register hooks. The comparison baseline is Claude Code's [official hook-event reference](https://code.claude.com/docs/en/hooks#hook-events).
+- **`SessionStart` is partial** — JSON `additionalContext` and plain stdout context are consumed, but `initialUserMessage`, `sessionTitle`, `watchPaths`, `reloadSkills`, and `CLAUDE_ENV_FILE` are unsupported. The hook runs detached, so context can miss the first request, and the payload omits optional fields such as `model`, `agent_type`, and `session_title`.
+- **`UserPromptSubmit` is partial** — blocking and JSON or plain stdout context work, but `sessionTitle`, and `suppressOriginalPrompt` are unsupported. Unless overridden, the bridge also uses its 600-second default instead of Claude Code's event-specific 30-second command timeout.
 - **`PreToolUse` is partial** — `deny` and `ask` decisions work; `allow` does not pre-approve, `defer` is unsupported, `additionalContext` is ignored, and `updatedInput` is logged + warned but not honored ([the pre-tool-input-rewrite Agent Note](../../../.agents/notes/proposed/feature/2026-06-30-pre-tool-input-rewrite.md)).
-- **`PostToolUse` is partial** — blocking feedback and JSON `additionalContext` work, but `updatedToolOutput` and `updatedMCPToolOutput` are unsupported and `tool_response` is flattened to text.
+- **`PostToolUse` and `PostToolUseFailure` are partial** — blocking feedback and JSON `additionalContext` work, but `updatedToolOutput` and `updatedMCPToolOutput` are unsupported and `tool_response` is flattened to text.
 - **`SubagentStart` and `SubagentStop` are partial** — both report a constant `agent_type` of `general-purpose` and use the child session id where Claude Code reports the parent session. Start context is best-effort and can only reach a live in-process child; stop is observe-only and cannot block the subagent or feed it context. Stop omits `agent_transcript_path`, `last_assistant_message`, `background_tasks`, and `session_crons` and always reports `stop_hook_active: false`.
-- **`Stop` is partial** — blocking forces another model turn, but `stop_hook_active` is always `false`, `last_assistant_message`, `background_tasks`, and `session_crons` are omitted, and the consecutive-block cap is not implemented. An unconditionally blocking hook therefore force-continues every step unless it self-limits.
-- **Common payload and output fields are partial** — mapped event payloads omit `prompt_id`, `permission_mode`, and `effort` where Claude Code would provide them, and `transcript_path` is never populated: it is always the empty string, because the persistence seam exposes no artifact paths and the default Zstandard-compressed session log is not readable by hook scripts. `systemMessage` is logged + warned but not surfaced; `{"continue": false}` is recorded but does not halt the run; `suppressOutput`, `stopReason`, and `terminalSequence` are not applied.
-- **Handler and config support is partial** — only shell-form command handlers run. `http`, `mcp_tool`, `prompt`, and `agent` handlers are skipped; command-handler options such as `args`, `async`, `asyncRewake`, `shell`, `if`, `once`, and `statusMessage` are not honored. Matching handlers run serially and are not deduplicated, whereas Claude Code runs them in parallel and deduplicates identical handlers. User and project settings layers are read; Claude Code's plugin and managed policy layers are not implemented, and project trust is granted by editing `trustedProjects` rather than through an interactive prompt.
+- **`Stop` is partial** — blocking forces another model turn up to `maxStopContinuations`, but `last_assistant_message`, `background_tasks`, and `session_crons` are omitted.
+- **`SessionEnd`, `PreCompact`, and `Notification` are partial** — all three are observe-only and detached. `SessionEnd` always reports `reason: 'other'`; `PreCompact` cannot block compaction and sends empty `custom_instructions`; `Notification` fires only for tool-approval prompts.
+- **Common payload and output fields are partial** — mapped event payloads omit `prompt_id` and `effort` where Claude Code would provide them, and `transcript_path` is `''` unless the Session log is stored as uncompressed JSONL. `suppressOutput` and `terminalSequence` are not applied, and `stopReason` is only reported in the warning and the turn's cancel reason.
+- **Handler and config support is partial** — only shell-form command handlers run, and `shell` only chooses between Git Bash and PowerShell on Windows. `http`, `mcp_tool`, `prompt`, and `agent` handlers are skipped; command-handler options such as `args`, `async`, `asyncRewake`, `if`, `once`, and `statusMessage` are not honored. Matching handlers run serially and are not deduplicated, whereas Claude Code runs them in parallel and deduplicates identical handlers. User and project settings layers are read; Claude Code's plugin and managed policy layers are not implemented, and project trust is granted by editing `trustedProjects` rather than through an interactive prompt.
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -208,6 +218,6 @@ These limits describe what your Claude Code hooks cannot do through this bridge 
 
 This Dev Note is working context for maintainers: open questions and directions that are not decided. It is explicitly non-authoritative — shipped behavior, limits, and accepted rationale live in the sections above, the package code, and the linked Agent Notes.
 
-The deferred gaps above are the working queue: plugin and policy hook layers, an interactive project trust prompt, a session-start delivery gate, a stop loop-guard, and a run-level halt for `continue: false`. None has a design yet; the official Claude Code reference is the baseline for closing any of them.
+The deferred gaps above are the working queue: plugin and policy hook layers, an interactive project trust prompt, a session-start delivery gate, `updatedInput` and `allow` pre-approval on `PreToolUse`, and the remaining unsupported events. None has a design yet; the official Claude Code reference is the baseline for closing any of them.
 
 </details>

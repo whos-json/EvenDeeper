@@ -116,3 +116,232 @@ both failures are the same habit: it stops once its own tests pass, without goin
 - **tests:** 1 new parser case (header-first patch with End parses; no End, or a non-header first line, still throws). fs-patch + tool-fs: 716 passed, plus 1 failure that was already there: a Windows symlink EPERM in the tool-fs integration test, which this change doesn't touch. lib rebuilt.
 - **live check:** 1 headless run told to send a header-first patch. the model added `*** Begin Patch` on its own anyway, so the run says nothing either way; the unit test is the evidence.
 - **result:** kept.
+
+## P-L1: subagents ran under the coordinator persona and saw tools they'd be refused
+
+- **gap:** from the loop parity audit ([parity/loop.md](parity/loop.md) item 1). `applyChildComposition` could already take a persona and a tool filter, but nothing passed them on start. every claude-mode child got the root persona (coordinator and route rules) and the parent's full tool list. read-only types then had their write calls refused one at a time.
+- **fix:** `SubagentStartRequest` gained `persona` and `toolFilter`. the manager records them in the descriptor (so cold resume reapplies them) and hands them to the child composition. a provider that can't continue rejects them. claude-mode builds the persona: built-in types get a short paraphrased subagent persona plus their type instructions, custom types get their file body, and preset types keep their preset's persona. `childToolFilter` returns a deny list of the parent-visible tools the type may not use, or nothing when nothing is hidden. runtime tools are always kept and `run_code` is never named. the existing guard still checks every call.
+- **tests:** subagent: persona and filter recorded and applied, deployment persona kept without an override, an unknown allow name rejected before any request, non-continuable providers reject both. claude-mode: child tool visibility, child persona, and wiring for explore, worker, a custom reviewer and a ptc preset type. subagent 603 passed, claude-mode 58 passed.
+- **evidence:** headless run with the basalt and claude-mode overlays, captured through `capture-proxy.mjs`. the explore child's request had a 3.0k-char persona (the parent's is 7.8k) with no route or coordinator text, and 11 tools. write, edit, apply_patch, agent, todo_write, the goal tools and workflow were all gone. the parent still had 25. the run answered correctly.
+- **result:** kept.
+
+## P-L2: the pruner's trim mode cut the newest tool results
+
+- **gap:** audit item 2. `protectRecent` only applied in stub mode. trim mode cut every result over 8,192 chars once pressure crossed the threshold, including the one the model had just asked for.
+- **fix:** `prune(session, trigger)` keeps the newest `protectRecent` results whole on pressure in both modes. context-overflow recovery still trims everything, because there the request must shrink. compaction-basic passes the trigger.
+- **tests:** pruner: the newest result is kept on pressure, and overflow trims everything. compaction-basic: the newest 9,000-char result stays whole after the threshold. pruner 20 passed, compaction-basic 193 passed.
+- **result:** kept.
+
+## P-L3: a response cut at the output limit ended the turn
+
+- **gap:** audit item 3. on a max-tokens stop the assembler drops the cut tool calls and the turn ends, often in the middle of a write.
+- **fix:** claude-mode listens on `agent/turn-stopping`. when the current turn's last assistant message stopped at the limit, it steers a `<system-reminder>` saying continue without a recap. the reminder names every cut tool call ("was cut off … not run. send it again, smaller"). it fires at most `maxTokensContinuations` times per turn (default 3, 0 is off). there's no loop change, so it only applies where claude-mode is mounted.
+- **tests:** `outputLimitCut` and `outputLimitNotice` units, plus wiring: steers on a cut, not on a normal stop, not for an earlier turn, and stops after N.
+- **evidence:** unit only. the local model never hit 32k output in the live check, and there's no agent-loop testkit dependency in claude-mode.
+- **result:** kept. the count is held in memory.
+
+## P-L4: plan mode refused every subagent
+
+- **gap:** audit item 4. the read-only allowlist had no way to say "agent, but only explore or plan", so plan mode refused all delegation.
+- **fix:** a new `value` argument kind in tool-permission-rules (`valueTools`, default `{ agent: subagent_type }`), matched exactly and case-insensitively. `agent(explore)` and `agent(plan)` were added to `DEFAULT_READ_ONLY_ALLOW`. worker, general and custom types stay blocked in plan mode. the plan-mode persona line now says so.
+- **tests:** explore and plan admitted in plan mode while worker and others are refused; value specifiers in deny rules. tool-permission-rules 85 passed.
+- **result:** kept.
+
+## P-L5: a rejected approval let the model keep going
+
+- **gap:** audit item 5. after the user rejected a call in an approval prompt, the model often retried or worked around it in the same turn.
+- **fix:** the pipeline remembers an interactive rejection, and the batch ends the turn once the batch settles. the result text says the turn has ended and to wait for instructions. under approval policy `never` the old text stays and the turn goes on. cancelled and unavailable calls don't end it. steering typed during the prompt still runs, and plan-mode "keep planning" feedback is unaffected.
+- **tests:** a rejected call ends the batch's turn while its sibling still runs; policy `never` keeps the old behaviour; cancelled and unavailable don't conclude. core/tools 314 passed. the 1 failure is gen-tool-catalog expecting 88 tools against 89: someone else's new `reddit` tool, not this change.
+- **result:** kept.
+
+## P-L6: the Claude preset had no environment or git snapshot
+
+- **gap:** audit item 6. CC sends platform, OS version, shell, cwd, git-repo flag and a gitStatus block (branch, main branch, short status, recent commits). the Claude preset sent none of it.
+- **fix:** working-directory-context now writes the snapshot in CC's layout: current branch, main branch (from origin/HEAD, else local main or master), `git status --short` capped at `gitStatusLines` (10) with a "... and N more" line, and the last `gitCommits` (5) subjects. OS version and release are on the first line. only an instance with `environment` on fills the entry, so the Claude preset's scoped row overrides the base row, which leaves it off. standard and ptc are unchanged. date comes from time-context and the model from the persona line.
+- **tests:** CC layout with small caps; clean, no-main and no-commit repos; a scoped override that fails without the guard. working-directory-context 18 passed.
+- **result:** kept.
+
+## P-L7: the todo list was wiped at every new user turn
+
+- **gap:** audit item 7. the `todos` projection cleared on `turn/start`, so a half-done plan vanished when the user said "go on". the stale-list reminder fired only every 64 steps.
+- **fix:** at turn start, a list with unfinished items carries over, and a finished list is cleared (projection v3). continuation (`continueUntilDone`) now needs the list to be written in the current turn (`todoWrittenThisTurn`), so an unrelated next question isn't steered back to old work. the Claude preset and the UAT overlay set `reminder.intervalSteps: 10`.
+- **tests:** projection carry-over and clear; a loop test where the next unrelated request ends after one model call and the list survives (it fails without the guard). tool-todo 78 passed.
+- **result:** kept.
+
+## P-L8: persona gaps and a duplicate identity
+
+- **gap:** audit item 10. no scope discipline, no conventions line, no rule on code comments, nothing on auto-summarised context or pending subagents, and no commit procedure. there were also two identity lines ("AI agent powered by EvenDeeper" and "a coding agent powered by {{model}}") and the `file:line` line appeared twice.
+- **fix:** the Claude preset and the UAT claude-mode overlay got paraphrased lines covering each point, plus a commit procedure: status, diff and log first; never push, amend or skip hooks unless asked. the model line now reads "you are powered by the {{model}} model". the second `file:line` line is gone. the SDK preset copy was regenerated.
+- **evidence:** the captured parent request carries the new lines, and the child request doesn't.
+- **result:** kept. a UAT rerun is still to do.
+
+## P-L9: `/compact` took no instructions
+
+- **gap:** audit item 12. CC's `/compact <text>` steers the summary. ours rejected any argument.
+- **fix:** `compactNow(agent, signal, commandId, instructions?)` on the seam. compaction-basic passes the trimmed text as `focus`, and the summarizer appends it after the directive. blank text means none.
+- **tests:** command-compact passes trimmed text only when it's present (12 passed). compaction-basic: focus reaches the summarizer and is dropped when blank, and the default summarizer's directive ends with it.
+- **result:** kept.
+
+## P-T1: Edit/Write rules didn't cover apply_patch
+
+- **gap:** tools audit P0 #7. a settings-file `Edit(...)` deny mapped to `edit` and `str_replace_editor` only, so the model could write a denied file through `apply_patch`. three Claude-name tables (permissions, claude-mode agents, hooks) disagreed: `pwsh` reported to hooks as `Bash`, and claude-mode's `agent` fired no Agent/Task hook.
+- **fix:** tool-permission-rules got a `patchTools` config (default `apply_patch: input`). path rules match every file the patch names in `Add`/`Update`/`Delete File` and `Move to` headers. the header scan trims Unicode white space like the parser does, U+0085 included. deny and ask apply when any file matches, allow only when every file does. Claude `Edit`/`MultiEdit`/`Write` rules now cover `edit`, `write`, `apply_patch` and `str_replace_editor`. one exported `CLAUDE_TOOL_NAMES` table serves permissions and claude-mode. hooks keeps a hand-written reverse of it (a new dependency would mean a lockfile change): `pwsh`→PowerShell, `agent`/`subagent`→Agent and Task. `Object.hasOwn` stops `constructor` resolving to the prototype.
+- **tests:** a denied path can't be edited through apply_patch via Update, Add+Delete, Move to, `..`, absolute paths, U+0085 and CRLF. ask and allow-all-files cases are covered too. tool-permission-rules plus bundle/base 86 passed, claude-mode agents 5, hooks config passed.
+- **left:** native-name `edit(...)` rules set in cordis config still don't cover apply_patch. apply_patch stays on in the Claude preset.
+- **result:** kept.
+
+## P-T2: unknown arguments were dropped silently
+
+- **gap:** P0 #8. a Claude-named argument the tool didn't know vanished with no sign.
+- **fix:** defineTool's render adds one note to a successful result: "Note: ignored unknown argument(s) `x`; this tool accepts `a`, `b`." roots stay open.
+- **tests:** core/tools passed; the bash trusted-fields test now expects the note.
+- **left:** error results get no note. grep's spill path rewrites the content and loses it. the bash/pwsh terminal card falls back to the generic card when the note is present.
+- **result:** kept.
+
+## P-T3: todo_write dropped activeForm
+
+- **gap:** P0 #1. CC sends `activeForm` on every todo. the Claude preset allowed several items `in_progress` at once.
+- **fix:** an optional `activeForm` is stored, trimmed, and kept only when non-empty. the persistence record is `2026-12-16-todo-active-form`. the claude preset sets `allowParallelInProgress: false`.
+- **tests:** tool-todo 78 passed.
+- **result:** kept.
+
+## P-T4: ask_user_question needed ids and ignored multiSelect
+
+- **gap:** P0 #2. CC sends no `id` and spells it `multiSelect`.
+- **fix:** `id` is optional and defaults to `q1`, `q2`… by position, derived the same way in the tool, the projection and the client row. `multiSelect` is read beside `multi_select`, and `multiSelect` wins. both the legacy and timed schemas changed.
+- **tests:** interaction suites 284, user-questions 75, ui-tool 63 passed.
+- **result:** kept.
+
+## P-T5: skill wanted `name` only
+
+- **gap:** P0 #3.
+- **fix:** accepts `skill` as an alias of `name`, drops a `plugin:` prefix, and takes `args`. `args` replace `$ARGUMENTS`, else they are appended as an `ARGUMENTS:` line.
+- **tests:** tool-skill 42 passed.
+- **result:** kept.
+
+## P-T6: web_search wanted a `queries` array
+
+- **gap:** P0 #4.
+- **fix:** accepts a single `query`, plus `allowed_domains` or `blocked_domains` (not both). the lists are normalized and match subdomains. results are filtered after the provider returns them, and a filtered call drops the provider answer.
+- **tests:** web suites 793 passed.
+- **left:** the domains are not passed to the provider, so a filtered call can come back short.
+- **result:** kept.
+
+## P-T7: bash/pwsh rejected `timeout` and required `description`
+
+- **gap:** P0 #5. the Git Bash default timeout was 60 s against CC's 120 s.
+- **fix:** `timeout` (ms) is an alias of `timeoutMs`, which wins when both are given. errors name the field the model sent. `description` is optional. the claude preset's Git Bash `timeoutMs` went from 60000 to 120000, and the sdk-preset copy was regenerated.
+- **tests:** tool-pwsh 161 passed. tool-bash's targeted tests pass under a Windows-enabled config. its 7 other failures are Windows platform cases (signals, /usr/bin, Git Bash spawn).
+- **result:** kept.
+
+## P-T8: grep lacked glob, context, -n and -o
+
+- **gap:** P0 #6. `include` was one positive glob: lists and `!` were rejected.
+- **fix:** `glob` is an alias of `include`, and both may be given. each splits on white space and on commas outside braces into `--glob` flags, and `!` excludes. `context` is an alias of `-C`, and `-C` wins. `-n: false` drops the `Line N:` prefix. `-o` lists each submatch from rg's JSON, since `rg --json` ignores `--only-matching`.
+- **tests:** tool-fs-search 200 passed.
+- **result:** kept.
+
+## P-T9: read rejected big limits and gave bare binary errors
+
+- **gap:** P1 #10, small parts only.
+- **fix:** a `limit` above `readLimit` is clamped, not rejected, and the paging footer still names the next offset. a binary png/jpg/gif/webp error points to `read_image`, and a binary pdf says PDFs are unsupported. an `.ipynb` result ends with a note that it is raw JSON.
+- **proposal, not done:** CC's `cat -n` line format (right-aligned number + tab) instead of `N: text`.
+- **tests:** tool-fs passed. the remaining failure is a Windows symlink EPERM.
+- **result:** kept.
+
+## P-U1: "Ask permissions" denied writes instead of asking
+
+- **gap:** P0 #1 of the UI audit. under read-only + ask, an ordinary `write`/`edit` (no `sandbox_permissions`) was denied by the sandbox with no prompt; only a model-requested escalation asked.
+- **fix:** `packages/fs/tool-fs/src/sandbox.ts` gets `askedStandingWrite`: when the standing mode is read-only and the effective policy is `ask`, a write asks the user. allow-once runs it under workspace-write; reject fails closed with "stop and ask the user"; cancel aborts; no answerer keeps the read-only denial; `never` skips the prompt. `tool-permission-rules` was not touched.
+- **tests:** tool-fs tools.spec 116 passed (4 new). the one other failure is the Windows symlink EPERM.
+- **result:** kept.
+
+## P-U2: Esc needed two presses, and a stop parked the queue
+
+- **gap:** P0 #2. interrupt was Esc Esc; after a stop, queued messages waited for the next manual send.
+- **fix:** one eligible Escape cancels (`ui-conversation/src/client/stop-shortcut.ts`; `stop-sequence.ts` deleted; shortcut keys `['Esc']`). `session-controller` `cancel()` now calls `resumeQueue`, which waits for idle and re-routes the last queued message through `followup` inside `runMaintenance`, so the queue sends in order. Esc-Esc on an idle composer stays unbound: there is no rewind/fork picker yet.
+- **tests:** session-controller 1152 passed (2 new; 3 env symlink failures). ui-conversation + ui-shortcuts 1139 passed. `queue-actions.e2e.ts` and `live-interactions.e2e.ts` were edited to the new behaviour but not run, and the `preserved*.expected.md` goldens were removed.
+- **result:** kept.
+
+## P-U3: no Shift+Tab mode cycle, plan missing from the picker
+
+- **gap:** P0 #3.
+- **fix:** `ui-permission-presets/src/client/mode-cycle.ts`: Shift+Tab in the composer cycles ask → auto-accept in workspace → plan (→ bypass only after the user confirmed it in this session). plan is a picker entry. the picker label highlights for 1.5 s and is `aria-live` when the mode changes. the trigger tooltip names the shortcut.
+- **tests:** ui-permission-presets 44 passed (7 new).
+- **result:** kept. the plan-mode package's own "Plan" chip still shows next to the picker while plan is on (duplicate; owned by plan-mode).
+
+## P-U4: thin permission prompt
+
+- **gap:** P0 #4. only Deny / Allow once; no diff; no way to tell the model why.
+- **fix:** `ui-chat` ApprovalCommand renders the `edit`/`write` diff (DiffBlock) or the `apply_patch` patch inside the prompt, else the command. `ui-approval` adds **Allow all edits this session** / **Allow <tool> for this session** (a client-held per-session rule keyed by tool; all edit tools share one key) and a feedback field: typed text turns Deny into **Deny and send**, rejects, then steers the text into the turn (or queues it). file changes without requester copy get "Make this file change?". the Host outcome vocabulary is unchanged (`allowed-once` / `rejected`). copy in all 8 locales.
+- **tests:** ui-approval 43 passed (4 new); ui-chat approval-command passed (2 new). `approval-composer.e2e.ts` now expects 3 buttons; its `ui.expected.md` golden needs re-recording.
+- **result:** kept. rules are per tool, not per command pattern, and reset on reload.
+
+## P-U5: the Changes card needed developer tools
+
+- **gap:** P0 #5.
+- **fix:** `ui-deliverables` reads `showCodeDiff` from the `data-even-hide-changes` document flag instead of `configForms.developerTools`. General settings gets **Show the Changes card** (on by default, device preference, 8 locales).
+- **tests:** ui-deliverables + ui-settings-general 316 passed; one present-open symlink failure (Windows).
+- **result:** kept.
+
+## P-U6: orange-accent leftovers
+
+- **fix:** `ui-sidebar/SidebarRoot.module.css`: dropped the `filter: brightness` hover on New session (the hover fill already darkens) and the late `.brandName` letter-spacing override, folding `-0.035em` into the base rule. `ui-primitives/MarkdownText.module.css`: `.fileMention` uses `--ed-accent-text` like links instead of `--dsw-alias-link` blue.
+- **tests:** ui-primitives + ui-sidebar 4061 passed; one documentpreview license-bundle failure (packed lib check).
+- **result:** kept.
+
+## P-T live check
+
+- **run:** one headless run on basalt with the claude-mode overlay, in a fresh DSH_HOME.
+- **result:** the model sent `todo_write` with `activeForm` on every item, then `grep` with `glob: "*.ts"` (2 matches; notes.md was excluded), then `pwsh` with `timeout: 30000`, then `todo_write` marking both items completed. every call completed, and no result carried an ignored-argument note. the turn ended `completed`.
+
+## P-C1: Claude Code user root read beside EvenDeeper's own
+
+- **gap:** config audit #1/#7: `~/.claude/CLAUDE.md`, `~/.claude/skills`, `~/.claude/commands` and `~/.claude/settings.json` were never read.
+- **fix:** `home-paths` gains `claudeUserHome()` (`$CLAUDE_CONFIG_DIR`, else `~/.claude`; `DSH_CLAUDE_USER_CONFIG=0` turns it off), provided to `!!js` by app-boot. base bundle rows pass `claudeHome: !!js claudeUserHome()` to agent-instructions, skill-filesystem, hooks-claude-code and mcp-claude-servers (web-app, sdk-app and the claude preset rows restate it, since a patch replaces `config`). `~/.claude/agents` is not read: the agent roster belongs to claude-mode.
+- **tests:** home-paths 25 passed; claude-imports.spec (user memory on/off) passed.
+- **result:** kept.
+
+## P-C2: `.claude/skills` and `.claude/commands`
+
+- **fix:** skill-filesystem discovers project `.claude/skills` (rank 240) and `.claude/commands` (260), user `<claudeHome>/skills` (540) and `/commands` (560). commands are `*.md` at any depth, named `a:b` from `a/b.md`; frontmatter optional, description falls back to the first body line, `argument-hint`/`allowed-tools`/`model` kept as metadata. skill names may now use `_` and `:`.
+- **tests:** skill-filesystem spec passed (new case); the 6 failures are Windows symlink EPERM, same as before.
+- **result:** kept. the watcher looks one level down, so a new nested command shows on the next lookup.
+
+## P-C3: `@imports` in CLAUDE.md
+
+- **fix:** agent-instructions `imports.ts`: `@rel`, `@~/x`, `@/abs`, 5 levels, cycle-safe, skipped in code spans and fences, missing files left literal.
+- **tests:** claude-imports.spec 3 passed. agent-instructions 253 passed, 4 symlink EPERM.
+- **result:** kept. only the importing file is watched.
+
+## P-C4: custom slash commands
+
+- **fix:** tool-skill passes `/name args`: `$ARGUMENTS`, `$ARGUMENTS[N]`, `$1..$n`, else `ARGUMENTS: …` appended. Claude-sourced bodies expand `` !`cmd` `` through the normal shell tool pipeline (approval and guards apply) and `@file` through `read`. the `/` menu lists them through the existing remote skill list.
+- **tests:** tool-skill + invocation.spec passed. live: `/foo bar` → `FOO-bar`.
+- **result:** kept. `allowed-tools` and `model` are recorded, not enforced; `argument-hint` does not reach the menu yet.
+
+## P-C5: hooks
+
+- **fix:** hooks-claude-code: `<claudeHome>/settings.json` as a trusted user layer; `stop_hook_active` plus `maxStopContinuations` (5); `permission_mode` and `transcript_path` (plain JSONL logs only, the zstd default stays `''`); SessionEnd, PostToolUseFailure, PreCompact, Notification; other events warn once; `continue:false` stops the turn (PreToolUse denies + cancels, UserPromptSubmit rejects); `systemMessage` warned to the user; plain stdout is context for SessionStart/UserPromptSubmit; exit codes other than 0/2, timeouts and kills warn as non-blocking errors (runner reports `timedOut`). on Windows hooks run in Git Bash when unconfined, else PowerShell. hooks now run under the owning Session's sandbox policy instead of the deployment default.
+- **exit 143:** a killed hook had no exit code and passed silently; now warned, still non-blocking.
+- **found live:** under the default workspace-write sandbox a hook could not write outside the workspace even in a full-access Session, and Git Bash cannot start inside the Windows sandbox; both fixed by the Session policy.
+- **tests:** claude-parity.spec 10 passed on Windows; hooks suites otherwise unchanged against baseline (the 40 remaining failures are POSIX-only fixtures that the Windows config excludes).
+- **result:** kept. `updatedInput` still not applied (no argument rewrite in `PreToolDecision`). headless prints no logger warnings, so hook warnings are invisible there.
+
+## P-C6: settings `env`
+
+- **fix:** app-boot `loadLayeredEnv` reads `env` from `.claude/settings.local.json` > `.claude/settings.json` (project layer, beneath `.env`) and `$DSH_HOME/settings.json` > `~/.claude/settings.json` (user layer). launch-only names are skipped with a warning; inherited values still win. children inherit it via `scrubbedParentEnv`.
+- **tests:** app-boot loadLayeredEnv 29 passed (1 new).
+- **result:** kept. unlike Claude Code, an exported variable beats the settings value.
+
+## P-C7: headless flags
+
+- **fix:** `dsh -p`/`--print` → headless profile; headless accepts `-p`, `--output-format text|json|stream-json`, `-r/--resume`, `-c/--continue`, `--max-turns`, `--model`, `--append-system-prompt`, `--disallowedTools`; `--allowedTools` warns (permission rules own grants).
+- **tests:** startup + args 107 passed; headless suite 220 passed. live `--output-format json` printed the result object.
+- **result:** kept. `--continue` picks the newest created Session in the directory, not the last active one.
+
+## P-C8: MCP from `~/.claude.json`
+
+- **fix:** claude-servers reads top-level `mcpServers` (user) and `projects[<root>].mcpServers` (local, no approval, beats project files); an unset `${VAR}` stays literal with a warning.
+- **tests:** claude-servers.spec 15 passed.
+- **result:** kept. `sse` still skipped: mcp-client has no SSE transport, and adding one touches about 40 files.

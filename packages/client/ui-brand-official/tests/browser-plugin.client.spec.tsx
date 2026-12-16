@@ -108,7 +108,7 @@ describe('official browser-brand plugin', () => {
   })
 
   it('renders the official name independently from both requested mark sizes', () => {
-    const name = render(<OfficialBrandName t={(key: keyof typeof en) => en[key]} />)
+    const name = render(<OfficialBrandName t={key => (en as Record<string, string>)[key] ?? key} />)
     expect(name.container.textContent).toBe('EvenDeeper')
     name.unmount()
 

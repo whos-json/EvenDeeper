@@ -9,6 +9,7 @@
 | 命令 | 用途 |
 |---|---|
 | `dsh <name>` / `dsh --profile <name>` | 启动位于 `$DSH_HOME/profiles/<name>` 的指定 profile。 |
+| `dsh -p` / `dsh --print` | 启动 headless profile，对应 Claude Code 的 print 模式（`dsh -p "task"`）。 |
 | `dsh --profile <name> --from-default-profile <template>` | 用随附模板的全新副本替换自定义 profile，然后启动它。 |
 | `dsh --profile <name> --help` | 通过所选 profile 挂载的应用插件打印其命令行选项。 |
 | `dsh plugin --profile <name> <pnpm args>` | 通过在 profile 目录中转发给 pnpm 来管理该 profile 的插件。 |

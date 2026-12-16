@@ -9,6 +9,11 @@ import {
   DSH_HOME_DIR_NAME,
   agentsHomeDisplay,
   canonicalizeWatchPath,
+  claudeGlobalConfigPath,
+  claudeHomeDisplay,
+  claudeUserHome,
+  defaultClaudeHome,
+  resolveClaudeHome,
   defaultAgentsHome,
   defaultDshHome,
   dshCachePath,
@@ -151,5 +156,27 @@ describe('dsh path helpers', () => {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('Claude Code user configuration root', () => {
+  it('resolves CLAUDE_CONFIG_DIR before ~/.claude and labels the root symbolically', () => {
+    expect(resolveClaudeHome(undefined, {})).toBe(join(homedir(), '.claude'))
+    expect(resolveClaudeHome(undefined, { CLAUDE_CONFIG_DIR: '  ' })).toBe(defaultClaudeHome())
+    const relocated = resolve('relocated-claude')
+    expect(resolveClaudeHome(undefined, { CLAUDE_CONFIG_DIR: relocated })).toBe(relocated)
+    expect(claudeHomeDisplay(defaultClaudeHome())).toBe('~/.claude')
+    expect(claudeHomeDisplay(relocated)).toBe('$CLAUDE_CONFIG_DIR')
+  })
+
+  it('places the global state file beside the default root and inside a relocated one', () => {
+    expect(claudeGlobalConfigPath(defaultClaudeHome())).toBe(join(homedir(), '.claude.json'))
+    expect(claudeGlobalConfigPath(resolve('relocated-claude'))).toBe(join(resolve('relocated-claude'), '.claude.json'))
+  })
+
+  it('turns off when DSH_CLAUDE_USER_CONFIG says so', () => {
+    expect(claudeUserHome({})).toBe(defaultClaudeHome())
+    for (const value of ['0', 'false', 'OFF']) expect(claudeUserHome({ DSH_CLAUDE_USER_CONFIG: value })).toBeUndefined()
+    expect(claudeUserHome({ DSH_CLAUDE_USER_CONFIG: '1' })).toBe(defaultClaudeHome())
   })
 })

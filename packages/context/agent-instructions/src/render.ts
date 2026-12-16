@@ -7,7 +7,9 @@
 import * as nodePath from 'node:path'
 import {
   AGENTS_HOME_ENV,
+  CLAUDE_CONFIG_DIR_ENV,
   DEFAULT_AGENTS_HOME_DISPLAY,
+  DEFAULT_CLAUDE_HOME_DISPLAY,
   DEFAULT_DSH_HOME_DISPLAY,
   DSH_HOME_ENV,
 } from '@deepseek-ai/dsh-home-paths'
@@ -123,6 +125,9 @@ export const USER_GLOBAL_DIRECTORY = 'user-global'
  */
 export const AGENTS_GLOBAL_DIRECTORY = 'agents-global'
 
+/** Directory component that identifies Claude Code's user root (`~/.claude/CLAUDE.md`) as a user-global scope. */
+export const CLAUDE_GLOBAL_DIRECTORY = 'claude-global'
+
 /**
  * Ordered user-global scope directories.
  *
@@ -130,7 +135,7 @@ export const AGENTS_GLOBAL_DIRECTORY = 'agents-global'
  * so the harness home stays the candidate that decides content duplicates
  * against the shared agents root.
  */
-export const USER_GLOBAL_DIRECTORIES = [USER_GLOBAL_DIRECTORY, AGENTS_GLOBAL_DIRECTORY] as const
+export const USER_GLOBAL_DIRECTORIES = [USER_GLOBAL_DIRECTORY, AGENTS_GLOBAL_DIRECTORY, CLAUDE_GLOBAL_DIRECTORY] as const
 
 /**
  * File name of the user-global instruction file under each user-global root.
@@ -139,6 +144,19 @@ export const USER_GLOBAL_DIRECTORIES = [USER_GLOBAL_DIRECTORY, AGENTS_GLOBAL_DIR
  * two to disagree, the user-global instruction would load but never reconcile.
  */
 export const USER_GLOBAL_FILE = 'AGENTS.md'
+
+/** File name of Claude Code's user memory file in its user root. */
+export const CLAUDE_GLOBAL_FILE = 'CLAUDE.md'
+
+/**
+ * Candidate file name of one user-global scope directory: `CLAUDE.md` in Claude Code's user root, `AGENTS.md` in every
+ * other user-global root, including those in an execution host's home directory.
+ * @param directory - a user-global scope directory.
+ * @returns the file name discovery reads and scope keys name.
+ */
+export function userGlobalFile(directory: string): string {
+  return directory === CLAUDE_GLOBAL_DIRECTORY ? CLAUDE_GLOBAL_FILE : USER_GLOBAL_FILE
+}
 
 /**
  * Path functions that split and join one display path or scope directory. Only a home file of a selected execution
@@ -157,23 +175,25 @@ export function displayPathFunctions(path: string): nodePath.PlatformPath {
  * Derive the logical instruction scope from a model-facing path.
  * @param displayPath - project-relative or user-global instruction path, or the absolute path of an execution-host home
  *   file.
- * @returns `user-global`, `agents-global`, `.`, or the containing project-relative or absolute directory.
+ * @returns `user-global`, `agents-global`, `claude-global`, `.`, or the containing project-relative or absolute directory.
  */
 export function scopeForDisplayPath(displayPath: string): string {
   if (displayPath === `${DEFAULT_DSH_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
     || displayPath === `$${DSH_HOME_ENV}/${USER_GLOBAL_FILE}`) return USER_GLOBAL_DIRECTORY
   if (displayPath === `${DEFAULT_AGENTS_HOME_DISPLAY}/${USER_GLOBAL_FILE}`
     || displayPath === `$${AGENTS_HOME_ENV}/${USER_GLOBAL_FILE}`) return AGENTS_GLOBAL_DIRECTORY
+  if (displayPath === `${DEFAULT_CLAUDE_HOME_DISPLAY}/${CLAUDE_GLOBAL_FILE}`
+    || displayPath === `$${CLAUDE_CONFIG_DIR_ENV}/${CLAUDE_GLOBAL_FILE}`) return CLAUDE_GLOBAL_DIRECTORY
   return displayPathFunctions(displayPath).dirname(displayPath)
 }
 
 /**
- * Whether a decoded scope directory is one of this machine's two user-global roots.
- * @param directory - `user-global`, `agents-global`, `.`, a project-relative directory, or an absolute directory.
- * @returns true for the harness-home and shared agents-root scopes.
+ * Whether a decoded scope directory is one of this machine's user-global roots.
+ * @param directory - `user-global`, `agents-global`, `claude-global`, `.`, a project-relative directory, or an absolute directory.
+ * @returns true for the harness-home, shared agents-root, and Claude Code user-root scopes.
  */
 export function isUserGlobalDirectory(directory: string): boolean {
-  return directory === USER_GLOBAL_DIRECTORY || directory === AGENTS_GLOBAL_DIRECTORY
+  return (USER_GLOBAL_DIRECTORIES as readonly string[]).includes(directory)
 }
 
 /**

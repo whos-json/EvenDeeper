@@ -33,13 +33,15 @@ kind: "package-reference"
 
 ### agent 获得的内容
 
-第一次请求包含一条持久基线消息：先是用户全局指令链——`$DSH_HOME/AGENTS.md`，然后是 `<agentsHome>/AGENTS.md`——再按从宽泛到具体的顺序包含项目指令链：从项目根目录到会话工作目录的每个目录中所有现有候选文件。同一候选组内去除首尾空白后内容一致的文件只渲染一次：复制了 `AGENTS.md` 的 `CLAUDE.md` 不会被重复加载，与 harness home 文件重复的共享根 `AGENTS.md` 也会折叠在其后。工作目录之下子目录中的文件不进入基线：当成功的 `read`、`write` 或 `edit` 调用，或有匹配结果的 `grep` 调用到达更深的目录后，下一次请求会包含新适用的指令文件及其本地覆盖文件，每个会话（含恢复后）只注入一次；已改变的文件会替换其内容，消失或成为较早候选文件重复项的文件会产生移除通知。调用在其所针对的执行宿主中运行，因此只有当会话的调用针对该执行宿主时，它才会贡献更深的指令文件；用户全局指令链始终以 DSH 宿主上的 harness home 与共享 agents 根目录开头。选中的执行宿主是 agent 唯一的机器时，该链随后依次接上该宿主家目录中的 `.dsh/AGENTS.md` 与 `.agents/AGENTS.md`，二者与项目指令链在同一次快照运行中读取，并以绝对路径显示。去除首尾空白后内容与较早用户全局文件一致的家目录文件只渲染一次，渲染的是较早的那个文件；家目录文件即使位于本机某个文件的路径上，也仍是独立文件。重新选择本机或允许切换宿主会移除这些家目录文件，选择另一个执行宿主则会把它们与该宿主的家目录文件比较。
+第一次请求包含一条持久基线消息：先是用户全局指令链——`$DSH_HOME/AGENTS.md`，然后是 `<agentsHome>/AGENTS.md`，设置了 `claudeHome` 时再接 `<claudeHome>/CLAUDE.md`——再按从宽泛到具体的顺序包含项目指令链：从项目根目录到会话工作目录的每个目录中所有现有候选文件。同一候选组内去除首尾空白后内容一致的文件只渲染一次：复制了 `AGENTS.md` 的 `CLAUDE.md` 不会被重复加载，与 harness home 文件重复的共享根 `AGENTS.md` 也会折叠在其后。工作目录之下子目录中的文件不进入基线：当成功的 `read`、`write` 或 `edit` 调用，或有匹配结果的 `grep` 调用到达更深的目录后，下一次请求会包含新适用的指令文件及其本地覆盖文件，每个会话（含恢复后）只注入一次；已改变的文件会替换其内容，消失或成为较早候选文件重复项的文件会产生移除通知。调用在其所针对的执行宿主中运行，因此只有当会话的调用针对该执行宿主时，它才会贡献更深的指令文件；用户全局指令链始终以 DSH 宿主上的 harness home 与共享 agents 根目录开头。选中的执行宿主是 agent 唯一的机器时，该链随后依次接上该宿主家目录中的 `.dsh/AGENTS.md` 与 `.agents/AGENTS.md`，二者与项目指令链在同一次快照运行中读取，并以绝对路径显示。去除首尾空白后内容与较早用户全局文件一致的家目录文件只渲染一次，渲染的是较早的那个文件；家目录文件即使位于本机某个文件的路径上，也仍是独立文件。重新选择本机或允许切换宿主会移除这些家目录文件，选择另一个执行宿主则会把它们与该宿主的家目录文件比较。
 
 ### 配置
 
 默认设置适合典型检出：`.git` 标记项目根目录，`AGENTS.md` 与 `CLAUDE.md` 是基础候选，`AGENTS.local.md` 与 `CLAUDE.local.md` 是叠加的本地 overlay。只有 `maxBytes` 必填——它在每条渲染消息内分别限制用户全局指令链与项目指令链，让每个部署显式选择自己的提示词预算；同时包含两条链的消息最多为 `maxBytes` 的两倍。
 
-存放用户全局 `AGENTS.md` 的 harness home 属于进程策略，而不是配置行：该插件通过 `@deepseek-ai/dsh-home-paths` 解析 `$DSH_HOME` 或 `~/.dsh`，因此指令加载始终读取进程 home。共享 agents 根目录同样如此解析：`$DSH_AGENTS_HOME` 或 `~/.agents`。残留的 `dshHome` 与 `agentsHome` 配置行字段会被忽略。
+存放用户全局 `AGENTS.md` 的 harness home 属于进程策略，而不是配置行：该插件通过 `@deepseek-ai/dsh-home-paths` 解析 `$DSH_HOME` 或 `~/.dsh`，因此指令加载始终读取进程 home。共享 agents 根目录同样如此解析：`$DSH_AGENTS_HOME` 或 `~/.agents`。残留的 `dshHome` 与 `agentsHome` 配置行字段会被忽略。`claudeHome` 配置行字段会把 Claude Code 的用户全局 `CLAUDE.md` 添加为最后一个用户全局文件；`dsh-base` 传入 `~/.claude`（设置了 `$CLAUDE_CONFIG_DIR` 时为该目录），`DSH_CLAUDE_USER_CONFIG=0` 会将其关闭。
+
+指令文件可用 Claude Code 的 `@path` 语法导入其他文件。路径相对导入文件解析，以 `~/` 开头时从家目录解析，绝对路径按原样使用；末尾的句末标点会被去掉。导入最多嵌套 5 层，并跳过已在导入链上的文件。位于行内代码片段或围栏代码块中的 token 保持原样，指向缺失或不可读文件的 token 同样保持原样。
 
 只有确认项目根标记不存在时，项目根发现才会继续上溯。权限或 I/O 失败会停止发现，并抛出宿主或文件系统提供方的原始错误，而不会选择祖先项目。
 
@@ -58,6 +60,7 @@ export interface Config {
   maxSourceBytes?: number
   instructionFileCandidates?: string[]
   localInstructionFileCandidates?: string[]
+  claudeHome?: string
 }
 ```
 
@@ -68,6 +71,7 @@ export interface Config {
 | `projectRootMarkers` | `['.git']` | 标记项目根目录的目录名 |
 | `instructionFileCandidates` | `['AGENTS.md', 'CLAUDE.md', 'EVENDEEPER.md']` | 每个项目目录中加载的基础文件名 |
 | `localInstructionFileCandidates` | `['AGENTS.local.md', 'CLAUDE.local.md', 'EVENDEEPER.local.md']` | 在基础文件之后加载的本地 overlay 文件名 |
+| `claudeHome` | — | Claude Code 用户根目录，其 `CLAUDE.md` 作为最后一个用户全局文件加载 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-agent-instructions)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
@@ -221,8 +225,8 @@ The previously loaded instructions from this file no longer apply.
 这些限制说明指令加载何时不合适或需要运维注意。它们是当前包约束，不是任务积压。
 
 - **发现跟随结构化 fs 工具，而非 shell 导航**：更改目录的 `bash` 命令不会触发嵌套指令发现，因为 shell 语法与每次调用的 shell 状态不是可靠的文件系统 seam。
-- **刷新由 touch 驱动**：没有 watcher；外部编辑会在下一次成功的第一方 `read`、`write`、`edit` 或 `grep` 匹配时、恢复对账可见基线时，或进入步骤的 pre-step 恢复被遮蔽基线时可见。
-- **候选语义有意保持简单**：不解释小写名称、`.claude/rules/` 与 `@path` import；项目 scope 默认加载 `AGENTS.local.md`／`CLAUDE.local.md` overlay，但两个用户全局根目录都没有本地 overlay，其他自定义名称需要显式候选配置。与用户全局 scope 目录同名的项目目录，或名称以 `\` 开头或为 `C:` 这类盘符的 POSIX 项目目录，会渲染为 `./<name>/...`，从而保留自己的 scope，而不会解析到某个全局根目录。
+- **刷新由 touch 驱动**：没有 watcher；外部编辑会在下一次成功的第一方 `read`、`write`、`edit` 或 `grep` 匹配时、恢复对账可见基线时，或进入步骤的 pre-step 恢复被遮蔽基线时可见。只跟踪导入方文件，因此仅编辑经 `@path` 导入的文件不会触发对账。
+- **候选语义有意保持简单**：不解释小写名称与 `.claude/rules/`；项目 scope 默认加载 `AGENTS.local.md`／`CLAUDE.local.md` overlay，但两个用户全局根目录都没有本地 overlay，其他自定义名称需要显式候选配置。与用户全局 scope 目录同名的项目目录，或名称以 `\` 开头或为 `C:` 这类盘符的 POSIX 项目目录，会渲染为 `./<name>/...`，从而保留自己的 scope，而不会解析到某个全局根目录。
 - **去重在同一候选组内基于内容**：候选只有在去除首尾空白后字节完全一致时才折叠。用户全局文件共享同一个组，顺序依次为 harness home、共享根目录，然后是作为 agent 唯一机器的执行宿主上的家目录文件，因此较晚的文件会折叠在内容一致的较早文件之后；同级项目候选同样折叠，而从 `AGENTS.md` 漂移的独立副本则会与它一起完整加载。预算保留内容的重复候选仍参与对账：保留的候选一旦改变或消失，它就会重新可见。未改变的隐藏重复项（包括因重复而从可见状态移除的文件）使用缓存元数据，不重新读取内容。
 - **同一候选组共享失败命运**：组内任一候选（包括隐藏的重复项）的元数据或内容无法读取时，整个组在该轮保留最后一次成功状态。因此共享 agents 根目录不可读时，harness home 的变更通知也会推迟到之后某一轮同时观测到两个根目录时；执行宿主上的家目录文件不可读或过大时，本机用户全局文件的变更通知也会推迟。
 - **执行宿主的家目录文件跟随它报告的家目录**：它们是该宿主的守护进程所报告家目录下的 `.dsh/AGENTS.md` 与 `.agents/AGENTS.md`；不读取该宿主上的 `$DSH_HOME` 与 `$DSH_AGENTS_HOME`。

@@ -18,35 +18,35 @@
   en: 7534e384c3ba85f2
   zh: dd28c3a11d096796
 /deepseek-ai-dsh-hooks-claude-code/use-this-package/default-user-settings-file:
-  en: 0ed1967d0186faba
-  zh: 94c356d76f8339c1
+  en: 4f7dd5f94c282beb
+  zh: 8520078b64d7ba69
 /deepseek-ai-dsh-hooks-claude-code/use-this-package/when-to-choose-it:
   en: 5fdf4ff17e6d9a2e
   zh: 82979c137758005d
 /deepseek-ai-dsh-hooks-claude-code/use-this-package/smallest-working-setup:
-  en: 12fa6a2b19a4dc62
-  zh: e223cd55dbc9a010
+  en: 2041d227f628db17
+  zh: d4ece6200f42c618
 /deepseek-ai-dsh-hooks-claude-code/use-this-package/what-your-hooks-can-do:
-  en: 5a5fc3bbcde83f96
-  zh: 3ebd92856154b5ab
+  en: b0fd409f094648a0
+  zh: 44f8eed0fd087094
 /deepseek-ai-dsh-hooks-claude-code/use-this-package/how-hooks-run-and-fail:
-  en: 9de6edb2d1948ab2
-  zh: f8ad221a7352ef5d
+  en: 65cae97755cc7b17
+  zh: 0200618abd41b69a
 /deepseek-ai-dsh-hooks-claude-code/understand-the-implementation:
   en: d33ddd080880b3f5
   zh: 64328f5239c26752
 /deepseek-ai-dsh-hooks-claude-code/understand-the-implementation/hook-point-mapping:
-  en: d315f54ec60f8860
-  zh: 53b7a6531d9f4bbb
+  en: b494087168b9a8be
+  zh: b848004470cec53c
 /deepseek-ai-dsh-hooks-claude-code/understand-the-implementation/payloads-and-environment:
-  en: 0389b516653c7f45
-  zh: 15ec2182113a9aa4
+  en: 7dd5f990b2091f0c
+  zh: 92fe96a4f6579aa1
 /deepseek-ai-dsh-hooks-claude-code/understand-the-implementation/matcher-subjects-and-serial-execution:
   en: 63d1d5c62ba49614
   zh: b381ed1e254eef77
 /deepseek-ai-dsh-hooks-claude-code/understand-the-implementation/detached-runs-and-disposal:
-  en: b04f07b845653345
-  zh: 9159c4a908e292cb
+  en: 461bc68cd1360e86
+  zh: 4d901004598d3270
 /deepseek-ai-dsh-hooks-claude-code/understand-the-implementation/design-philosophy:
   en: e9dc2e482e9a7b50
   zh: 5fa4e92b75884f93
@@ -84,8 +84,8 @@
   en: f84fa6c0511cd113
   zh: f6ce9cdd47a72684
 /deepseek-ai-dsh-hooks-claude-code/known-limitations-and-deferred-work:
-  en: 545c14e77f87fc48
-  zh: c4f65e61b336b704
+  en: 18164655282cb29d
+  zh: 5027362050989dbe
 /deepseek-ai-dsh-hooks-claude-code/known-limitations-and-deferred-work/dev-note:
-  en: 5be5477455c5eb5d
-  zh: ee8f93089ce9dba4
+  en: 2cbd3ee2b5c785c8
+  zh: edbe8fda337d7e0d

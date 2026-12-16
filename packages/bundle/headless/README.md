@@ -111,6 +111,28 @@ For model-reviewed full-access execution, explicitly enable [Auto review for hea
 
 `tool_result.error`, when present, preserves the durable `{ name, code, reason? }` error fields under the same output limits. `AUTO_REVIEW_DENIED` identifies a final policy denial; `AUTO_REVIEW_FAILED` identifies a reviewer failure. Either leaves the call body unexecuted. A truncated record may omit structured detail; inspect the persisted Session when the complete reason is needed.
 
+### Claude Code compatible flags
+
+Scripts written for `claude -p` run with their usual flags:
+
+```sh
+dsh -p --output-format json --continue "and now the docs"
+```
+
+| Flag | Effect |
+|---|---|
+| `-p`, `--print` | Accepted and ignored: headless always prints one answer and exits |
+| `--output-format text\|json\|stream-json` | `text` is the default; `stream-json` is `--json`; `json` prints one `{"type":"result","subtype","is_error","result","session_id","duration_ms"}` object, where `subtype` is `success`, `error_max_turns` after a budget stop, or `error_during_execution` |
+| `-r`, `--resume <id>` | Same as `--session-id` |
+| `-c`, `--continue` | Resumes the newest top-level Session created in this working directory; fails when there is none |
+| `--max-turns <n>` | Same as `--max-steps` |
+| `--model <provider/model\|model>` | Model for this run; a bare model name keeps the default provider |
+| `--append-system-prompt <text>` | Appends text to the system prompt of this run's Agent |
+| `--disallowedTools <tools>` | Removes tools from the run's Agent; comma or space separated and repeatable, matched case- and `_`-insensitively, so Claude Code names such as `Bash` and `WebSearch` work. Rule patterns such as `Bash(git:*)` are ignored with a warning |
+| `--allowedTools <tools>` | Accepted but not applied, with a warning: tool grants come from `--permission-mode` and the permission rules |
+
+`dsh -p "task"` and `dsh --print "task"` start the headless profile without `--profile headless`.
+
 ### When to use it
 
 Use headless for scripted or automated dsh runs — CI steps, batch jobs, quick answers from a terminal. Avoid it when you need a multi-turn interactive session or a GUI; the browser surface ([dsh-web-app](../web-app/README.md)) serves that. The process stays alive only for the run, opens no listening port, and exits on its own, so it fits pipelines that wait on the process. When a supervisor needs progress rather than just the answer, `--json` gives it the event stream and `--session-id` lets a later invocation continue the same conversation.

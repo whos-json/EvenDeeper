@@ -111,6 +111,28 @@ dsh headless --permission-mode workspace-write --add-dir "$git_dir" --json - < t
 
 `tool_result.error` 存在时，在相同输出限制内保留持久化的 `{ name, code, reason? }` 错误字段。`AUTO_REVIEW_DENIED` 标识最终策略拒绝；`AUTO_REVIEW_FAILED` 标识 reviewer 失败。两者都不会执行调用 body。截断记录可能省略结构化详情；需要完整理由时读取持久 Session。
 
+### Claude Code 兼容参数
+
+为 `claude -p` 编写的脚本可以沿用原有参数运行：
+
+```sh
+dsh -p --output-format json --continue "and now the docs"
+```
+
+| 参数 | 效果 |
+|---|---|
+| `-p`、`--print` | 接受但忽略：headless 始终打印一个答案后退出 |
+| `--output-format text\|json\|stream-json` | 默认为 `text`；`stream-json` 等同 `--json`；`json` 打印一个 `{"type":"result","subtype","is_error","result","session_id","duration_ms"}` 对象，其中 `subtype` 为 `success`、预算停止后的 `error_max_turns` 或 `error_during_execution` |
+| `-r`、`--resume <id>` | 等同 `--session-id` |
+| `-c`、`--continue` | 恢复在此工作目录中创建的最新顶层 Session；不存在时失败 |
+| `--max-turns <n>` | 等同 `--max-steps` |
+| `--model <provider/model\|model>` | 本次运行的模型；只给模型名时沿用默认提供方 |
+| `--append-system-prompt <text>` | 把文本追加到本次运行 Agent 的系统提示词 |
+| `--disallowedTools <tools>` | 从本次运行的 Agent 移除工具；以逗号或空格分隔且可重复，匹配时不区分大小写与 `_`，因此 `Bash`、`WebSearch` 等 Claude Code 名称可用。`Bash(git:*)` 这类规则模式会被忽略并给出警告 |
+| `--allowedTools <tools>` | 接受但不应用，并给出警告：工具授权来自 `--permission-mode` 与权限规则 |
+
+`dsh -p "task"` 与 `dsh --print "task"` 无需 `--profile headless` 即可启动 headless profile。
+
 ### 何时使用
 
 在脚本化或自动化的 dsh 运行中使用 headless——CI 步骤、批处理任务、从终端快速获取答案。当需要多轮交互会话或 GUI 时请避免它；浏览器表层（[dsh-web-app](../web-app/README.zh.md)）负责这类场景。进程只为本次运行而存活，不打开监听端口，并且自行退出，因此适合等待进程结束的流水线。当监督进程需要进度而不只是答案时，`--json` 提供事件流，`--session-id` 则让后续调用继续同一段对话。

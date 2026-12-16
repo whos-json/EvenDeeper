@@ -346,6 +346,7 @@ export function apply(ctx: Context, config: Config): void {
         cwd,
         dshHome: resolved.dshHome,
         agentsHome: resolved.agentsHome,
+        ...resolved.claudeHome === undefined ? {} : { claudeHome: resolved.claudeHome },
         projectRootMarkers: resolved.projectRootMarkers,
         maxBytes: resolved.maxBytes,
         maxSourceBytes: resolved.maxSourceBytes,

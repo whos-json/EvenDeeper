@@ -34,6 +34,12 @@ describe('parseDshArgs', () => {
       .toEqual({ mode: 'profile', profile: 'web', patches: ['web.yml'], args: [] })
   })
 
+  it('reads -p and --print as the headless profile, as Claude Code print mode', () => {
+    expect(parse(['-p', 'run the tests'])).toEqual({ mode: 'profile', profile: 'headless', patches: [], args: ['run the tests'] })
+    expect(parse(['--print', '--patch', 'x.yml', '--output-format', 'json', 'go']))
+      .toEqual({ mode: 'profile', profile: 'headless', patches: ['x.yml'], args: ['--output-format', 'json', 'go'] })
+  })
+
   it('ends the launcher flags at the first token it does not own', () => {
     // App flags, including its -h, and positionals reach the app verbatim.
     expect(parse(['--profile', 'tui', '--resume', 'abc']))
@@ -226,7 +232,7 @@ describe('parseDshArgs', () => {
   it('rejects missing profile, removed flags, and contradictory inputs', () => {
     expect(exitCode([])).toBe(1)
     expect(exitCode(['--config', 'c.yml'])).toBe(1) // removed
-    expect(exitCode(['-p', 'task'])).toBe(1) // removed
+    // `-p` is Claude Code's print mode now, covered above.
     expect(exitCode(['--profile', ''])).toBe(1)
     expect(exitCode(['--profile', 'x', '--from-default-profile='])).toBe(1)
     expect(exitCode(['--profile', 'x', '--from-default-profile'])).toBe(1)

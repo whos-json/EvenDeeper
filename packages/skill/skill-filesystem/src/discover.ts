@@ -4,7 +4,7 @@
  * {@link scanSkillRoots} is self-contained so it runs directly on the local host (over
  * `ctx.fs` or a local `fileOperations` adapter) and inside an execution host daemon
  * through `ctx.execHosts.define()`, collapsing `.git` root discovery, scanning
- * `.dsh/skills` and `.agents/skills`, and bounded skill file reading into one RPC.
+ * `.dsh/skills`, `.agents/skills`, `.claude/skills` and `.claude/commands`, and bounded skill file reading into one RPC.
  *
  * @module @deepseek-ai/dsh-skill-filesystem/discover
  */
@@ -14,7 +14,15 @@ import type { FileSystem } from '@deepseek-ai/dsh-fs'
 import { z } from 'zod'
 
 /** Skill sources produced by filesystem root discovery. */
-export type FileSystemSkillSource = 'project-dsh' | 'project-agents' | 'custom' | 'user-dsh' | 'user-agents' | 'bundled'
+export type FileSystemSkillSource =
+  | 'project-dsh' | 'project-agents' | 'project-claude' | 'project-claude-commands' | 'custom'
+  | 'user-dsh' | 'user-agents' | 'user-claude' | 'user-claude-commands' | 'bundled'
+
+/**
+ * How a root holds its files: `skills` holds `<name>/SKILL.md` bundles and flat `<name>.md` skills; `commands` holds
+ * Claude Code custom commands, every `.md` file at any depth, named by its path with `:` between directories.
+ */
+export type SkillRootLayout = 'skills' | 'commands'
 
 /** Filesystem operations required by {@link scanSkillRoots}; satisfied by `ctx.fs` and `ExecHostContext.files`. */
 export type SkillDiscoveryFiles = Pick<FileSystem, 'resolve' | 'processPath' | 'stat' | 'listDir' | 'readText'>
@@ -27,11 +35,13 @@ export interface SkillDiscoveryRootSpec {
   readonly path: string
   /** Whether to skip the `.system` child entry (used by `user-dsh`). */
   readonly skipSystem?: boolean | undefined
+  /** File layout of the root; absent means `skills`. */
+  readonly layout?: SkillRootLayout | undefined
 }
 
 /** Request passed to {@link scanSkillRoots}. */
 export interface SkillDiscoveryRequest {
-  /** Working directory from which to locate `.git` and scan `.dsh/skills` and `.agents/skills`. */
+  /** Working directory from which to locate `.git` and scan its project skill and command roots. */
   readonly projectCwd?: string | undefined
   /** Explicit roots to scan (appended after project roots when `projectCwd` is also set). */
   readonly roots?: readonly SkillDiscoveryRootSpec[] | undefined
@@ -61,6 +71,8 @@ export type SkillDiscoveryEntry =
     readonly directory: string
     readonly resolvedPath: string
     readonly content: string
+    /** Command name derived from the file's path in a `commands` root; absent in a `skills` root. */
+    readonly commandName?: string | undefined
   }
   | {
     readonly kind: 'warning'
@@ -93,6 +105,7 @@ const skillDiscoveryEntrySchema = z.discriminatedUnion('kind', [
     directory: z.string(),
     resolvedPath: z.string(),
     content: z.string(),
+    commandName: z.string().optional(),
   }),
   z.object({
     kind: z.literal('warning'),
@@ -102,7 +115,10 @@ const skillDiscoveryEntrySchema = z.discriminatedUnion('kind', [
 ])
 
 const skillDiscoveryRootResultSchema = z.object({
-  source: z.enum(['project-dsh', 'project-agents', 'custom', 'user-dsh', 'user-agents', 'bundled']),
+  source: z.enum([
+    'project-dsh', 'project-agents', 'project-claude', 'project-claude-commands', 'custom',
+    'user-dsh', 'user-agents', 'user-claude', 'user-claude-commands', 'bundled',
+  ]),
   path: z.string(),
   error: z.string().optional(),
   entries: z.array(skillDiscoveryEntrySchema),
@@ -183,6 +199,8 @@ export async function scanSkillRoots(
     specs.push(
       { source: 'project-dsh', path: host.path.join(projectRoot, '.dsh', 'skills') },
       { source: 'project-agents', path: host.path.join(projectRoot, '.agents', 'skills') },
+      { source: 'project-claude', path: host.path.join(projectRoot, '.claude', 'skills') },
+      { source: 'project-claude-commands', path: host.path.join(projectRoot, '.claude', 'commands'), layout: 'commands' },
     )
   }
   if (request.roots !== undefined) {
@@ -191,6 +209,27 @@ export async function scanSkillRoots(
 
   if (request.resolveOnly === true) {
     return { roots: specs.map(spec => ({ source: spec.source, path: spec.path, entries: [] })) }
+  }
+
+  // Bounds a `commands` walk so a symlink cycle or a deep tree cannot run unbounded.
+  const MAX_COMMAND_DEPTH = 8
+  /** Every `.md` file under a `commands` root, depth-first in name order, with its `dir:name` command name. */
+  const listCommandFiles = async (root: string): Promise<{ path: string; directory: string; commandName: string }[]> => {
+    const found: { path: string; directory: string; commandName: string }[] = []
+    const walk = async (dir: string, prefix: readonly string[]): Promise<void> => {
+      host.signal?.throwIfAborted()
+      const listed = await host.files.listDir(await host.files.resolve(dir, resolveOptions), host.signal)
+      for (const entry of [...listed].sort((a, b) => a.name.localeCompare(b.name))) {
+        if (entry.name.startsWith('.')) continue
+        if (entry.type === 'directory') {
+          if (prefix.length + 1 < MAX_COMMAND_DEPTH) await walk(entry.target.displayPath, [...prefix, entry.name])
+        } else if (entry.type === 'file' && entry.name.endsWith('.md')) {
+          found.push({ path: entry.target.displayPath, directory: dir, commandName: [...prefix, entry.name.slice(0, -3)].join(':') })
+        }
+      }
+    }
+    await walk(root, [])
+    return found
   }
 
   const roots: SkillDiscoveryRootResult[] = []
@@ -213,10 +252,22 @@ export async function scanSkillRoots(
     }
 
     try {
-      let listed
+      let locators: { path: string; directory: string; commandName?: string }[] = []
       try {
-        const rootTarget = await host.files.resolve(spec.path, resolveOptions)
-        listed = await host.files.listDir(rootTarget, host.signal)
+        if (spec.layout === 'commands') {
+          locators = await listCommandFiles(spec.path)
+        } else {
+          const rootTarget = await host.files.resolve(spec.path, resolveOptions)
+          const listed = await host.files.listDir(rootTarget, host.signal)
+          for (const entry of [...listed].sort((a, b) => a.name.localeCompare(b.name))) {
+            if (spec.skipSystem === true && entry.name === '.system') continue
+            if (entry.type === 'directory') {
+              locators.push({ path: host.path.join(entry.target.displayPath, 'SKILL.md'), directory: entry.target.displayPath })
+            } else if (entry.type === 'file' && entry.name.endsWith('.md')) {
+              locators.push({ path: entry.target.displayPath, directory: spec.path })
+            }
+          }
+        }
       } catch (error) {
         if (isAbsent(error)) {
           roots.push({ source: spec.source, path: spec.path, entries })
@@ -225,19 +276,9 @@ export async function scanSkillRoots(
         throw error
       }
 
-      const sorted = [...listed].sort((a, b) => a.name.localeCompare(b.name))
-
-      for (const entry of sorted) {
+      for (const locator of locators) {
         host.signal?.throwIfAborted()
-        if (spec.skipSystem === true && entry.name === '.system') continue
-        let locator: { path: string; directory: string } | undefined
-        if (entry.type === 'directory') {
-          locator = { path: host.path.join(entry.target.displayPath, 'SKILL.md'), directory: entry.target.displayPath }
-        } else if (entry.type === 'file' && entry.name.endsWith('.md')) {
-          locator = { path: entry.target.displayPath, directory: spec.path }
-        }
-        if (locator === undefined) continue
-        const { path: locatorPath, directory } = locator
+        const { path: locatorPath, directory, commandName } = locator
 
         let target
         try {
@@ -284,8 +325,10 @@ export async function scanSkillRoots(
         }
         host.signal?.throwIfAborted()
 
-        const fileUnits = locatorPath.length + directory.length + resolvedPath.length + content.length + ENTRY_OVERHEAD_UNITS
-        if (!admitEntry({ kind: 'file', locatorPath, directory, resolvedPath, content }, fileUnits)) break
+        const fileUnits = locatorPath.length + directory.length + resolvedPath.length + content.length
+          + (commandName?.length ?? 0) + ENTRY_OVERHEAD_UNITS
+        const file = { kind: 'file' as const, locatorPath, directory, resolvedPath, content }
+        if (!admitEntry(commandName === undefined ? file : { ...file, commandName }, fileUnits)) break
       }
 
       if (rootError !== undefined) {

@@ -58,6 +58,11 @@ export interface CommandHook {
   command: string
   /** Per-hook timeout in SECONDS (the wire unit); the runner converts to ms. */
   timeoutSec?: number
+  /**
+   * Shell the bridge runs the command in (Claude Code's per-hook `shell`); absent leaves the choice to the bridge.
+   * The runner itself always uses the executor it is given.
+   */
+  shell?: 'bash' | 'powershell'
 }
 
 /**
@@ -129,9 +134,9 @@ export interface HookOutput {
   /** A warning surfaced to the user (CC `systemMessage`). */
   systemMessage?: string
   /**
-   * A tool-input rewrite a hook requested (CC `updatedInput`). PARSED but NOT
-   * honored — input rewrite is deferred (see the interception extension-points Agent Note); a
-   * bridge logs + warns when this is present.
+   * A tool-input rewrite a hook requested (CC `updatedInput`). Parsed but not
+   * honored: `tools/pre-execute` decisions carry no argument rewrite (see the
+   * interception extension-points Agent Note); a bridge warns when this is present.
    */
   updatedInput?: Record<string, unknown>
 }
