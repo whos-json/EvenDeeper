@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, onTestFailed, vi } from 'vitest'
 import { deriveReplayScript, parseSessionLog, type ReplayEntry } from '@deepseek-ai/dsh-llm-replay'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import {
-  assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria, compareOrRefreshGolden,
+  assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { connectFreshWorkspace, expectTooltipOnTop, newEnglishPage, saveFailureShot } from './support.ts'
@@ -24,8 +24,6 @@ const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/live-interactions/
 const COLLAPSED_EXPECTED = join(SNAPSHOT_DIR, 'collapsed.expected.md')
 const EDITING_EXPECTED = join(SNAPSHOT_DIR, 'editing.expected.md')
 const LAYOUT_EXPECTED = join(SNAPSHOT_DIR, 'layout.expected.md')
-const PRESERVED_EXPECTED = join(SNAPSHOT_DIR, 'preserved.expected.md')
-const PRESERVED_EXPANDED_EXPECTED = join(SNAPSHOT_DIR, 'preserved-expanded.expected.md')
 const UI_EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
 const SENDING_EXPECTED = join(SNAPSHOT_DIR, 'sending.expected.md')
 const WRITER_HELD_EXPECTED = join(SNAPSHOT_DIR, 'writer-held.expected.md')
@@ -289,29 +287,18 @@ describe('web e2e: queue row actions', () => {
 
     const stopButton = page.getByRole('button', { name: 'Interrupt' })
     await stopButton.hover()
-    await page.getByRole('tooltip', { name: 'Interrupt Esc Esc', exact: true }).waitFor()
+    await page.getByRole('tooltip', { name: 'Interrupt Esc', exact: true }).waitFor()
     if (method === 'button') await stopButton.click()
     else {
       await input.focus()
       await page.keyboard.press('Escape')
-      await page.keyboard.press('Escape')
     }
     await firstSettled
-    await expect.poll(() => page.getByRole('button', { name: 'Interrupt' }).count())
-      .toBe(0)
-    await expect.poll(() => page.getByRole('button', { name: 'Remove queued message' }).count())
-      .toBe(2)
-
-    // The disabled Send button must dismiss the active Stop tooltip without mouseleave.
+    // A user stop sends the parked queue in order, as Claude Code's interrupt does.
+    await expect.poll(() => turnEndReasons(sessionEvents), { timeout: 15_000 })
+      .toEqual(['aborted', 'completed', 'completed'])
+    await expect.poll(() => page.getByRole('button', { name: 'Remove queued message' }).count()).toBe(0)
     await expect.poll(() => page.getByRole('tooltip').count()).toBe(0)
-    const preservedSnapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
-    await compareOrRefreshGolden(PRESERVED_EXPECTED, preservedSnapshot, MODE)
-    const expanded = await captureExpandedTurnProcessAria(
-      page,
-      '[class*="centerCol"]',
-      scaffold.workspaceCwd,
-    )
-    await compareOrRefreshGolden(PRESERVED_EXPANDED_EXPECTED, expanded, MODE)
 
     const settled = scaffold.whenTurnSettled()
     await input.fill(WAKE)
@@ -558,7 +545,7 @@ describe('web e2e: queue row actions', () => {
       SNAPSHOT_DIR,
       [
         'collapsed.expected.md', 'editing.expected.md', 'layout.expected.md',
-        'preserved.expected.md', 'preserved-expanded.expected.md', 'ui.expected.md',
+        'ui.expected.md',
         'sending.expected.md', 'failed.expected.md', 'writer-held.expected.md',
         'goal-stop.expected.md',
       ],

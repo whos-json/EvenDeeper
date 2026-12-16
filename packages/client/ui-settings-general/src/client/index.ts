@@ -96,7 +96,7 @@ export function apply(ctx: ClientContext): void {
     ctx.effect(() => preferences.dispose, 'EvenDeeper local preferences')
     ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
       name: 'settings.general.group.display.item', id: 'even-behavior', order: 1, locale: NS,
-      inject: (): BehaviorFace => ({ hooks: { behavior: preferences.store }, fields: ['duration', 'thinking', 'wrap', 'motion'], changeBehavior: preferences.set }),
+      inject: (): BehaviorFace => ({ hooks: { behavior: preferences.store }, fields: ['duration', 'thinking', 'changes', 'wrap', 'motion'], changeBehavior: preferences.set }),
     }, BehaviorRows))
     ctx.slots.inject('settings.general.group.interaction.item', () => ctx.slots.register({
       name: 'settings.general.group.interaction.item', id: 'even-send-key', order: 1, locale: NS,

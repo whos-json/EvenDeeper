@@ -267,3 +267,21 @@ Effort: S = under half a day, M = 1 to 3 days, L = a week or more (includes host
 Read in full by the helper passes: all of `ui-chat` (125 files, about 20k lines, non-English locale blocks skipped), all of `ui-conversation` except non-English locales, all of `ui-tool`, `ui-subagent`, `ui-jobs`, `ui-agent-team`, `ui-workflow-run`, `ui-approval`, `ui-permission-presets`, `ui-user-questions`, `ui-plan`, `ui-model-selection`, `ui-input-trigger`, `ui-commands`, `ui-shortcuts`, `ui-session-status`, `ui-goal`, `ui-secret-mask`, `ui-message-feedback`, `ui-attachment`, `shortcuts`, `ui-workspace`, `ui-sidebar`, `ui-session`, the TS of `ui-session-panel`, most of `ui-deliverables`, `ui-theme`, `ui-brand-official`, `ui-settings-general`, and the ui-trajectory entry files.
 
 Only skimmed or grepped (the "read every line" bar was **not** met here): `ui-trajectory` internals (debug tab), `ui-sidebar-right`, `ui-sidebar-terminal`, `ui-sidebar-browser`, `ui-sidebar-files`, `ui-sidebar-documentpreview`, `ui-dockkit`, `ui-layout`, `ui-open-in-app`, `ui-file-actions`, `ui-settings`, about 70 `ui-primitives` CSS files and 120 TS files outside markdown/code/diff, `apps/desktop/src/main.ts` beyond the window, menu and deep-link sections. None of the P0 or P1 items depend on those packages except pane shortcuts (6). The ~50 smaller client packages not listed (plugin market, schedule, account, settings subpages) were out of scope for the transcript/composer/session experience.
+
+## Status
+
+Fixed (see `research/TUNING.md` P-U1 to P-U6; screenshots in `C:\Users\jus\AppData\Local\Temp\claude\s\071428427545\scratchpad\parity-ui-fixed\`):
+
+- P0 #1 "ask" mode prompts for writes (tool-fs sandbox; tool-permission-rules untouched).
+- P0 #2 one Esc interrupts; the queue sends after a stop. Esc-Esc rewind stays unbound (no picker exists).
+- P0 #3 Shift+Tab cycle with plan in the picker and a brief highlight on change.
+- P0 #4 richer prompt: diff/patch/command inside, Allow once / Allow for this session / Deny with feedback.
+- P0 #5 Changes card on by default, with a General setting to hide it.
+- orange: sidebar brightness/letter-spacing conflict, blue `.fileMention`.
+
+Left:
+
+- all P1 items (running line with tokens, coloured +N −M edit rows and DiffBlock line numbers, hiding Context injection rows, counted group summaries, Bash command-first rows, `path:line` links).
+- session rules are client memory per tool; no command-pattern rules, nothing persisted.
+- the plan-mode "Plan" chip duplicates the picker's "Plan mode" label.
+- `approval-composer` golden and the edited `queue-actions` / `live-interactions` e2e were not re-run against fixtures.

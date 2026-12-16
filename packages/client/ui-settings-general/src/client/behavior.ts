@@ -1,7 +1,7 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 
 /** Initial per-device preferences. */
-export const defaults = { duration: true, wrap: true, motion: false, chime: false, notify: false, awake: false, thinking: true, ctrlSend: false }
+export const defaults = { duration: true, wrap: true, motion: false, chime: false, notify: false, awake: false, thinking: true, changes: true, ctrlSend: false }
 /** Stored preferences, validated on read. */
 export type Behavior = typeof defaults
 const key = 'evendeeper.behavior.v1'
@@ -38,6 +38,7 @@ export function installBehavior(view: Window): BehaviorControl {
     root.toggleAttribute('data-even-nowrap', !value.wrap)
     root.toggleAttribute('data-even-reduce-motion', value.motion)
     root.toggleAttribute('data-even-hide-thinking', !value.thinking)
+    root.toggleAttribute('data-even-hide-changes', !value.changes)
     root.toggleAttribute('data-even-ctrl-enter-send', value.ctrlSend)
   }
   present(store.getSnapshot())

@@ -38,6 +38,7 @@ interface PluginBench {
   readonly register: ReturnType<typeof vi.fn>
   readonly injectSlot: ReturnType<typeof vi.fn>
   readonly shortcuts: ReturnType<typeof vi.fn<(entry: { label: () => string }) => () => void>>
+  readonly prompt: ReturnType<typeof vi.fn>
   releasePending(): Promise<void>
   registration(): {
     options: {
@@ -86,7 +87,8 @@ async function setupPlugin(): Promise<PluginBench> {
       return () => {}
     },
   } as never)
-  ctx.provide('sessions', { scopeOf } as never)
+  const prompt = vi.fn((_content: unknown, _mode: 'steer' | 'queue') => Promise.resolve({ ok: true }))
+  ctx.provide('sessions', { scopeOf, binding: () => ({ session: { prompt } }) } as never)
   ctx.provide('uiSession', { registerPendingInteraction } as never)
   ctx.provide('slots', { inject: injectSlot, register, registerFactory: vi.fn() } as never)
   const shortcuts = vi.fn((entry: { label: () => string }) => { entry.label(); return () => {} })
@@ -110,6 +112,7 @@ async function setupPlugin(): Promise<PluginBench> {
     register,
     injectSlot,
     shortcuts,
+    prompt,
     async releasePending() {
       const delegates = [...pending.values()]
       pending.clear()
@@ -328,6 +331,42 @@ describe('approval Remote Event consumer', () => {
   })
 })
 
+describe('session rules and feedback', () => {
+  it('grants later requests of the same rule key in the same Session without a prompt', async () => {
+    const bench = await setupPlugin()
+    const scope = createScope(bench.ctx, id('s1'))
+    const other = createScope(bench.ctx, id('s2'))
+    await scope.fiber.await()
+    await other.fiber.await()
+    const next = vi.fn(() => Promise.resolve<'unavailable'>('unavailable'))
+    const first = bench.listener.call(scope.ctx, { toolName: 'edit' }, next)
+    await bench.registration().options.inject().allowForSession(bench.pending.getSnapshot()[0]!)
+    await expect(first).resolves.toBe('allowed-once')
+    await expect(bench.listener.call(scope.ctx, { toolName: 'write' }, next)).resolves.toBe('allowed-once')
+    expect(bench.pending.getSnapshot()).toEqual([])
+    void bench.listener.call(scope.ctx, { toolName: 'bash' }, next)
+    void bench.listener.call(other.ctx, { toolName: 'edit' }, next)
+    expect(bench.pending.getSnapshot().map(pending => [pending.sessionId, pending.toolName]))
+      .toEqual([[id('s1'), 'bash'], [id('s2'), 'edit']])
+    await bench.releasePending()
+  })
+
+  it('rejects, then steers the feedback, falling back to the queue', async () => {
+    const bench = await setupPlugin()
+    const scope = createScope(bench.ctx, id('s1'))
+    await scope.fiber.await()
+    const next = vi.fn(() => Promise.resolve<'unavailable'>('unavailable'))
+    const result = bench.listener.call(scope.ctx, { toolName: 'bash' }, next)
+    bench.prompt.mockResolvedValueOnce({ ok: false, error: { code: 'session/steer-unavailable', message: 'idle' } })
+    await bench.registration().options.inject().rejectWithFeedback(bench.pending.getSnapshot()[0]!, 'use pnpm instead')
+    await expect(result).resolves.toBe('rejected')
+    expect(bench.prompt.mock.calls).toEqual([
+      [[{ type: 'text', text: 'use pnpm instead' }], 'steer'],
+      [[{ type: 'text', text: 'use pnpm instead' }], 'queue'],
+    ])
+  })
+})
+
 function panelProps(
   pending: PendingApproval,
   renderSlot: FactoryComponentPropsOf<'conversation.approval.card'>['renderSlot'] = vi.fn(() => null),
@@ -347,11 +386,36 @@ function panelProps(
     renderFactorySlot: (_name: string, input: ApprovalCardInput) => <ApprovalCard {...{ ...input, renderSlot,
       t: (key: string) => messages[key] ?? key, useDocumentPortal: () => Portal } as FactoryComponentPropsOf<'conversation.approval.card'>} />,
     resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => reason.en,
+    allowForSession: vi.fn((approval: PendingApproval) => approval.answer('allowed-once')),
+    rejectWithFeedback: vi.fn((approval: PendingApproval) => approval.answer('rejected')),
     t: (key: string) => messages[key] ?? key,
   } as ApprovalComposerProps
 }
 
 describe('ApprovalPanel', () => {
+  it('asks about a file change, offers the session grant, and sends typed feedback with a denial', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'write', reason: 'write needs workspace-write access' })
+    const props = panelProps(pending)
+    render(<ApprovalPanel {...props} />)
+    expect(screen.getByText('edit.title')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'allowSession.edits' })).toBeTruthy()
+    const field = screen.getByRole('textbox', { name: 'feedback.aria' })
+    fireEvent.change(field, { target: { value: '  put it in docs/  ' } })
+    expect(screen.getByRole('button', { name: 'rejectWithFeedback' })).toBeTruthy()
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(props.rejectWithFeedback).toHaveBeenCalledWith(pending, 'put it in docs/')
+    await expect(pending.result).resolves.toBe('rejected')
+  })
+
+  it('grants the session rule from its button', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    const props = panelProps(pending)
+    render(<ApprovalPanel {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'allowSession.tool' }))
+    expect(props.allowForSession).toHaveBeenCalledWith(pending)
+    await expect(pending.result).resolves.toBe('allowed-once')
+  })
+
   it('renders fallback copy without detail and returns rejection', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
     const props = panelProps(pending)

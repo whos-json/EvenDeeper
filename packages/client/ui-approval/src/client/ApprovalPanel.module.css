@@ -229,3 +229,15 @@
 .withRemember .actionRow { justify-content: space-between; }
 .withSubject .actions,
 .withRemember .actions { flex-wrap: wrap; }
+
+/* The deny-with-feedback field takes the leading space of the action row, as the remember toggle does. */
+.feedback {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.feedback > * {
+  width: 100%;
+}
+
+.withSession .actionRow { flex-wrap: wrap; }

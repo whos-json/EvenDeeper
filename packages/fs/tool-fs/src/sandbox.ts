@@ -16,7 +16,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
-import { ESCALATION_TARGETS, approveEscalation, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
+import { ESCALATION_TARGETS, SandboxEscalationError, approveEscalation, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
+import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
 import { FsError } from '@deepseek-ai/dsh-fs'
 import type { CallFileSelection } from './exec-host.ts'
@@ -81,7 +82,9 @@ export class FsSandboxController {
    * executes), else the Session's standing mode. An omitted or repeated mode
    * permits an omitted or blank justification; repeating the mode needs no
    * approval. A different mode requires a non-empty justification, and a
-   * non-empty justification without a mode is rejected. A local call's
+   * non-empty justification without a mode is rejected. An omitted mode over a
+   * `read-only` standing mode under the `ask` approval policy asks the user
+   * first (see {@link askedStandingWrite}). A local call's
    * workspace root is the original Session directory, or the deployment
    * fallback when absent.
    *
@@ -126,7 +129,8 @@ export class FsSandboxController {
       ? undefined
       : args.justification
     validateEscalationArgs(args.sandbox_permissions, justification)
-    if (args.sandbox_permissions === undefined || args.justification === undefined) return undefined
+    if (args.sandbox_permissions === undefined) return this.askedStandingWrite(toolName, exec, standingPolicy)
+    if (args.justification === undefined) return undefined
     const target = exec.host
     return approveEscalation(
       {
@@ -144,6 +148,44 @@ export class FsSandboxController {
         signal: exec.signal,
       },
     )
+  }
+
+  /**
+   * Ask the user before a mutation under a `read-only` standing mode when the Session's approval policy is `ask`, so
+   * the Ask permissions preset prompts for each edit instead of denying it. A grant widens only this call to
+   * `workspace-write`; an unavailable answerer keeps the standing mode, whose denial then carries the escalation hint.
+   * @param toolName - the mutating tool's name, for the approval audit trail.
+   * @param exec - the tool-execution context (agent, callId, signal).
+   * @param standingPolicy - the Session's standing policy, or undefined under an unsandboxed backend.
+   * @returns `workspace-write` after a grant, else undefined.
+   * @throws SandboxEscalationError when the user rejects, or the request is cancelled while the call is not.
+   */
+  private async askedStandingWrite(
+    toolName: string, exec: ToolExecution, standingPolicy: SandboxExecutionPolicy | undefined,
+  ): Promise<SandboxMode | undefined> {
+    const approval = this.ctx.get('approval')
+    if (standingPolicy?.mode !== 'read-only' || approval === undefined || exec.agent === undefined
+      || approval.effectivePolicy(exec.agent.session) !== 'ask') return undefined
+    const outcome = await approval.request({
+      agent: exec.agent,
+      toolName,
+      callId: exec.callId,
+      reason: `${toolName} needs workspace-write access under read-only mode`,
+      ...exec.signal ? { signal: exec.signal } : {},
+    })
+    switch (outcome) {
+      case 'allowed-once': return 'workspace-write'
+      case 'unavailable': return undefined
+      case 'rejected':
+        throw new SandboxEscalationError(
+          'the user rejected this file change; it was not made, so stop and ask the user how to proceed instead of working around it',
+          'SANDBOX_ESCALATION_REJECTED',
+        )
+      case 'cancelled':
+        exec.signal?.throwIfAborted()
+        throw new SandboxEscalationError('approval for this file change was cancelled', 'SANDBOX_ESCALATION_CANCELLED')
+      default: return assertNever(outcome, 'ApprovalOutcome')
+    }
   }
 
   /**

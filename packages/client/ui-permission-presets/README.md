@@ -35,6 +35,10 @@ A pick submits the `/permission <preset>` command line. The argument-bearing for
 
 When the live catalog withdraws a preset, the composer closes its pending confirmation and shows the Session's current value instead of an unavailable optimistic pick. Every catalog invalidation — the payload-free notification or a connection-generation change — closes an open slash picker or its confirmation without consuming the draft, while publishing the result of a read the picker waits for leaves it open with its failure and retry state; reopening reads the current catalog. A submitted command remains busy until its response settles.
 
+### Mode cycle and plan mode
+
+When the host offers plan mode, the composer picker lists Plan mode after the presets and shows it as the current mode while plan mode is on or entering; choosing it runs `/plan`, and choosing a preset from plan mode runs `/plan off` before any `/permission` switch. Shift+Tab in a composer editor cycles Ask permissions, Auto-accept in workspace, and Plan mode, as Claude Code does, after open editor menus had the key; Bypass permissions joins the cycle only in a Session where the user confirmed it or that runs under it. A Session without a materialized binding, permissions projection, or catalog leaves Shift+Tab to focus traversal. Each mode change highlights the trigger for 1.5 seconds and announces the new label through a polite live region; the trigger tooltip names the shortcut.
+
 ### The Settings row
 
 The row derives its options from the host's dynamic `defaultPreset` enum, uses the same localized built-in labels as the current-session picker, and writes one settings mutation. Current-session-only contributions such as `auto` are absent. The value applies only when a later session is created; changing it never switches or rewrites the current session.

@@ -19,6 +19,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { changesReviewAddress } from '../changes.ts'
 import { ChangesDiffStore } from './changes-diff.ts'
 import { ChangesSummaryStore } from './changes-summary.ts'
@@ -42,6 +43,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 }
 
+/** Document attribute General settings sets while the device hides the Changes card. */
+const HIDE_CHANGES_FLAG = 'data-even-hide-changes'
+
 /** Required services for the tail-slot and tab-type registrations and their dictionaries. */
 export const inject = ['slots', 'locale', 'uiConversation', 'remote', 'remote.session', 'sidebarRightTabs', 'sidebarRight', 'configForms']
 
@@ -60,6 +64,16 @@ export function apply(ctx: ClientContext): void {
     diffs.reset()
   })
   ctx.uiConversation.events.register(deliverablesDefinition)
+  // General settings mirrors the device "Show the Changes card" preference (on by default) onto the document.
+  const showChangesCard: ObservableSnapshot<boolean> = {
+    getSnapshot: () => typeof document === 'undefined' || !document.documentElement.hasAttribute(HIDE_CHANGES_FLAG),
+    subscribe: (listener) => {
+      if (typeof document === 'undefined') return () => {}
+      const observer = new MutationObserver(listener)
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: [HIDE_CHANGES_FLAG] })
+      return () => { observer.disconnect() }
+    },
+  }
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-deliverables: dictionaries')
   ctx.slots.inject(
     'conversation.chat.turnTail',
@@ -70,7 +84,7 @@ export function apply(ctx: ClientContext): void {
       children: { 'deliverables.file.actions': { kind: 'list', scope: 'session' } },
       inject: (): DeliverablesInjected => ({
         hooks: { changesDiff: diffs.state, presentedOpen: opener.state, presentedHost: opener.host, changesSummary: summaries.state,
-          showCodeDiff: ctx.configForms.developerTools.enabled },
+          showCodeDiff: showChangesCard },
         loadChangesDiff: (sessionId, seq, index) => diffs.load(sessionId, seq, index),
         reloadPresentedHost: () => opener.loadHost(),
         loadChangesSummary: (sessionId, seq) => summaries.load(sessionId, seq),

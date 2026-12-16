@@ -185,7 +185,7 @@ export class PendingApproval {
   }
 }
 
-/** Locale lookup supplied by the approval registration. */
+/** Locale lookup and decision channels supplied by the approval registration. */
 export interface ApprovalInjected {
   /**
    * Resolve requester-owned copy in the current UI language.
@@ -193,6 +193,33 @@ export interface ApprovalInjected {
    * @returns text for the active UI language.
    */
   resolveReason(reason: NonNullable<ApprovalPresentationRequest['displayReason']>): string
+  /**
+   * Grant this request and record a Client session rule that grants later requests with the same rule key
+   * in this Session (see {@link approvalRuleKey}).
+   * @param approval - the request being answered.
+   * @returns settlement of the answer.
+   */
+  allowForSession(approval: PendingApproval): Promise<void>
+  /**
+   * Refuse this request, then deliver the user's text to the model as steering input of the running turn, or as
+   * the next queued prompt when the turn no longer accepts steering.
+   * @param approval - the request being answered.
+   * @param text - the user's feedback, already trimmed and non-empty.
+   * @returns settlement of the answer and the delivery.
+   */
+  rejectWithFeedback(approval: PendingApproval, text: string): Promise<void>
+}
+
+/** Tools whose session grant covers every file change, as Claude Code's "allow all edits this session". */
+export const EDIT_TOOLS: ReadonlySet<string> = new Set(['edit', 'write', 'apply_patch', 'str_replace_editor'])
+
+/**
+ * The Client session-rule key of a request: one key for every file-changing tool, else the tool name.
+ * @param toolName - the tool requesting the decision.
+ * @returns the key a session grant records and later requests match.
+ */
+export function approvalRuleKey(toolName: string): string {
+  return EDIT_TOOLS.has(toolName) ? 'edits' : `tool:${toolName}`
 }
 
 /** Full props of the approval composer takeover. */
@@ -225,6 +252,10 @@ export interface ApprovalCardInput {
   onAllow: () => Promise<void>
   /** Refuse this request. */
   onReject: () => Promise<void>
+  /** Session-scoped grant with its caller-localized label; absent when the caller offers none. */
+  session?: { label: string; onAllow: () => Promise<void> }
+  /** Refuse with the user's non-empty feedback text; absent when the caller cannot deliver feedback. */
+  onRejectWithFeedback?: (text: string) => Promise<void>
   /** Persistent choices paired with the remember checkbox; absent when the caller cannot save decisions. */
   remember?: {
     /** Grant persistently when the remember checkbox is checked. */

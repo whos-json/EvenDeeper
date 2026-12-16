@@ -1,21 +1,22 @@
 // @vitest-environment jsdom
 import type { ChatSnapshot, UseChat } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { ApprovalCommand, commandOf } from '../src/client/chat/ApprovalCommand.tsx'
+import { ApprovalCommand, commandOf, detailOf } from '../src/client/chat/ApprovalCommand.tsx'
 
 function props(
   nodes: readonly unknown[],
   callId = 'call-1',
-): PropsRuntime<'conversation.approval.detail'> {
+): ApprovalCommandProps {
   const snapshot = {
     nodes: { values: () => nodes },
   } as unknown as ChatSnapshot
   const useChat = ((selector: (value: ChatSnapshot) => unknown) => selector(snapshot)) as UseChat
-  return { callId, useChat } as PropsRuntime<'conversation.approval.detail'>
+  return { callId, useChat, t: (key: string) => key } as unknown as ApprovalCommandProps
 }
+
+type ApprovalCommandProps = Parameters<typeof ApprovalCommand>[0]
 
 describe('commandOf', () => {
   it('accepts only a non-empty string command from valid JSON arguments', () => {
@@ -62,5 +63,25 @@ describe('ApprovalCommand', () => {
       { kind: 'tool-call', data: { root: { phase: 'start', args: PartialArguments.fromText('{}'), callId: 'call-1', argsRaw: '{}' } } },
     ] as never)} />)
     expect(container.textContent).toBe('')
+  })
+})
+
+describe('detailOf', () => {
+  it('derives an edit or write diff, an apply_patch patch, and otherwise the command', () => {
+    expect(detailOf({ callId: 'c1', name: 'edit', argsRaw: '{"file_path":"a.ts","old_string":"a","new_string":"b"}' }))
+      .toEqual({ kind: 'diff', diffs: [{ path: 'a.ts', oldText: 'a', newText: 'b' }] })
+    expect(detailOf({ callId: 'c1', name: 'write', argsRaw: '{"file_path":"n.md","content":"hi"}' }))
+      .toEqual({ kind: 'diff', diffs: [{ path: 'n.md', oldText: null, newText: 'hi' }] })
+    expect(detailOf({ callId: 'c1', name: 'apply_patch', argsRaw: '{"input":"*** Begin Patch"}' }))
+      .toEqual({ kind: 'patch', patch: '*** Begin Patch' })
+    expect(detailOf({ callId: 'c1', name: 'edit', argsRaw: '{"file_path":"a.ts"}' })).toBeUndefined()
+    expect(detailOf({ callId: 'c1', name: 'pwsh', argsRaw: '{"command":"ls"}' })).toEqual({ kind: 'command', command: 'ls' })
+  })
+
+  it('renders a write diff inside the prompt', () => {
+    const { container } = render(<ApprovalCommand {...props([
+      { kind: 'tool-call', data: { root: { phase: 'start', args: PartialArguments.fromText('{}'), callId: 'call-1', name: 'write', argsRaw: '{"file_path":"notes.md","content":"first line"}' } } },
+    ] as never)} />)
+    expect(container.querySelector('[data-diff]')?.textContent).toContain('first line')
   })
 })

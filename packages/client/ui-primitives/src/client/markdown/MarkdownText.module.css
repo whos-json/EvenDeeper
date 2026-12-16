@@ -317,7 +317,7 @@
 }
 
 /* Inline file mention: the same link language this sheet gives anchors (and
-   thereby URL-promoted inline code) — link-blue at rest, dotted underline only
+   thereby URL-promoted inline code) — accent text at rest, dotted underline only
    on hover/focus. An underline at rest reads badly inside the code chip, where
    it collides with monospace descenders and the pill background. */
 .fileMention {
@@ -327,7 +327,7 @@
   background: none;
   font: inherit;
   font-weight: 500;
-  color: var(--dsw-alias-link);
+  color: var(--ed-accent-text);
   text-decoration: none;
   cursor: pointer;
 }
@@ -339,14 +339,14 @@
 
 .fileMention:focus {
   outline: none;
-  text-decoration: underline dotted var(--dsw-alias-link);
+  text-decoration: underline dotted var(--ed-accent-text);
   text-underline-offset: 3px;
 }
 
 @media (hover: hover) {
   .fileMention:hover {
     outline: none;
-    text-decoration: underline dotted var(--dsw-alias-link);
+    text-decoration: underline dotted var(--ed-accent-text);
     text-underline-offset: 3px;
   }
 }

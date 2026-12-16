@@ -1,13 +1,14 @@
 /** Shared approval presentation; each caller retains its decision policy and answer channel. */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Checkbox, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, Input, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from './contract/slots.ts'
 import css from './ApprovalPanel.module.css'
 import { ApprovalWarning } from './ApprovalWarning.tsx'
 
 /**
- * Render one decision with caller-owned actions and an optional remember toggle.
+ * Render one decision with caller-owned actions, an optional session grant, optional deny-with-feedback text,
+ * and an optional remember toggle. Enter in the feedback field refuses with its text.
  * @param props Request identity, copy, actions and correlated detail.
  * @returns The shared approval card, reset for each request.
  */
@@ -16,11 +17,15 @@ export function ApprovalCard(props: FactoryComponentPropsOf<'conversation.approv
 }
 
 function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card'>) {
-  const { requestKey, title, description, subject, warning, allowLabel, canAnswer, onAllow, onReject, remember, t } = props
+  const {
+    requestKey, title, description, subject, warning, allowLabel, canAnswer, onAllow, onReject, remember, session,
+    onRejectWithFeedback, t,
+  } = props
   const detail = props.callId === undefined ? null : props.renderSlot('conversation.approval.detail', { callId: props.callId })
   const Portal = props.useDocumentPortal()
   const [answered, setAnswered] = useState(false)
   const [remembered, setRemembered] = useState(false)
+  const [feedback, setFeedback] = useState('')
   const waiting = useRef(false)
   const active = useRef(true)
   const composing = useRef(false)
@@ -30,7 +35,10 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
     return () => { active.current = false }
   }, [])
   const currentAllow = remembered && remember !== undefined ? remember.onAllow : onAllow
-  const currentReject = remembered && remember !== undefined ? remember.onReject : onReject
+  const feedbackText = feedback.trim()
+  const currentReject = feedbackText !== '' && onRejectWithFeedback !== undefined
+    ? () => onRejectWithFeedback(feedbackText)
+    : remembered && remember !== undefined ? remember.onReject : onReject
   const answer = useCallback((send: () => Promise<void>): void => {
     if (waiting.current || !canAnswer()) return
     waiting.current = true
@@ -56,13 +64,20 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
   }
   const answerReject = useCallback(() => { answer(currentReject) }, [answer, currentReject])
   const answerAllow = useCallback(() => { answer(currentAllow) }, [answer, currentAllow])
+  const answerSession = useCallback(() => { if (session !== undefined) answer(session.onAllow) }, [answer, session])
+  const feedbackKeydown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    // oxlint-disable-next-line typescript/no-deprecated -- IME 229 covers engines without isComposing.
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+    event.preventDefault()
+    if (feedbackText !== '') answerReject()
+  }
   return (
     <div className={css.root} data-approval-key={requestKey} aria-busy={answered}
       onKeyDown={keydown}
       onKeyUpCapture={() => { compositionEnded.current = false }}
       onCompositionStartCapture={() => { composing.current = true }}
       onCompositionEndCapture={() => { composing.current = false; compositionEnded.current = true }}>
-      <div className={[css.card, subject !== undefined && css.withSubject, remember !== undefined && css.withRemember].filter(Boolean).join(' ')}>
+      <div className={[css.card, subject !== undefined && css.withSubject, remember !== undefined && css.withRemember, session !== undefined && css.withSession].filter(Boolean).join(' ')}>
         <div className={css.strip}><StateDot state={answered ? 'ongoing' : 'warning'} />{t('waiting')}</div>
         <div
           className={css.body}
@@ -92,10 +107,23 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
               onChange={setRemembered}
             />
           )}
+          {onRejectWithFeedback !== undefined && (
+            <div className={css.feedback}><Input
+              value={feedback}
+              disabled={answered}
+              placeholder={t('feedback.placeholder')}
+              aria-label={t('feedback.aria')}
+              onChange={(event) => { setFeedback(event.target.value) }}
+              onKeyDown={feedbackKeydown}
+            /></div>
+          )}
           <div className={css.actions}>
             <Button variant="outline" className={css.reject} disabled={answered} onClick={answerReject}>
-              {t('reject')}
+              {feedbackText !== '' && onRejectWithFeedback !== undefined ? t('rejectWithFeedback') : t('reject')}
             </Button>
+            {session !== undefined && (
+              <Button variant="outline" disabled={answered} onClick={answerSession}>{session.label}</Button>
+            )}
             <Button variant="primary" disabled={answered} onClick={answerAllow}>
               {allowLabel ?? t(remember === undefined ? 'allowOnce' : 'allow')}
             </Button>

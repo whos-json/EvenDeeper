@@ -10,7 +10,8 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { ApprovalPanel } from './ApprovalPanel.tsx'
-import { PendingApproval } from './contract/slots.ts'
+import { approvalRuleKey, PendingApproval, type ApprovalInjected } from './contract/slots.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 export type {
@@ -19,6 +20,7 @@ export type {
   ApprovalDecision,
   ApprovalDetailOwnerProps,
   ApprovalPresentationRequest,
+  ApprovalInjected,
   PendingApproval,
 } from './contract/slots.ts'
 export type { ApprovalKey } from './locales.ts'
@@ -34,16 +36,21 @@ type ClientApprovalNext = Parameters<ApprovalListener>[1]
 type ClientApprovalOutcome = Awaited<ReturnType<ApprovalListener>>
 
 /* jscpd:ignore-start -- Approval and Question intentionally mirror one Remote waterfall lifecycle. */
-/** Present one request until the user answers or its lifetime ends. */
+/**
+ * Present one request until the user answers or its lifetime ends; a request matching a session rule the user
+ * recorded in this Client is granted without a prompt (the Host still logs the ask and the grant).
+ */
 async function answerApproval(
   ctx: ClientContext,
   owner: ClientContext,
   request: ClientApprovalRequest,
   next: ClientApprovalNext,
   registerPendingInteraction: PendingInteractionPublisher<PendingApproval>,
+  sessionRules: ReadonlyMap<SessionId, ReadonlySet<string>>,
 ): Promise<ClientApprovalOutcome> {
   const sessionId = ctx.sessions.scopeOf(owner)
   if (sessionId === undefined) return next()
+  if (sessionRules.get(sessionId)?.has(approvalRuleKey(request.toolName)) === true) return 'allowed-once'
   const pending = new PendingApproval(sessionId, {
     toolName: request.toolName,
     ...(request.callId === undefined
@@ -90,6 +97,25 @@ export function apply(ctx: ClientContext): void {
   const registerPendingInteraction = ctx.uiSession.registerPendingInteraction<PendingApproval>(
     () => 0,
   )
+  // Client memory only: a reload or another Client starts without these grants.
+  const sessionRules = new Map<SessionId, Set<string>>()
+  ctx.effect(() => () => { sessionRules.clear() }, 'ui-approval: session rules')
+  const allowForSession = (approval: PendingApproval): Promise<void> => {
+    const rules = sessionRules.get(approval.sessionId) ?? new Set<string>()
+    rules.add(approvalRuleKey(approval.toolName))
+    sessionRules.set(approval.sessionId, rules)
+    return approval.answer('allowed-once')
+  }
+  const rejectWithFeedback = async (approval: PendingApproval, text: string): Promise<void> => {
+    await approval.answer('rejected')
+    const session = ctx.sessions.binding(approval.sessionId)?.session
+    if (session === undefined) throw new Error('approval feedback: the session is no longer live')
+    const content = [{ type: 'text' as const, text }]
+    const steered = await session.prompt(content, 'steer')
+    if (steered.ok) return
+    const queued = await session.prompt(content, 'queue')
+    if (!queued.ok) throw new Error(`approval feedback was not delivered: ${queued.error.code}: ${queued.error.message}`)
+  }
   ctx.slots.registerFactory({
     name: 'conversation.approval.card', scope: 'session', locale: NS,
     children: { 'conversation.approval.detail': { kind: 'single', scope: 'session' } },
@@ -100,11 +126,13 @@ export function apply(ctx: ClientContext): void {
     select: ({ pendingInteraction }: ComposerChainProps): PendingApproval | null =>
       pendingInteraction instanceof PendingApproval ? pendingInteraction : null,
     locale: NS,
-    inject: () => ({
-      resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => ctx.locale.resolveText(reason),
+    inject: (): ApprovalInjected => ({
+      resolveReason: reason => ctx.locale.resolveText(reason),
+      allowForSession,
+      rejectWithFeedback,
     }),
   }, ApprovalPanel))
   ctx.remote.$on('approval/request', function (request, next) {
-    return answerApproval(ctx, this, request, next, registerPendingInteraction)
+    return answerApproval(ctx, this, request, next, registerPendingInteraction, sessionRules)
   })
 }

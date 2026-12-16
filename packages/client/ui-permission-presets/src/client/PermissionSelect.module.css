@@ -99,3 +99,27 @@
 .chevronOpen {
   transform: rotate(180deg);
 }
+
+/* A mode change highlights the trigger briefly in the accent color. */
+.changed {
+  animation: modeChanged 1500ms ease-out;
+}
+
+@keyframes modeChanged {
+  0%,
+  60% {
+    background: var(--ed-accent-subtle, var(--dsw-alias-interactive-bg-hover));
+    color: var(--ed-accent-text, var(--dsw-alias-label-primary));
+  }
+
+  100% {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .changed {
+    animation: none;
+    color: var(--ed-accent-text, var(--dsw-alias-label-primary));
+  }
+}

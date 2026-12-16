@@ -52,6 +52,12 @@
     },
     {
       "path": "../ui-settings/tsconfig.client.json"
+    },
+    {
+      "path": "../../plan/plan-mode"
+    },
+    {
+      "path": "../shortcuts/tsconfig.client.json"
     }
   ]
 }

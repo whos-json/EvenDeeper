@@ -254,6 +254,31 @@ describe('Session queue commands', () => {
     await ctx.fiber.dispose()
   })
 
+  it('wakes the Agent for parked queued messages once a user cancellation settles', async () => {
+    const { ctx, controller, agent, inbox } = await commandHarness()
+    const first = createUserMessage({ content: [{ type: 'text', text: 'first' }], source: { kind: 'user' } })
+    const second = createUserMessage({ content: [{ type: 'text', text: 'second' }], source: { kind: 'user' } })
+    inbox.append('next-turn', first)
+    inbox.append('next-turn', second)
+    const maintenance = vi.fn((task: (signal: AbortSignal) => Promise<unknown>) => task(new AbortController().signal))
+    Object.assign(agent, { runMaintenance: maintenance })
+    expect(controller.cancel({ sessionId: agent.id })).toEqual({ accepted: true })
+    await vi.waitFor(() => { expect(agent.followup).toHaveBeenCalledWith(second) })
+    expect(inbox.nextTurn).toEqual([first])
+    await ctx.fiber.dispose()
+  })
+
+  it('leaves the queue to input that woke the Agent before the cancellation settled', async () => {
+    const { ctx, controller, agent, inbox } = await commandHarness()
+    inbox.append('next-turn', createUserMessage({ content: [{ type: 'text', text: 'queued' }], source: { kind: 'user' } }))
+    expect(controller.cancel({ sessionId: agent.id })).toEqual({ accepted: true })
+    await vi.waitFor(() => { expect(agent.whenIdle).toHaveBeenCalled() })
+    await Promise.resolve()
+    expect(agent.followup).not.toHaveBeenCalled()
+    expect(inbox.nextTurn).toHaveLength(1)
+    await ctx.fiber.dispose()
+  })
+
   it.each(['continuable', 'seeded-continuable'] as const)(
     'mutates both inbox destinations of a live %s child while its parent is offline',
     async (childMode) => {

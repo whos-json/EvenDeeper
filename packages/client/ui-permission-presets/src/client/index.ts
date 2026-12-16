@@ -47,6 +47,9 @@ import {
   AUTO_REVIEW_PRESET, displayPermissionPreset, FULL_ACCESS_PRESET,
 } from './presentation.ts'
 import { PermissionPresetSettingsController } from './settings-store.ts'
+import { currentMode, installModeCycle, nextMode, planTargetOf, switchMode } from './mode-cycle.ts'
+import type {} from '@deepseek-ai/dsh-plan-mode/client'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 
 export type { PermissionRowInjected, PermissionRowProps } from './PermissionRow.tsx'
 export type { PermissionCatalogState } from './catalog.ts'
@@ -130,9 +133,12 @@ export function apply(ctx: ClientContext): void {
   const t = ctx.locale.bind(PERMISSION_ACCESS_NS)
   const sessionFor = (session: ClientSessionContext): SessionFace | undefined =>
     sessions.binding(session.sessionId)?.session
+  // Sessions where the user confirmed Bypass permissions; only they include it in the Shift+Tab cycle.
+  const fullAccessSessions = new Set<SessionId>()
   const submit = async (sessionId: SessionId, preset: string): Promise<boolean> => {
     const live = sessions.binding(sessionId)?.session
     if (live === undefined) throw new Error('this session is not materialized yet')
+    if (preset === FULL_ACCESS_PRESET) fullAccessSessions.add(sessionId)
     const result = await live.command(`/permission ${preset}`)
     if (!result.ok) {
       throw new Error(`permission switch failed: ${result.error.code}: ${result.error.message}`)
@@ -143,6 +149,43 @@ export function apply(ctx: ClientContext): void {
 
   const catalog = new PermissionCatalogDirectory(ctx)
   ctx.effect(() => () => { catalog.dispose() }, 'ui-permission: process catalog directory')
+
+  /** Switch one Session to a preset or plan mode, leaving plan mode first when needed. */
+  const changeMode = async (sessionId: SessionId, mode: string): Promise<boolean> => {
+    const live = sessions.binding(sessionId)?.session
+    const selection = selectionOf(live)
+    if (live === undefined || selection === undefined) throw new Error('this session is not materialized yet')
+    if (mode === FULL_ACCESS_PRESET) fullAccessSessions.add(sessionId)
+    await switchMode(live, selection.currentValue, planTargetOf(live), mode)
+    return true
+  }
+  const switching = new Set<SessionId>()
+  const cycle = (sessionId: SessionId): boolean => {
+    const live = sessions.binding(sessionId)?.session
+    const selection = selectionOf(live)
+    const options = catalog.store.getSnapshot().value?.options
+    if (live === undefined || selection === undefined || options === undefined) return false
+    if (switching.has(sessionId)) return true
+    const planTarget = planTargetOf(live)
+    const next = nextMode(currentMode(selection.currentValue, planTarget), options.map(option => option.value),
+      planTarget !== undefined, fullAccessSessions.has(sessionId) || selection.currentValue === FULL_ACCESS_PRESET)
+    if (next === undefined) return false
+    switching.add(sessionId)
+    void switchMode(live, selection.currentValue, planTarget, next)
+      .catch((_error: unknown) => {
+        // The trigger keeps showing the projected mode, so a failed switch is visible as no change.
+      })
+      .finally(() => { switching.delete(sessionId) })
+    return true
+  }
+  ctx.inject(['shortcuts'], (scope) => {
+    scope.effect(() => scope.shortcuts.registerFixed({
+      id: 'permission.cycle' as ShortcutCommandId, label: () => t('cycle.label'),
+      keys: scope.shortcuts.describeBinding({ code: 'Tab', modifiers: ['shift'] }).keys,
+      bindings: [{ code: 'Tab', modifiers: ['shift'] }], group: 'input',
+    }), 'ui-permission: fixed mode cycle reference')
+    scope.effect(() => installModeCycle(scope.shortcuts, cycle), 'ui-permission: Shift+Tab mode cycle')
+  })
   ctx.effect(
     // Only an invalidation makes displayed options stale; publishing the result
     // of a read a displayed picker waits for must leave it open with its failure
@@ -179,7 +222,7 @@ export function apply(ctx: ClientContext): void {
     locale: PERMISSION_ACCESS_NS,
     inject: (sessionId: SessionId): PermissionSelectInjected => ({
       hooks: { permissionCatalog: catalog.store },
-      select: preset => submit(sessionId, preset),
+      select: mode => changeMode(sessionId, mode),
     }),
   }, PermissionSelect))
 

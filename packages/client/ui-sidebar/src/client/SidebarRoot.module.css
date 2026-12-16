@@ -324,7 +324,7 @@
   font-size: 18px;
   font-weight: 600;
   line-height: 24px;
-  letter-spacing: 0.04em;
+  letter-spacing: -0.035em;
 }
 
 .fallbackBrandName {
@@ -932,9 +932,5 @@
 .root:not(.collapsed) .newSessionShortcut > * {
   color: var(--ed-on-accent);
 }
-@media (hover: hover) {
-  .root:not(.collapsed) .newSession:hover { filter: brightness(0.92); }
-}
 .root:not(.collapsed) .brandMark img { width: 30px; height: 30px; }
-.brandName { letter-spacing: -0.035em; }
 .root:not(.collapsed) { --dsh-sidebar-label-gap: 9px; }

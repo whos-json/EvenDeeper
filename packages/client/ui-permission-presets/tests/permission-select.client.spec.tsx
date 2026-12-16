@@ -35,6 +35,7 @@ function setup(options: {
   catalog?: PermissionCatalog | null
   locked?: boolean
   select?: (preset: string) => Promise<boolean>
+  plan?: { active: boolean; pending: boolean }
 } = {}) {
   const selection = createSnapshotStore<{ value: PermissionSelection | undefined }>({
     value: 'selection' in options ? options.selection : { currentValue: 'workspace-write' },
@@ -42,8 +43,10 @@ function setup(options: {
   const catalog = createSnapshotStore<PermissionCatalogState>({
     value: options.catalog === undefined ? CATALOG : options.catalog,
   })
-  const useProjection = (_key: string, selector?: (value: unknown) => unknown) =>
-    bindSnapshotSelector(selection)(state => (selector ?? (value => value))(state.value))
+  const plan = createSnapshotStore<{ value: { active: boolean; pending: boolean } | undefined }>({ value: options.plan })
+  const useProjection = (key: string, selector?: (value: unknown) => unknown) => key === 'plan'
+    ? bindSnapshotSelector(plan)(state => (selector ?? (value => value))(state.value))
+    : bindSnapshotSelector(selection)(state => (selector ?? (value => value))(state.value))
   const select = vi.fn(options.select ?? (() => Promise.resolve(true)))
   const props = {
     locked: options.locked ?? false,
@@ -53,7 +56,7 @@ function setup(options: {
     t,
   } as unknown as PermissionSelectProps
   const view = render(<PermissionSelect {...props} />)
-  return { catalog, props, select, selection, view }
+  return { catalog, plan, props, select, selection, view }
 }
 
 function trigger(): HTMLButtonElement {
@@ -61,6 +64,39 @@ function trigger(): HTMLButtonElement {
 }
 
 describe('PermissionSelect', () => {
+  it('lists plan mode when the host offers it and shows it as the current mode', () => {
+    const { select, plan } = setup({ selection: { currentValue: 'workspace-write' }, plan: { active: false, pending: false } })
+    fireEvent.click(trigger())
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual(['询问权限', '工作区内自动接受', '绕过权限', '自动审查EXP', '计划模式'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '计划模式' }))
+    expect(select).toHaveBeenCalledExactlyOnceWith('plan')
+    act(() => { plan.set({ value: { active: true, pending: false } }) })
+    expect(trigger().textContent).toBe('计划模式')
+    expect(trigger().title).toContain('按 Shift+Tab 切换')
+  })
+
+  it('leaves plan mode when the current preset is chosen again', () => {
+    const { select } = setup({ selection: { currentValue: 'workspace-write' }, plan: { active: true, pending: false } })
+    fireEvent.click(trigger())
+    fireEvent.click(screen.getByRole('menuitem', { name: '工作区内自动接受' }))
+    expect(select).toHaveBeenCalledExactlyOnceWith('workspace-write')
+  })
+
+  it('highlights the trigger briefly after the mode changes', () => {
+    vi.useFakeTimers()
+    try {
+      const { selection } = setup({ selection: { currentValue: 'read-only' } })
+      expect(trigger().className).not.toMatch(/changed/)
+      act(() => { selection.set({ value: { currentValue: 'workspace-write' } }) })
+      expect(trigger().className).toMatch(/changed/)
+      act(() => { vi.advanceTimersByTime(1500) })
+      expect(trigger().className).not.toMatch(/changed/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('renders only when both the Session selection and process catalog exist', () => {
     const missingSelection = setup({ selection: undefined })
     expect(missingSelection.view.container.innerHTML).toBe('')
@@ -162,7 +198,7 @@ describe('PermissionSelect', () => {
     expect(trigger().getAttribute('aria-label')).toBe('权限模式，当前：自动审查')
     expect(trigger().textContent).toBe('自动审查')
     expect(trigger().querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2)
-    expect(trigger().getAttribute('title')).toBe('无沙箱运行；每次原生工具调用和 PTC 内层调用前由同一模型进行实验性审查。')
+    expect(trigger().getAttribute('title')).toBe('无沙箱运行；每次原生工具调用和 PTC 内层调用前由同一模型进行实验性审查。\n按 Shift+Tab 切换')
   })
 
   it('revokes open UI when locked or either source disappears', () => {

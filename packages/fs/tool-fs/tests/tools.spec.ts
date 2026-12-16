@@ -34,10 +34,10 @@ import { STREAM_MIN_SIZE } from '../src/read.ts'
 import { formatReadOutput } from '../src/read-render.ts'
 import type { FileReadOutcome } from '../src/read-render.ts'
 import { sessionResolveOptions } from '../src/session-cwd.ts'
-import ApprovalService from '@deepseek-ai/dsh-user-approval'
+import ApprovalService, { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
-import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -329,12 +329,12 @@ describe('read tool', () => {
     expect(text(result)).toContain('tool execution arguments must be losslessly JSON-serializable')
   })
 
-  it('rejects a limit above the cap', async () => {
-    const { ctx } = await setup()
+  it('clamps a limit above the cap instead of rejecting it', async () => {
+    const { ctx, fs } = await setup()
+    fs.files.set('key:a.txt', Array.from({ length: 2001 }, (_, i) => `l${i + 1}`).join('\n'))
     const result = await call(ctx, 'read', { file_path: 'a.txt', limit: 99999 })
-    expect(result.isError).toBe(true)
-    expect(text(result)).toContain('less than or equal to 2000')
-    expect(result.error?.info).toEqual({ name: 'ToolArgsError', code: 'INVALID_ARGS' })
+    expect(result.isError).toBe(false)
+    expect(text(result)).toContain('(Showing lines 1-2000 of 2001. Use offset=2001 to continue.)')
   })
 
   it('rejects a blank file_path', async () => {
@@ -872,9 +872,8 @@ describe('read caps are plugin config', () => {
     const result = await call(ctx, 'read', { file_path: 'a.txt' })
     expect(text(result)).toContain('(Showing lines 1-2 of 4. Use offset=3 to continue.)')
     const overCap = await call(ctx, 'read', { file_path: 'a.txt', limit: 3 })
-    expect(overCap.isError).toBe(true)
-    expect(text(overCap)).toContain('less than or equal to 2')
-    expect(overCap.error?.info).toEqual({ name: 'ToolArgsError', code: 'INVALID_ARGS' })
+    expect(overCap.isError).toBe(false)
+    expect(text(overCap)).toContain('(Showing lines 1-2 of 4. Use offset=3 to continue.)')
     const readSchema = ctx.tools.getAll().find(s => s.name === 'read')
     expect(JSON.stringify(readSchema)).toContain('Defaults to 2.')
   })
@@ -1064,18 +1063,64 @@ describe('sandbox escalation API (write/edit)', () => {
     expect(text(result)).toContain('retry this exact operation once with sandbox_permissions')
   })
 
-  it('keeps read-only denials when an ordinary write includes a blank reason', async () => {
+  it('asks before an ordinary read-only write under the ask policy and stamps workspace-write on a grant', async () => {
+    const { ctx, fs } = await setupConfining({ approval: true })
+    try {
+      const approval = vi.fn((req: { toolName: string; reason?: string }) => {
+        expect(req.toolName).toBe('write')
+        expect(req.reason).toBe('write needs workspace-write access under read-only mode')
+        return Promise.resolve('allowed-once' as const)
+      })
+      ctx.on('approval/request', approval)
+      const result = await call(ctx, 'write', { file_path: 'a.txt', content: 'x', justification: '' },
+        await escalationAgent([{ type: 'sandbox/mode', data: { mode: 'read-only' } }]))
+      expect(result.isError, text(result)).toBe(false)
+      expect(approval).toHaveBeenCalledTimes(1)
+      expect(fs.stamped[0]?.mode).toBe('workspace-write')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it.each(['write', 'edit'] as const)('a rejected read-only %s ask fails closed without mutating', async (tool) => {
+    const { ctx, fs } = await setupConfining({ approval: true })
+    try {
+      ctx.on('approval/request', () => Promise.resolve('rejected' as const))
+      const result = await call(ctx, tool, { file_path: 'a.txt', content: 'x', old_string: 'x', new_string: 'y' },
+        await escalationAgent([{ type: 'sandbox/mode', data: { mode: 'read-only' } }]))
+      expect(result.isError).toBe(true)
+      expect(text(result)).toContain('the user rejected this file change')
+      expect(fs.stamped).toEqual([])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('keeps the read-only denial without prompting when no answerer claims the ask', async () => {
+    const { ctx, fs } = await setupConfining({ approval: true })
+    try {
+      fs.rejectWith = new FsError('denied', 'FS_SANDBOX_DENIED')
+      const result = await call(ctx, 'write', { file_path: 'a.txt', content: 'x' },
+        await escalationAgent([{ type: 'sandbox/mode', data: { mode: 'read-only' } }]))
+      expect(result.isError).toBe(true)
+      expect(text(result)).toContain('[sandbox: file access denied under read-only mode]')
+      expect(fs.stamped[0]?.mode).toBe('read-only')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('keeps the read-only denial without prompting under the never policy', async () => {
     const { ctx, fs } = await setupConfining({ approval: true })
     try {
       const approval = vi.fn(() => Promise.resolve('allowed-once' as const))
       ctx.on('approval/request', approval)
       fs.rejectWith = new FsError('denied', 'FS_SANDBOX_DENIED')
-      const result = await call(ctx, 'write', { file_path: 'a.txt', content: 'x', justification: '' },
-        await escalationAgent([{ type: 'sandbox/mode', data: { mode: 'read-only' } }]))
+      const agent = await escalationAgent([{ type: 'sandbox/mode', data: { mode: 'read-only' } }]) as { session: Session }
+      setApprovalPolicy(agent.session, 'never')
+      const result = await call(ctx, 'write', { file_path: 'a.txt', content: 'x' }, agent)
       expect(result.isError).toBe(true)
       expect(text(result)).toContain('[sandbox: file access denied under read-only mode]')
-      expect(fs.stamped[0]?.mode).toBe('read-only')
-      expect(fs.files.size).toBe(0)
       expect(approval).not.toHaveBeenCalled()
     } finally {
       await ctx.fiber.dispose()

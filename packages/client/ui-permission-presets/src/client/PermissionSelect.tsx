@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconChevronDownOutlineRegular, Menu, PermissionIconAutoReviewMedium, PermissionIconAutoReviewRegular,
+  IconChevronDownOutlineRegular, IconPlanOutlineRegular, Menu, PermissionIconAutoReviewMedium, PermissionIconAutoReviewRegular,
   PermissionIconFullAccessMedium, PermissionIconFullAccessRegular, PermissionIconReadOnlyMedium,
   PermissionIconReadOnlyRegular, PermissionIconWorkspaceWriteMedium, PermissionIconWorkspaceWriteRegular,
   RiskConfirmation,
@@ -22,7 +22,11 @@ import {
   displayPermissionPreset,
   FULL_ACCESS_PRESET as FULL_ACCESS,
 } from './presentation.ts'
+import { currentMode as modeOf, PLAN_MODE } from './mode-cycle.ts'
 import css from './PermissionSelect.module.css'
+
+/** How long the trigger highlights a mode change, as Claude Code briefly shows the new mode. */
+const CHANGE_HIGHLIGHT_MS = 1500
 
 /* Permission glyphs follow currentColor so the trigger and menu rows tint the
    shared product artwork with their own text color. */
@@ -32,6 +36,7 @@ const permissionGlyphs = new Map<string, { menu: ReactNode; trigger: ReactNode }
   ['workspace-write', { menu: <PermissionIconWorkspaceWriteRegular />, trigger: <PermissionIconWorkspaceWriteMedium /> }],
   [FULL_ACCESS, { menu: <PermissionIconFullAccessRegular />, trigger: <PermissionIconFullAccessMedium /> }],
   [AUTO_REVIEW, { menu: <PermissionIconAutoReviewRegular />, trigger: <PermissionIconAutoReviewMedium /> }],
+  [PLAN_MODE, { menu: <IconPlanOutlineRegular />, trigger: <IconPlanOutlineRegular /> }],
 ])
 
 /** Glyph for a permission value and surface; host-configured names outside the design set get none. */
@@ -45,6 +50,7 @@ function permissionLabel(
   t: PermissionSelectProps['t'],
 ): string {
   if (value === AUTO_REVIEW) return t('auto.label')
+  if (value === PLAN_MODE) return t('plan.label')
   return displayPermissionPreset(value, name, key => t(key))
 }
 
@@ -66,8 +72,8 @@ export interface PermissionSelectInjected {
     /** One process catalog shared with the slash popup. */
     permissionCatalog: HostObservable<PermissionCatalogState>
   }
-  /** Submit one current-session preset through the existing command writer. */
-  select: (preset: string) => Promise<boolean>
+  /** Switch the current Session to a preset or plan mode through the existing command writers. */
+  select: (mode: string) => Promise<boolean>
 }
 
 /** Complete props derived from the conversation slot, injected hooks, and locale. */
@@ -80,7 +86,20 @@ export function PermissionSelect({
   locked, select, usePermissionCatalog, useProjection, t,
 }: PermissionSelectProps) {
   const selection = useProjection('permissions')
+  const plan = useProjection('plan')
+  const planTarget = plan === undefined ? undefined : plan.pending ? !plan.active : plan.active
   const catalog = usePermissionCatalog(state => state.value)
+  const shownMode = selection === undefined ? undefined : modeOf(selection.currentValue, planTarget)
+  const [changed, setChanged] = useState(false)
+  const previousMode = useRef(shownMode)
+  useEffect(() => {
+    const previous = previousMode.current
+    previousMode.current = shownMode
+    if (previous === undefined || shownMode === undefined || previous === shownMode) return
+    setChanged(true)
+    const timer = setTimeout(() => { setChanged(false) }, CHANGE_HIGHLIGHT_MS)
+    return () => { clearTimeout(timer) }
+  }, [shownMode])
   const [pick, setPick] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [confirmation, setConfirmation] = useState<string | null>(null)
@@ -119,18 +138,18 @@ export function PermissionSelect({
     /* v8 ignore next -- the menu renders only after the selection and catalog load */
     if (selection === undefined) return
     setOpen(false)
-    if (id === selection.currentValue) return
+    if (id === modeOf(selection.currentValue, planTarget)) return
     if (id === FULL_ACCESS || id === AUTO_REVIEW) {
       setAcknowledged(false)
       setConfirmation(id)
       return
     }
     submit(id)
-  }, [selection, submit])
+  }, [planTarget, selection, submit])
   if (selection === undefined || catalog === null) return null
 
-  const currentValue = pick !== null && catalog.options.some(option => option.value === pick)
-    ? pick : selection.currentValue
+  const currentValue = pick !== null && (pick === PLAN_MODE || catalog.options.some(option => option.value === pick))
+    ? pick : modeOf(selection.currentValue, planTarget)
   const current = catalog.options.find(option => option.value === currentValue)
   const currentLabel = current === undefined
     ? permissionLabel(currentValue, currentValue, t)
@@ -154,6 +173,9 @@ export function PermissionSelect({
       ...icon === undefined ? {} : { icon },
     }
   })
+  if (planTarget !== undefined) {
+    items.push({ id: PLAN_MODE, label: t('plan.label'), icon: permissionGlyph(PLAN_MODE, 'menu') })
+  }
 
 
   const confirmationTitle = confirmation === AUTO_REVIEW
@@ -182,16 +204,17 @@ export function PermissionSelect({
         anchor={
           <button
             type="button"
-            className={css.trigger}
+            className={clsx(css.trigger, changed && css.changed)}
             aria-label={t('mode', { name: currentLabel })}
-            title={current === undefined ? undefined : optionDescription(current, t)}
+            title={[current === undefined ? undefined : optionDescription(current, t), t('cycle.hint')]
+              .filter(Boolean).join('\n')}
             disabled={locked || busy}
             onClick={() => { setOpen(!open) }}
           >
             {permissionGlyph(currentValue, 'trigger') !== undefined && (
               <span className={css.triggerIcon} aria-hidden>{permissionGlyph(currentValue, 'trigger')}</span>
             )}
-            <span className={css.triggerLabel}>{currentLabel}</span>
+            <span className={css.triggerLabel} aria-live="polite">{currentLabel}</span>
             <span className={clsx(css.chevron, open && css.chevronOpen)} aria-hidden>
               <IconChevronDownOutlineRegular />
             </span>

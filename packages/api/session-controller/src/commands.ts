@@ -68,6 +68,25 @@ export function hasPromptContent(content: readonly PromptContentCandidate[]): bo
 }
 
 /**
+ * Wake an Agent whose user cancellation parked queued next-turn messages. Re-routing the last queued message through
+ * `followup` keeps its identity and order: the woken turn runs the earlier queued messages first.
+ * @param agent - the Agent whose turn was cancelled with `keepInbox`.
+ * @returns settlement after the wake was requested or skipped.
+ */
+async function resumeQueue(agent: Agent): Promise<void> {
+  try {
+    await agent.whenIdle().then(() => agent.runMaintenance(() => {
+      const last = agent.inbox.nextTurn.at(-1)
+      if (last !== undefined && agent.inbox.remove(last.id)) agent.followup(last)
+      return Promise.resolve()
+    }))
+  } catch (error: unknown) {
+    // Another activity already owns the Agent (new input woke it, which drains the queue) or the Agent was disposed.
+    void error
+  }
+}
+
+/**
  * Resolve the omitted-`atSeq` default to the latest completed-turn prefix,
  * including standalone events before the next turn begins.
  */
@@ -547,7 +566,8 @@ export class SessionCommandController {
   }
 
   /**
-   * Cancel one live ordinary Agent while retaining pending inbox work.
+   * Cancel one live ordinary Agent while retaining pending inbox work. Once the Agent is idle, queued next-turn
+   * messages wake it in their order, as after Claude Code's interrupt; input that wakes it first drains them instead.
    * @param request - Session whose active Agent turn is cancelled.
    * @returns acknowledgement that cancellation was requested.
    */
@@ -564,6 +584,7 @@ export class SessionCommandController {
       throw apiSessionSubagentOwnershipError(request.sessionId)
     }
     agent.cancel({ kind: 'user' }, { keepInbox: true })
+    void resumeQueue(agent)
     return { accepted: true }
   }
 

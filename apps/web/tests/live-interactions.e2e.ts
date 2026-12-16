@@ -188,7 +188,7 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
 
     const stopButton = page.getByRole('button', { name: 'Interrupt' })
     await stopButton.hover()
-    await page.getByRole('tooltip', { name: 'Interrupt Esc Esc', exact: true }).waitFor()
+    await page.getByRole('tooltip', { name: 'Interrupt Esc', exact: true }).waitFor()
     await stopButton.click()
     await settled
     expect(turnEndReasons(sessionEvents).at(-1)).toBe('aborted')
