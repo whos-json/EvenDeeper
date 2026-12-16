@@ -60,6 +60,11 @@ kind: "package-reference"
 | `verifier` | `false` | 要求协调者在完成委派项前重跑其检查并通过 |
 | `finalizer` | `false` | 用完轮次预算后允许最后一个 worker 把工作带到最佳完整状态 |
 | `brainstorm` | `false` | 在大任务的第一个 worker 之前请求一个只读的方案与陷阱分析智能体 |
+| `exploreBudget` | `0` | coordinate 请求中两次委派之间根智能体允许的 `read`、`grep` 和 `glob` 调用数；`0` 表示不限（建议：4） |
+| `briefMinChars` | `0` | 可修改文件的智能体类型的最短任务说明长度；`0` 表示关闭（建议：200） |
+| `escalateSteps` | `0` | direct 路由超过该步数后，用一条提示建议切换到 coordinate；`0` 表示关闭（建议：25） |
+| `escalateFiles` | `0` | direct 请求编辑该数量的文件后给出同一提示；`0` 表示关闭（建议：6） |
+| `reportMaxChars` | `0` | 进入根上下文的子智能体报告的最大字符数；`0` 表示关闭（建议：2,500） |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-claude-mode)是所有可接受字段及其 JSDoc 的完整来源。
 
@@ -81,6 +86,8 @@ kind: "package-reference"
 ### 协调者护栏
 
 委派的 todo 项只有在其报告的 Evidence 表明检查已运行，或协调者在报告之后运行过通过的 shell 检查时，才能被标记为完成。部分完成的项可再委派 `maxRedelegations` 次；之后工具会拒绝，智能体需告知用户。每个子智能体结束后会有一条报告检查提示说明结论。委派护栏状态保存在内存中，重启后从空开始。
+
+精简协调者检查让小模型的根上下文保持精简，默认全部关闭。`exploreBudget` 在 coordinate 请求用完预算后拒绝根智能体继续调用 `read`、`grep` 和 `glob`，并提示委派一个带精确问题的 `explore` 智能体；任何一次委派都会重置计数，Session ledger 目录中的文件不计入。`briefMinChars` 拒绝发给可修改文件类型的过短任务说明，并给出检查清单：目标、文件或范围、约束、完成标准和验证方式。`escalateSteps` 和 `escalateFiles` 在 direct 请求超过步数或编辑了相应数量的文件时，每个请求追加一条提示，建议改用 todo 计划和 worker。`reportMaxChars` 在较长的子智能体报告进入根之前将其缩短，预算按报告的各标题段分配，并把全文保存到 `<ledger dir>/<session id>/reports/<child session id>.md`。
 
 -----
 
@@ -107,6 +114,7 @@ kind: "package-reference"
 | [`src/types.ts`](src/types.ts) | 内置智能体类型、类型头和子智能体提示组装 |
 | [`src/report.ts`](src/report.ts) | 报告分节与结论 |
 | [`src/coordinator.ts`](src/coordinator.ts) | 每个 Session 的 ledger、护栏和 `ClaudeModeError` |
+| [`src/lean.ts`](src/lean.ts) | 探索预算、任务说明检查清单和 direct 路由升级提示 |
 | [`src/agents.ts`](src/agents.ts) | 自定义智能体文件加载和工具名映射 |
 
 </details>
@@ -133,7 +141,7 @@ kind: "package-reference"
 
 #### Token 影响
 
-每个用户请求的路由提示约 40 到 200 个 token，每个结束的子智能体的报告检查约 40 个 token。子智能体的工具输出从不进入父智能体，只有其最终报告进入。
+每个用户请求的路由提示约 40 到 200 个 token，每个结束的子智能体的报告检查约 40 个 token。子智能体的工具输出从不进入父智能体，只有其最终报告进入；设置 `reportMaxChars` 时报告会被截短到该上限。升级提示每个请求最多一次，约 60 个 token。
 
 #### KV Cache 影响
 
@@ -143,7 +151,8 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **启发式路由** — 分类器只读取请求文本；简短的大请求可能被路由到 `direct`。
+- **启发式路由** — 分类器只读取请求文本；简短的大请求可能被路由到 `direct`，`escalateSteps` 和 `escalateFiles` 只会提示，不会改变路由。
+- **shell 探索不计入预算** — `exploreBudget` 只统计 `read`、`grep` 和 `glob`；根智能体的 `cat`、`rg` 等 shell 命令不计入。
 - **内存中的护栏** — ledger 结论、尝试次数和轮次计数在进程重启后重置。
 - **列出的工具仍可见** — 类型限制会拒绝调用，但不会从子智能体的工具目录中移除工具。
 - **无 worktree 隔离** — worker 共享父智能体的检出目录。

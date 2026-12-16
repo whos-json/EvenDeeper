@@ -80,6 +80,38 @@ export function parseReport(text: string, completed = true): ParsedReport {
 }
 
 /**
+ * Shorten report text to about `max` characters, keeping every headed section:
+ * the text is split at report headings and the budget is shared so short
+ * sections stay whole and long ones are cut, each cut marked with `[…]`.
+ * @param text - the report, possibly with a preamble before its first heading.
+ * @param max - character budget.
+ * @returns the text unchanged when it fits, else the shortened text.
+ */
+export function digestReport(text: string, max: number): string {
+  if (text.length <= max) return text
+  const blocks: string[][] = []
+  for (const line of text.split(/\r?\n/)) {
+    const last = blocks.at(-1)
+    if (last === undefined || HEADING.test(line)) blocks.push([line])
+    else last.push(line)
+  }
+  const allowed = new Map<number, number>()
+  // Joining newlines count against the budget.
+  let remaining = max - (blocks.length - 1)
+  const joined = blocks.map(lines => lines.join('\n'))
+  const order = joined.map((block, index) => ({ index, length: block.length })).sort((a, b) => a.length - b.length)
+  for (const [position, { index, length }] of order.entries()) {
+    const share = Math.min(length, Math.floor(remaining / (order.length - position)))
+    allowed.set(index, share)
+    remaining -= share
+  }
+  return joined.map((block, index) => {
+    const share = allowed.get(index) ?? 0
+    return block.length <= share ? block : `${block.slice(0, Math.max(0, share - 4)).trimEnd()} […]`
+  }).join('\n')
+}
+
+/**
  * Normalize delegated task text so repeats compare equal despite whitespace or case.
  * @param text - task text.
  * @returns lower-case text with collapsed whitespace and no trailing punctuation.

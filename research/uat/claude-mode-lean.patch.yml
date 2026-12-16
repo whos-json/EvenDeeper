@@ -1,0 +1,13 @@
+# UAT overlay: Claude mode with the lean-coordinator checks on (A/B against claude-mode.patch.yml): root exploration budget,
+# worker brief checklist, direct-to-coordinate escalation notice and the worker report digest.
+# Apply after claude-mode.patch.yml. A patch replaces the row's whole config, so every key is restated.
+- id: claude-mode
+  config:
+    provider: spawn
+    toolName: agent
+    maxParallelWorkers: 3
+    exploreBudget: 4
+    briefMinChars: 200
+    escalateSteps: 25
+    escalateFiles: 6
+    reportMaxChars: 2500

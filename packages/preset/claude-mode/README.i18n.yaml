@@ -18,8 +18,8 @@
   en: 4a6f74ea972b8514
   zh: 70052011a65789e6
 /deepseek-ai-dsh-claude-mode/use-this-package/configuration:
-  en: a73993c98f66a23d
-  zh: 451f7d23c36637a5
+  en: 7b86d215c74e0584
+  zh: d23544672ccf620b
 /deepseek-ai-dsh-claude-mode/use-this-package/agent-types:
   en: b0ee57ce585a36ef
   zh: e316e3c89bb04eb5
@@ -27,8 +27,8 @@
   en: 19364ddbff9ea0e7
   zh: 542acc74e6b14336
 /deepseek-ai-dsh-claude-mode/use-this-package/coordinator-guardrails:
-  en: c82c57a8cdf5a6b4
-  zh: 27500025ef104dd9
+  en: cdacae3300881b47
+  zh: 4fce0f987d237f99
 /deepseek-ai-dsh-claude-mode/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: c8011788e17a2cd6
@@ -39,8 +39,8 @@
   en: bd5f35954f8f1321
   zh: 2add7369db85f8a8
 /deepseek-ai-dsh-claude-mode/understand-the-implementation/source-map:
-  en: 56faee02636d5053
-  zh: 5427aee6a24a92e4
+  en: 2d036351fdfc8f84
+  zh: 97e01fe866bd3b35
 /deepseek-ai-dsh-claude-mode/further-exploration:
   en: 237b0aaa9cbe879d
   zh: 922f4ded700bf977
@@ -54,14 +54,14 @@
   en: b3053f086b573db8
   zh: 16b2076bf2b41aae
 /deepseek-ai-dsh-claude-mode/model-experience/the-route-notice/token-effect:
-  en: 62b9394e1b6a3f4b
-  zh: acba331a5766a855
+  en: 86139f5cb0f6bf61
+  zh: 6174e329a31cf5ae
 /deepseek-ai-dsh-claude-mode/model-experience/the-route-notice/kv-cache-effect:
   en: e11880c83440886b
   zh: 8c053294e853eedc
 /deepseek-ai-dsh-claude-mode/known-limitations-and-deferred-work:
-  en: 526ec0c8126ec478
-  zh: bf3be457e69cc93d
+  en: 94c7e5942fc0f9af
+  zh: ac14694d4947a1c6
 /deepseek-ai-dsh-claude-mode/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

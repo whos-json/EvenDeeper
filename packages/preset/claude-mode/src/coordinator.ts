@@ -22,6 +22,8 @@ import { normalizeTask, type ParsedReport, type ReportVerdict } from './report.t
  * - `TOOL_NOT_ALLOWED`: a custom agent called a tool outside its `tools` list.
  * - `LEDGER_TOO_LARGE`: a ledger file write exceeds its size cap.
  * - `COORDINATED_EDIT`: the root agent called a file-editing tool on an enforced coordinate route.
+ * - `EXPLORE_BUDGET`: the root agent spent its exploration budget on a coordinate route without delegating.
+ * - `THIN_BRIEF`: a worker brief is shorter than the configured minimum.
  */
 export type ClaudeModeErrorCode =
   | 'UNKNOWN_AGENT_TYPE'
@@ -34,6 +36,8 @@ export type ClaudeModeErrorCode =
   | 'TOOL_NOT_ALLOWED'
   | 'LEDGER_TOO_LARGE'
   | 'COORDINATED_EDIT'
+  | 'EXPLORE_BUDGET'
+  | 'THIN_BRIEF'
 
 /** Name recorded in the structured error identity of Claude mode refusals. */
 export const CLAUDE_MODE_ERROR_NAME = 'ClaudeModeError'

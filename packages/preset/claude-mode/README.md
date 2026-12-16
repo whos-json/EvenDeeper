@@ -60,6 +60,11 @@ The `claude` preset mounts this row in its delegation group in place of the gene
 | `verifier` | `false` | Require the coordinator to rerun a delegated item's check, and pass, before completing it |
 | `finalizer` | `false` | After the round budget, allow one final worker that brings the work to its best complete state |
 | `brainstorm` | `false` | Ask for one read-only approaches-and-pitfalls agent before the first worker of a large task |
+| `exploreBudget` | `0` | Root `read`, `grep` and `glob` calls allowed on a coordinate request between delegations; `0` is unlimited (suggested: 4) |
+| `briefMinChars` | `0` | Minimum brief length for agent types that can change files; `0` is off (suggested: 200) |
+| `escalateSteps` | `0` | Direct-route steps after which one notice suggests switching to coordinate; `0` is off (suggested: 25) |
+| `escalateFiles` | `0` | Files a direct request may edit before that notice; `0` is off (suggested: 6) |
+| `reportMaxChars` | `0` | Largest subagent report entering the root's context, in characters; `0` is off (suggested: 2,500) |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-claude-mode) is the exhaustive source for every accepted field and its JSDoc.
 
@@ -81,6 +86,8 @@ Markdown files with Claude Code frontmatter in `userAgentsDir` and the project a
 ### Coordinator guardrails
 
 The coordinator cannot mark a delegated todo item completed until its report's Evidence shows a check ran, or the coordinator ran a passing shell check after the report. A partial item can be re-delegated `maxRedelegations` times; after that the tool refuses it and the agent tells the user. A report check notice after each settled child states the verdict. Delegation guardrail state is held in memory and starts empty after a restart.
+
+Lean-coordinator checks keep the root context small for small models and are off by default. `exploreBudget` refuses further root `read`, `grep` and `glob` calls on a coordinate request once the budget is spent, telling the agent to delegate an `explore` agent with one precise question; any delegation resets the count, and files in the Session's ledger directory are exempt. `briefMinChars` refuses a short brief to a type that can change files with a checklist: goal, files or area, constraints, done criteria and how to verify. `escalateSteps` and `escalateFiles` add one notice per request when a direct request passes the step count or edits that many files, suggesting a todo plan and workers. `reportMaxChars` shortens a longer subagent report before it enters the root, sharing the budget across its headed sections, and saves the whole text to `<ledger dir>/<session id>/reports/<child session id>.md`.
 
 -----
 
@@ -107,6 +114,7 @@ The `agent` tool opens the child's first message with a header line such as `[ag
 | [`src/types.ts`](src/types.ts) | Built-in agent types, the type header and child prompt composition |
 | [`src/report.ts`](src/report.ts) | Report sections and verdicts |
 | [`src/coordinator.ts`](src/coordinator.ts) | Per-Session ledger, guardrails and `ClaudeModeError` |
+| [`src/lean.ts`](src/lean.ts) | Exploration budget, brief checklist and direct-route escalation |
 | [`src/agents.ts`](src/agents.ts) | Custom agent file loading and tool name mapping |
 
 </details>
@@ -133,7 +141,7 @@ Each new user request in a root agent is followed by a `<system-reminder>` namin
 
 #### Token effect
 
-A route notice costs roughly 40 to 200 tokens per user request and a report check about 40 tokens per settled child. Child tool output never enters the parent; only the child's final report does.
+A route notice costs roughly 40 to 200 tokens per user request and a report check about 40 tokens per settled child. Child tool output never enters the parent; only the child's final report does, capped at `reportMaxChars` when set. The escalation notice costs about 60 tokens once per request.
 
 #### KV Cache effect
 
@@ -143,7 +151,8 @@ Notices are appended after the request, so earlier messages stay unchanged and r
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Heuristic routing** — the classifier reads only the request text; a terse large request can route to `direct`.
+- **Heuristic routing** — the classifier reads only the request text; a terse large request can route to `direct`, which `escalateSteps` and `escalateFiles` only flag, never reroute.
+- **Shell exploration is not budgeted** — `exploreBudget` counts `read`, `grep` and `glob`; root shell commands such as `cat` or `rg` are not counted.
 - **In-memory guardrails** — ledger verdicts, attempts and round counts reset when the process restarts.
 - **Listed tools stay visible** — type enforcement refuses calls; it does not remove tools from the child's catalog.
 - **No worktree isolation** — workers share the parent's checkout.

@@ -10,10 +10,10 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, freezeMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, ContextFormed, UserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
@@ -25,15 +25,17 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import type {} from '@deepseek-ai/dsh-agent-instructions'
 import { AgentCatalog, type CustomAgent } from './agents.ts'
-import { classifyTurn, type RouteDecision, type TurnRoute } from './classify.ts'
+import { classifyTurn, type RouteDecision } from './classify.ts'
 import { CLAUDE_MODE_ERROR_NAME, ClaudeModeError, CoordinatorLedger, type ClaudeModeErrorCode, type Settlement } from './coordinator.ts'
-import { parseReport } from './report.ts'
+import { briefProblem, TurnBudget } from './lean.ts'
+import { digestReport, parseReport } from './report.ts'
 import { BUILT_IN_AGENT_TYPES, composeChildPrompt, parseTypeHeader, type AgentTypeHeader, type BuiltInAgentType } from './types.ts'
 
 export { classifyTurn, type RouteDecision, type TurnRoute } from './classify.ts'
 export { loadAgents, mapClaudeTools, parseAgentFile, AgentCatalog, type CustomAgent } from './agents.ts'
 export { ClaudeModeError, CLAUDE_MODE_ERROR_NAME, CoordinatorLedger, type ClaudeModeErrorCode, type CoordinatorLimits, type Settlement } from './coordinator.ts'
-export { parseReport, reportSections, normalizeTask, REPORT_FORMAT, REPORT_HEADINGS, type ParsedReport, type ReportVerdict } from './report.ts'
+export { briefProblem, escalationNotice, exploreRefusal, TurnBudget, type LeanLimits } from './lean.ts'
+export { digestReport, parseReport, reportSections, normalizeTask, REPORT_FORMAT, REPORT_HEADINGS, type ParsedReport, type ReportVerdict } from './report.ts'
 export { BUILT_IN_AGENT_TYPES, composeChildPrompt, parseTypeHeader, renderTypeHeader, type AgentAccess, type AgentTypeHeader, type BuiltInAgentSpec, type BuiltInAgentType } from './types.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
@@ -94,6 +96,16 @@ export interface Config {
   finalizer: boolean
   /** Ask the coordinator to delegate one read-only brainstorm before the first worker of a large task. */
   brainstorm: boolean
+  /** Root read, grep and glob calls allowed on a coordinate request between delegations; 0 is unlimited. */
+  exploreBudget: number
+  /** Minimum brief length for agent types that can change files; 0 turns the check off. */
+  briefMinChars: number
+  /** Direct-route steps after which one notice suggests switching to coordinate; 0 turns it off. */
+  escalateSteps: number
+  /** Files a direct request may edit before one notice suggests switching to coordinate; 0 turns it off. */
+  escalateFiles: number
+  /** Largest subagent report entering the root's context, in characters; longer ones are shortened and saved whole; 0 is off. */
+  reportMaxChars: number
 }
 
 export const Config: z<Config> = z.object({
@@ -119,6 +131,11 @@ export const Config: z<Config> = z.object({
   verifier: z.boolean().default(false),
   finalizer: z.boolean().default(false),
   brainstorm: z.boolean().default(false),
+  exploreBudget: z.natural().default(0),
+  briefMinChars: z.natural().default(0),
+  escalateSteps: z.natural().default(0),
+  escalateFiles: z.natural().default(0),
+  reportMaxChars: z.natural().default(0),
 })
 
 const SHELL_TOOLS = new Set(['bash', 'pwsh'])
@@ -126,6 +143,8 @@ const SHELL_TOOLS = new Set(['bash', 'pwsh'])
 const EDIT_TOOLS = new Set(['write', 'edit', 'apply_patch', 'str_replace_editor'])
 /** Runtime tools every agent type keeps: structured output and agent messaging. */
 const RUNTIME_TOOLS = new Set(['structured_output', 'send_message'])
+/** Root tools counted against the exploration budget. */
+const EXPLORE_TOOLS = new Set(['read', 'grep', 'glob'])
 const READ_ONLY_RULES = DEFAULT_READ_ONLY_ALLOW.map(parseRule)
 const FAILED_RUN = /\[(?:exit code: (?!0\])\d+|timed out after|killed by signal)/
 
@@ -264,7 +283,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const reserved = new Set([...builtInNames, ...Object.keys(config.presetTypes)])
   const catalog = new AgentCatalog(reserved, (message) => { ctx.logger.warn(`claude-mode: ${message}`) })
   const ledgers = new WeakMap<Session, CoordinatorLedger>()
-  const routes = new WeakMap<Session, TurnRoute>()
+  const turns = new WeakMap<Session, TurnBudget>()
+  const leanLimits = { exploreBudget: config.exploreBudget, escalateSteps: config.escalateSteps, escalateFiles: config.escalateFiles }
   const limits = {
     maxParallelWorkers: config.maxParallelWorkers,
     maxRedelegations: config.maxRedelegations,
@@ -285,9 +305,15 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
   /** Ledger directory of a Session, relative to its project root. */
   const ledgerDir = (session: Session): string => `${config.ledger.dir}/${session.id}`
-  const ledgerPath = (session: Session, file: 'plan.md' | 'notes.md'): string | undefined => {
+  const ledgerPath = (session: Session, file: string): string | undefined => {
     const cwd = cwdOf(session)
     return cwd === undefined ? undefined : join(projectRoot(cwd), config.ledger.dir, session.id, file)
+  }
+  /** Whether a path lies in the Session's ledger directory (plan, notes and saved reports). */
+  const inLedgerDir = (session: Session, path: unknown): boolean => {
+    const dir = ledgerPath(session, '')
+    if (dir === undefined || typeof path !== 'string') return false
+    return resolve(cwdOf(session) ?? process.cwd(), path).startsWith(resolve(dir) + sep)
   }
   const readLedgerFile = (path: string | undefined, max: number): string => {
     if (path === undefined) return ''
@@ -339,13 +365,21 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       }
       return undefined
     }
+    const turn = turns.get(agent.session)
+    const filePath = (exec.arguments as { file_path?: unknown }).file_path
+    if (turn !== undefined && EXPLORE_TOOLS.has(tool) && !inLedgerDir(agent.session, filePath)
+      && ctx.tools.get(config.toolName, agent) !== undefined) {
+      const refusal = turn.explore(config.toolName)
+      if (refusal !== undefined) return denial(refusal, 'EXPLORE_BUDGET')
+    }
+    if (turn !== undefined && EDIT_TOOLS.has(tool) && typeof filePath === 'string') turn.edited(resolve(cwdOf(agent.session) ?? process.cwd(), filePath))
     const ledgerFile = (path: unknown): boolean => {
       if (!config.ledger.enabled || typeof path !== 'string') return false
       const target = resolve(cwdOf(agent.session) ?? process.cwd(), path)
       return target === ledgerPath(agent.session, 'plan.md') || target === ledgerPath(agent.session, 'notes.md')
     }
-    if (config.enforceCoordination && EDIT_TOOLS.has(tool) && routes.get(agent.session) === 'coordinate'
-      && ctx.tools.get(config.toolName, agent) !== undefined && !ledgerFile((exec.arguments as { file_path?: unknown }).file_path)) {
+    if (config.enforceCoordination && EDIT_TOOLS.has(tool) && turn?.route === 'coordinate'
+      && ctx.tools.get(config.toolName, agent) !== undefined && !ledgerFile(filePath)) {
       return denial(`This request is on the coordinate route, so \`${exec.name}\` is refused here to keep this conversation lean. `
         + `Delegate the change to \`${config.toolName}\` with subagent_type worker and todo set to the item, or tell the user why it cannot be delegated.`, 'COORDINATED_EDIT')
     }
@@ -383,13 +417,22 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const decision = await next()
     if (decision.kind === 'reject' || signal.aborted || !isRoot(agent) || ctx.tools.get(config.toolName, agent) === undefined) return decision
     const added: UserMessage[] = []
+    const messages = config.reportMaxChars === 0
+      ? decision.messages
+      : decision.messages.map(message => digestSettlement(agent.session, message))
     const request = decision.messages
       .filter(message => message.source.kind === 'user')
       .map(message => textOf(message.content))
       .join('\n')
       .trim()
     const route = request === '' ? undefined : classifyTurn(request, config.largeTextChars)
-    if (route !== undefined) routes.set(agent.session, route.route)
+    let turn = turns.get(agent.session)
+    if (route !== undefined) {
+      if (turn === undefined) turns.set(agent.session, turn = new TurnBudget(leanLimits))
+      turn.start(route.route)
+    }
+    const escalation = turn?.step(config.toolName)
+    if (escalation !== undefined) added.push(notice(escalation, 'Claude mode: direct request grew large; coordinate suggested'))
     if (config.routeReminder && route !== undefined) {
       const text = routeNotice(route, config, config.ledger.enabled ? ledgerDir(agent.session) : undefined)
       added.push(notice(text, `Claude mode route: ${route.route} (${route.signals.join(', ')})`))
@@ -399,8 +442,28 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const counts = settled.map(item => item.verdict).join(', ')
       added.push(notice(settlementNotice(settled, config.maxRedelegations), `Subagent report check: ${counts}`))
     }
-    return added.length === 0 ? decision : { ...decision, messages: [...decision.messages, ...added] }
+    return added.length === 0 && messages === decision.messages ? decision : { ...decision, messages: [...messages, ...added] }
   }, { prepend: true })
+
+  /** Shorten a long subagent settlement to `reportMaxChars`, saving the whole text to the ledger directory first. */
+  const digestSettlement = (session: Session, message: UserMessage): UserMessage => {
+    if (message.source.kind !== 'subagent-settled') return message
+    const text = textOf(message.content)
+    if (text.length <= config.reportMaxChars) return message
+    const path = ledgerPath(session, `reports/${message.source.senderSessionId}.md`)
+    let saved = 'the full text could not be saved'
+    if (path !== undefined) {
+      try {
+        mkdirSync(dirname(path), { recursive: true })
+        writeFileSync(path, text)
+        saved = `the full text is in ${relative(cwdOf(session) ?? process.cwd(), path).replaceAll('\\', '/')}; read it only if a detail you need is missing`
+      } catch (error) {
+        ctx.logger.warn(`claude-mode: cannot save the full subagent report to ${path}: ${String(error)}`)
+      }
+    }
+    const digest = `${digestReport(text, config.reportMaxChars)}\n[Report shortened from ${text.length} to about ${config.reportMaxChars} characters; ${saved}.]`
+    return freezeMessage({ ...message, content: [{ type: 'text', text: digest }] })
+  }
 
   ctx.systemPrompt.context({
     name: 'claude-mode:agents',
@@ -484,9 +547,12 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const type = args.subagent_type.trim().toLowerCase()
       const resolved = resolveType(type, parent.session)
       const worker = resolved.header.access.kind !== 'read-only'
+      const thin = worker ? briefProblem(args.prompt, config.briefMinChars, config.ledger.enabled) : undefined
+      if (thin !== undefined) throw new ClaudeModeError(thin, 'THIN_BRIEF')
       const ledger = ledgerOf(parent.session)
       const task = args.todo?.trim() || args.prompt
       const mode = ledger.admit(task, worker)
+      turns.get(parent.session)?.delegated()
       let context = ''
       if (config.ledger.enabled && type !== 'explore') {
         const plan = readLedgerFile(ledgerPath(parent.session, 'plan.md'), config.ledger.planMaxChars)
