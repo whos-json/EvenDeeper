@@ -90,7 +90,7 @@ Read these pages when the package-level contract is not enough.
 
 #### What the model sees
 
-One required runtime-context line for every request of an Agent, also when optional runtime context is off. `<path>` is the Session's directory, or the selected execution host's directory while `ctx.toolExecHosts` reports that the model cannot switch hosts. It is JSON-quoted and never interpolated, so `{{name}}` in a directory name stays literal, and a prompt-assembly transform cannot remove or replace the line.
+One required runtime-context line for every request of an Agent, also when optional runtime context is off. `<path>` is the Session's directory, or the selected execution host's directory while `ctx.toolExecHosts` reports that the model cannot switch hosts. It is JSON-quoted and never interpolated, so `{{name}}` in a directory name stays literal, and a prompt-assembly transform cannot remove or replace the line. Only with `environment: true` and no selected execution host, one more optional runtime-context line follows: `<platform>` is Node's `process.platform`, the shell clause is absent when neither `bash` nor `pwsh` is visible to the Agent, a repository without commits ends with `, no commits.` instead of the last-commit clause, commit subjects are cut at 120 characters, and a failed git command gives the second form.
 
 ##### Runtime-context line
 
@@ -100,17 +100,15 @@ Current working directory: "<path>".
 
 ##### Environment entry
 
-Only with `environment: true` and no selected execution host. `<platform>` is Node's `process.platform`; the shell clause is absent when neither `bash` nor `pwsh` is visible to the Agent. The git sentence is one of the three forms below.
-
 ```markdown
 Platform: <platform>. Shell tool: <bash|pwsh>. Git snapshot at session start (not updated as you work): branch "<branch>", <clean|N uncommitted changes>, last commit "<subject>".
 ```
 
-```markdown
-Git: not a git repository, or git is unavailable.
-```
+##### Environment entry without git
 
-A repository without commits ends with `, no commits.` instead of the last-commit clause. Commit subjects are cut at 120 characters.
+```markdown
+Platform: <platform>. Shell tool: <bash|pwsh>. Git: not a git repository, or git is unavailable.
+```
 
 #### Token effect
 

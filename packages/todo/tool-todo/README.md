@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-tool-todo` gives the agent a structured task list to plan with: break multi-step work into concrete tasks, mark active work, and check items off as they finish. The list survives across turns and reopened sessions, so the agent and UI always see the latest plan. One flag controls parallel `in_progress` items, an opt-in `continueUntilDone` flag keeps the turn going while todos are open, and an opt-in `reminder` policy (disabled by default) injects a bounded excerpt of the current list after unchanged assistant steps and, when configured, nudges toward a first list. Each update replaces the whole list, and only the owning agent session can change it.
+`dsh-tool-todo` gives the agent a structured task list to plan with: break multi-step work into concrete tasks, mark active work, and check items off as they finish. The list survives across turns and reopened sessions. One flag controls parallel `in_progress` items, an opt-in `continueUntilDone` flag keeps the turn going while todos are open, and an opt-in `reminder` policy (disabled by default) injects a bounded excerpt of the current list after unchanged assistant steps and, when configured, nudges toward a first list. Each update replaces the whole list, and only the owning agent session can change it.
 
 ## Table of Contents
 
@@ -225,12 +225,14 @@ Append-only; the reminder follows the reusable request prefix. A later reminder 
 
 Only with `continueUntilDone: true`, a stop attempt with open items appends one steered user-role message to the same turn. The open-task JSON is cut at 8192 characters. After three stalls the first line is replaced by the blocker request.
 
-##### Continuation templates
+##### Continuation template
 
 ```markdown
 Continue the current request. Execute and verify the remaining work before stopping. Update todo_write with the full list. Respect cancellation, scope and approvals. Never clear an unresolved task to exit.
 Open tasks: <JSON array of open item contents>
 ```
+
+##### Blocker template
 
 ```markdown
 No further progress. Report the concrete blocker and unfinished tasks. Do not claim success.

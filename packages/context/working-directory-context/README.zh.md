@@ -90,7 +90,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-Agent 的每次请求都有一行必需的运行时上下文，关闭可选运行时上下文时也不例外。`<path>` 是 Session 的目录；当 `ctx.toolExecHosts` 报告模型无法切换主机时，则是所选执行主机上的目录。路径使用 JSON 引号且从不插值，因此目录名中的 `{{name}}` 保持字面值，提示词组装中的变换也无法删除或替换这一行。
+Agent 的每次请求都有一行必需的运行时上下文，关闭可选运行时上下文时也不例外。`<path>` 是 Session 的目录；当 `ctx.toolExecHosts` 报告模型无法切换主机时，则是所选执行主机上的目录。路径使用 JSON 引号且从不插值，因此目录名中的 `{{name}}` 保持字面值，提示词组装中的变换也无法删除或替换这一行。仅在 `environment: true` 且未选定执行主机时，后面还有一行可选的运行时上下文：`<platform>` 是 Node 的 `process.platform`，Agent 既看不到 `bash` 也看不到 `pwsh` 时没有 shell 子句，没有提交的仓库以 `, no commits.` 结尾、代替最后一次提交子句，提交标题截断为 120 个字符，git 命令失败时给出第二种形式。
 
 ##### 运行时上下文行
 
@@ -100,17 +100,15 @@ Current working directory: "<path>".
 
 ##### 环境条目
 
-仅在 `environment: true` 且未选定执行主机时出现。`<platform>` 是 Node 的 `process.platform`；Agent 既看不到 `bash` 也看不到 `pwsh` 时没有 shell 子句。git 句子是下面三种形式之一。
-
 ```markdown
 Platform: <platform>. Shell tool: <bash|pwsh>. Git snapshot at session start (not updated as you work): branch "<branch>", <clean|N uncommitted changes>, last commit "<subject>".
 ```
 
-```markdown
-Git: not a git repository, or git is unavailable.
-```
+##### 无 git 的环境条目
 
-没有提交的仓库以 `, no commits.` 结尾，代替最后一次提交子句。提交标题截断为 120 个字符。
+```markdown
+Platform: <platform>. Shell tool: <bash|pwsh>. Git: not a git repository, or git is unavailable.
+```
 
 #### Token 影响
 

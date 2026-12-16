@@ -13,8 +13,12 @@ Windows · Claude Desktop 19.9903.1 · Claude Code 2.1.345 · DeepSeek Harness 0
 本简报早于 fork 的 Claude Code 对等工作。当前状态：
 
 - 每项改动、默认值、文件和验证方式：[docs/CHANGES-FROM-DSH.zh.md](../docs/CHANGES-FROM-DSH.zh.md)。
-- 行为 UAT：15 个脚本化用例，每次运行使用全新 git 仓库，所有条件使用同一个本地模型，每个用例 5 次（Claude Code 为 3 次）（[用例](uat/cases.mjs)、[运行器](uat/run.mjs)、[报告](uat/report-ab.md)）。通过率：base 73%（95% Wilson 62–82%），EvenDeeper 92%（84–96%），同一模型上的 Claude Code CLI 93%（82–98%）。这些运行早于 read-before-edit、权限规则、抖动检测和压缩清单。
+- 行为 UAT：15 个脚本化用例，每次运行使用全新 git 仓库，所有条件使用同一个本地模型，每个用例 5 次（Claude Code 为 3 次）（[用例](uat/cases.mjs)、[运行器](uat/run.mjs)、[报告](uat/report-ab.md)）。通过率：base 73%（95% Wilson 62–82%），EvenDeeper 92%（84–96%），同一模型上的 Claude Code CLI 93%（82–98%）。这些运行早于 read-before-edit、权限规则、抖动检测、压缩清单、规划提示、persona 新增内容、工具表面改动和 32,000 token 的默认输出。重跑待进行。
 - 同一任务上与 Claude Code 的请求级对比：[forensics/request-audit.md](forensics/request-audit.md)。长期项目对比及 harness 因素：[forensics/claude-vs-dsh.md](forensics/claude-vs-dsh.md)。
+- 列出前 8 项差距的 harness 分层审计：[HARNESS-LAYERS.md](HARNESS-LAYERS.md)。
+- 困难基准套件，18 个用例，验证器已针对正确解和错误解检查过，尚未打分：[uat/hard-cases.mjs](uat/hard-cases.mjs)。
+- 网页工具包研究，包括本地 `web_fetch` 缺少 SSRF 防护这一发现（修复进行中）：[web-toolkit/RESEARCH.md](web-toolkit/RESEARCH.md)。
+- 发布前要做 A/B 测试的想法：[HERMES.md](HERMES.md)（Hermes Agent 的长时运行机制）和 [PAPERS.md](PAPERS.md)（九篇 harness 论文）。
 - [证据台账](LEDGER.md) · [能力研究](CAPABILITIES.md) · [设置对照](SETTINGS-PARITY.md)
 
 <a id="follow-one-request-through-the-system"></a>

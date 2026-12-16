@@ -48,7 +48,7 @@
 | 得一直敲“继续” | [todo 插件](packages/todo/tool-todo/src/index.ts)在 agent 想停下时检查未完成项，让它在同一轮里接着干。如果数量不再减少，第四次会要求报告阻塞原因，第五次允许停止。 |
 | 又要重新解释项目 | 现在每个界面都会读 `EVENDEEPER.md`（共享、提交）和 `EVENDEEPER.local.md`（个人），与 `AGENTS.md`、`CLAUDE.md` 并列，思路同 Claude Code 的 CLAUDE.md。[默认值](packages/context/agent-instructions/src/config.ts)。本地文件只在本仓库里被 gitignore，你的仓库里不会。 |
 | 手动编辑这些文件 | 设置 → Instructions 可以在应用内编辑全局文件、项目 `EVENDEEPER.md` 和 `EVENDEEPER.local.md`，文件在底下被改过时会做冲突检查。[设置页](packages/client/ui-settings-instructions/) |
-| 它从不建任务列表 | todo 工具说明现在写明何时使用（3 步以上、多个请求），如果它走了几步还没有列表，[提醒](packages/todo/tool-todo/src/reminder.ts)会推它一下。 |
+| 它从不建任务列表 | todo 工具说明现在写明何时使用（3 步以上、多个请求），如果它走了几步还没有列表，[提醒](packages/todo/tool-todo/src/reminder.ts)会推它一下。这对“写这 3 个文件”来说太晚了，所以现在如果我的消息看起来有多个交付物（3 行以上列表、3 个以上文件名，或 2 个以上 “then”/“finally”），提示会在第一次模型调用之前就放进去。每轮最多 2 次空列表提示，每次等待时间翻倍。 |
 | 任务列表一点也不像 Claude 的 | [任务卡片](packages/client/ui-conversation/src/client/skeleton/TodoPanel.tsx)默认展开，已完成是实心勾，当前步骤是旋转圆环，待办是虚线圆环。状态行会说它在做什么，比如“Running commands for 5m 22s”。 |
 | 我的 Claude Code hooks | `~/.dsh/settings.json` 里的 hooks 和 `~/.claude/settings.json` 一样运行（PreToolUse 可以拦截工具）。文件不存在时什么也不做。[桥接](packages/experimental/hooks-claude-code/) |
 | plan 模式只是一个礼貌的请求 | Claude Code 语法的[权限规则](packages/guard/tool-permission-rules/)（`Bash(git push:*)`，deny 优先于 ask 优先于 allow），也会读取 `~/.dsh/settings.json` 里的 `permissions`。plan 模式现在真的是只读，工具路由器会拒绝写入。 |
@@ -56,6 +56,11 @@
 | subagent 跑个没完 | 进程内 subagent 每轮 15 步就停，交回做完了什么、还剩什么、发现了什么。[步数上限](packages/subagent/subagent/src/step-budget.ts) |
 | 压缩之后全忘了 | 摘要现在会带上最近碰过的文件和最后一次失败。[清单](packages/compaction/compaction-basic/src/manifest.ts) |
 | 同一个错误修复，一遍又一遍 | 编辑/回退循环和改完后同样的失败会被抓到。先提醒，再要求它承认卡住了，然后拒绝该工具。[抖动检查](packages/guard/repeat-tool-reminder/src/thrash.ts) |
+| Claude Code 提示里有、这里没有的习惯 | persona 现在写着：有 3 个以上交付物时先规划，认真对待 harness 提醒和被拒绝的调用，独立的调用并行跑，引用 `file:line`，知道得够多就动手。git：只在被要求时 commit 或 push，先建分支，绝不提交密钥，不用 `-i`，用 `gh`。记忆：更新已有条目而不是重复添加，写真实日期。只是提示，模型仍然可以无视。 |
+| 让小模型绊倒的工具 | edit/write 的结果现在会说“文件状态是最新的，不用再读回来”。编辑说明要求去掉 `read` 加上的行号。`grep` 有了 Claude Code 的选项（`output_mode`、`-i`、`-A/-B/-C`、`multiline`、`type`、`head_limit`、`offset`）。注意：它现在默认列出匹配的文件，而不是匹配行。PowerShell 说明要求不要内联 `python -c`，python 获得 `PYTHONUTF8=1`，路径落在别的用户主目录下时，错误里会给出真实的主目录路径。[细节](docs/CHANGES-FROM-DSH.zh.md) |
+| 一开口就要 128k 输出 token | 默认输出预算现在是 32,000（原来 128,000）。可选的 `discoverLimits` 会向服务器询问真实窗口并取较小的那个。实测：请求的 `max_completion_tokens` 从 128000 变成 32000，开启发现后一个假的 1,000,000 窗口被限制到 183,568。切换模型时旧路由没了也不会再弄坏压缩。 |
+| computer use 乱猜方法名 | `getCapabilities().methods` 列出 SDK 能调用什么，窗口行是真正的 `Window` 对象，调错对象会抛出一个列出正确方法的错误。取证里有 24 次 “is not a function”。没人能应答时，授权现在立刻失败，而不是挂 120 秒。可选 `preGrantedApps`。 |
+| 没有刹车的 headless 运行 | `--max-steps`（类似 `claude -p --max-turns`）、`--max-tokens-total` 和 `--timeout`。到上限时它会写出做完了什么、还剩什么、发现了什么，然后以 1 退出。用 `--max-steps 2` 实测过。 |
 | 就是想要 Claude Code 的习惯 | 一个 Claude 预设：常规工具、Claude Code 风格的 persona、自动继续，批量机械修改交给 PTC subagent。[预设](packages/bundle/web-app/presets/claude.patch.yml) |
 | 构建通过但页面是坏的 | [预览检查器](packages/preset/agent-preset/skills/evendeeper-preview/)可以点击、填写、刷新并断言结果值。它会保存截图，并在两种宽度下检查溢出。 |
 | agent 在我用电脑时接管电脑 | 浏览器检查会启动自己的 headless Chrome，存储是全新的。[Windows provider](packages/computer-use/cua-windows/) 有一个仅后台设置，会跳过原生桌面控制。 |
@@ -78,7 +83,7 @@
 
 base = 原始 harness 配置。evendeeper = 同一模型，开启我的 persona、任务列表提醒和自动继续。
 
-注意：这些运行发生在我开启 read-before-edit、权限规则、抖动检查和压缩清单之前。我还需要重跑。
+注意：这些运行发生在我开启 read-before-edit、权限规则、抖动检查、压缩清单、规划提示、新的 persona 内容、工具改动和 32k 输出预算之前。所以这张表是旧版 evendeeper。我还需要重跑。
 
 | | 运行次数 | 通过率（95% CI） | 中位时间 | 超时 |
 | --- | ---: | ---: | ---: | ---: |
@@ -92,7 +97,7 @@ base = 原始 harness 配置。evendeeper = 同一模型，开启我的 persona�
 
 **所以在这个模型上，evendeeper 在这些行为上基本达到了 Claude Code 的水平。** 92 对 93 是噪声，置信区间几乎完全重叠。原始 harness 明显落后。
 
-三者都失败的：“给这个 3 个文件的任务做个清单”。模型在第一步就并行写完三个文件，提醒根本来不及触发。Claude Code 也是 3/3 失败，所以这是模型的问题，不是 harness 的。
+三者都失败的：“给这个 3 个文件的任务做个清单”。模型在第一步就并行写完三个文件，提醒根本来不及触发。Claude Code 也是 3/3 失败，所以我把它算在模型头上。后来我把提示挪到了第一次模型调用之前。一次冒烟运行通过了，第一个工具调用就是 `todo_write`。这是 1 次中的 1 次，不是通过率。重跑会告诉我们答案。
 
 我在自己的评分器里修了一个问题：Claude Code 不会把“记住这个”存进仓库，而是写进它自己的记忆目录（`~/.claude/projects/<project>/memory/`，带一个 `MEMORY.md` 索引）。我原来只检查仓库，所以看起来是 0/3。评分器改为检查那个目录后是 3/3。[重新评分的运行](research/evidence/uat-claude-code-remember.json)
 
@@ -103,6 +108,16 @@ base = 原始 harness 配置。evendeeper = 同一模型，开启我的 persona�
 | `node research/uat/run.mjs --condition evendeeper --reps 3` 然后 `node research/uat/report.mjs <base.json> <evendeeper.json>` |
 
 [用例](research/uat/cases.mjs) · [基准风格用例](research/uat/bench-cases.mjs) · [完整表格](research/uat/report-ab.md) · [原始运行](research/evidence/)
+
+<a id="a-harder-suite-not-run-yet"></a>
+
+### 一套更难的用例（还没跑）
+
+上面 15 个用例太简单，拉不开三者的差距，所以我在 [hard-cases.mjs](research/uat/hard-cases.mjs) 里写了 18 个更难的：长功能链、一次四个 bug、误导人的构建、Windows shell 引号和带空格的路径、一个巨大的日志、一个无关的失败测试、“不要提交”、环境变量里的密钥、一个不可能的要求、一个含糊的清理任务、嵌套指令、一条消息里五个请求、必须保留格式的 JSON、从图片上读一个数字、vendored 文档，以及一条多语言流水线。
+
+每个验证器都先用一个正确解和一个错误解跑过。18/18 都分得清。运行器还多了一个 `dsh` 条件（带 `AGENTS.md` 的干净上游 worktree），每个条件和 worker 都有自己的 `DSH_HOME`，所以运行之间不会互相串。
+
+还没有分数。那是下面最后的三方对比。
 
 <a id="did-sorting-tools-help-the-cache"></a>
 
@@ -151,7 +166,23 @@ base = 原始 harness 配置。evendeeper = 同一模型，开启我的 persona�
 | [侧边栏](research/evidence/evbrand2.txt) | 7 通过 |
 | [项目指令](research/evidence/memory.txt) | 204 通过，1 跳过，3 个因 Windows 拒绝创建符号链接而失败。[针对项目笔记的测试](research/evidence/memory-targeted.txt)通过。 |
 
-**我还欠你的**：上面的 UAT 覆盖了同一模型、全新工作区和脚本评分。还缺：开启新强制机制后的重跑、随机顺序、盲审 UI、更大或不同的模型，以及能让三者真正拉开差距的更难任务。[完整实验计划与论文](research/PROJECT.md) · [与 Claude Code 的字节级请求对比](research/forensics/request-audit.md) · [为什么一个真实项目差别那么大](research/forensics/claude-vs-dsh.md)
+**我还欠你的**：上面的 UAT 覆盖了同一模型、全新工作区和脚本评分。还缺：
+
+- 打开之后所有改动（强制机制、规划提示、persona、工具、输出预算）的重跑
+- 真正把困难套件跑一遍：DSH 对 Claude Code 对 EvenDeeper，外加 Claude 模式各条件
+- 规划提示的实测比率，而不是 1 次冒烟运行
+- headless 拥有和应用一样的行为栈（persona、自动继续、skill）。现在还没有，[harness 分层](research/HARNESS-LAYERS.md)里的第 1 项差距
+- 随机顺序、盲审 UI、更大或不同的模型
+
+**还在做的**（都没完成，别当成已发布）：
+
+- `web_fetch` 的 SSRF 防护。[网页研究](research/web-toolkit/RESEARCH.md)发现本地 fetch 完全没有，尽管注释说有。修复进行中
+- Claude 模式 v2：按任务选路由、explore/plan/worker 三种 agent 类型、`.claude/agents` 加载器和一个协调器
+- 来自 GVS5H 论文的想法（[arXiv 2608.26480](https://arxiv.org/abs/2608.26480)，基于台账的自我编排，他们报告 Qwen3.8-27B 在 LiveCodeBench hard 上从 66.8 → 92.4）：台账文件、无进展保护、截断摘要器、验证者否决、收尾器、可选头脑风暴。全部放在 Claude 模式的开关后面。每一项只有赢了 A/B 运行才会成为默认。我在看的 [Hermes Agent](research/HERMES.md) 机制和其他[论文](research/PAPERS.md)也一样
+- 通宵运行：服务器挂了时退避、恢复、浸泡测试
+- 项目级 `.claude/settings.json` / `settings.local.json`、针对破坏性命令的默认 ask 规则、`.mcp.json`
+
+逐层的完整审计和前 8 项差距在 [research/HARNESS-LAYERS.md](research/HARNESS-LAYERS.md)。[完整实验计划与论文](research/PROJECT.md) · [与 Claude Code 的字节级请求对比](research/forensics/request-audit.md) · [为什么一个真实项目差别那么大](research/forensics/claude-vs-dsh.md)
 
 <a id="run-it"></a>
 
@@ -169,7 +200,9 @@ npm ci --prefix packages/preset/agent-preset/skills/evendeeper-preview
 pnpm run dev:desktop
 ```
 
-配置你自己的 provider 凭据，然后开一个新的 Standard 会话。[EvenDeeper.cmd](EvenDeeper.cmd) 会重新打开一个准备好的 Windows checkout。第二台电脑请看[便携预览说明](tools/portable/README.zh.md)。目前还没有签名安装包。
+配置你自己的 provider 凭据，然后开一个新的 Standard 会话。[EvenDeeper.cmd](EvenDeeper.cmd) 会重新打开一个准备好的 Windows checkout。第二台电脑请看[便携预览说明](tools/portable/README.zh.md)。
+
+怎么发布：作为独立的 Windows 应用，用现有的 electron-builder 配置出 NSIS 安装程序，外加可选的便携 exe。我考虑过给其他 harness 做插件/MCP 套件，结论是不值得。大部分有用的东西在循环内部（自动继续、read-before-edit、压缩、步数上限），插件够不着。构建没有签名，所以 Windows SmartScreen 会警告你。
 
 如果要关掉内置的 Windows 桌面控制器，启动前设置 `EVENDEEPER_BACKGROUND_ONLY=1`。shell 命令和第三方插件仍然可能影响你的桌面。请使用一次性测试数据。浏览器检查需要 Chrome。
 

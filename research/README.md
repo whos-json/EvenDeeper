@@ -12,8 +12,12 @@ The strongest finding is how closely Desktop connects the model's decisions to a
 This brief predates the fork's Claude Code parity work. Current state:
 
 - Every change, its default, files and verification: [docs/CHANGES-FROM-DSH.md](../docs/CHANGES-FROM-DSH.md).
-- Behavior UAT: 15 scripted cases in fresh git repositories, same local model for all conditions, 5 runs per case (3 for Claude Code) ([cases](uat/cases.mjs), [runner](uat/run.mjs), [report](uat/report-ab.md)). Pass rate: base 73% (95% Wilson 62–82%), EvenDeeper 92% (84–96%), Claude Code CLI on the same model 93% (82–98%). These runs predate read-before-edit, permission rules, thrash detection and the compaction manifest.
+- Behavior UAT: 15 scripted cases in fresh git repositories, same local model for all conditions, 5 runs per case (3 for Claude Code) ([cases](uat/cases.mjs), [runner](uat/run.mjs), [report](uat/report-ab.md)). Pass rate: base 73% (95% Wilson 62–82%), EvenDeeper 92% (84–96%), Claude Code CLI on the same model 93% (82–98%). These runs predate read-before-edit, permission rules, thrash detection, the compaction manifest, the planning nudge, the persona additions, the tool-surface changes and the 32,000-token output default. A rerun is pending.
 - Request-level comparison with Claude Code on the same tasks: [forensics/request-audit.md](forensics/request-audit.md). Long-project comparison and harness factors: [forensics/claude-vs-dsh.md](forensics/claude-vs-dsh.md).
+- Harness-layer audit with the top 8 gaps: [HARNESS-LAYERS.md](HARNESS-LAYERS.md).
+- Hard benchmark suite, 18 cases with verifiers checked against correct and wrong solutions, not yet scored: [uat/hard-cases.mjs](uat/hard-cases.mjs).
+- Web toolkit research, including the finding that the local `web_fetch` lacks SSRF protection (fix in progress): [web-toolkit/RESEARCH.md](web-toolkit/RESEARCH.md).
+- Ideas to A/B test before they ship: [HERMES.md](HERMES.md) (Hermes Agent long-run mechanisms) and [PAPERS.md](PAPERS.md) (nine harness papers).
 - [Evidence ledger](LEDGER.md) · [capability study](CAPABILITIES.md) · [settings parity](SETTINGS-PARITY.md)
 
 ## Follow one request through the system

@@ -21,8 +21,8 @@
   en: b7fd8e41c06a15de
   zh: 0215d5d5730cb985
 /changes-from-deepseek-harness/changes-by-implementation-area/task-list-and-continuation:
-  en: 9dac395dd7c2a805
-  zh: c96deca38950c73e
+  en: 8934b428e55701c4
+  zh: 5380b54d4bf38fa5
 /changes-from-deepseek-harness/changes-by-implementation-area/hooks:
   en: c3342653638a2129
   zh: 1a9ea63e9bb11e4a
@@ -33,29 +33,38 @@
   en: b380db515e336416
   zh: 1e40743087d584df
 /changes-from-deepseek-harness/changes-by-implementation-area/context-compaction-caching-thinking:
-  en: 0be2c061d6123cee
-  zh: 0ec0ce9c54190d8e
+  en: 7cbb50ef93ac4d9d
+  zh: 30672dca34a136ac
 /changes-from-deepseek-harness/changes-by-implementation-area/loop-control:
   en: 14cbf9c029303b42
   zh: 6fe375397ba217da
 /changes-from-deepseek-harness/changes-by-implementation-area/modes-and-tools:
-  en: e10b9987fc114638
-  zh: c16b982e0c741e1e
+  en: 971b096cbba68218
+  zh: d4ccc72779a550cd
 /changes-from-deepseek-harness/changes-by-implementation-area/preview-verification-and-background-work:
   en: c81afc8fa40fbace
   zh: 9e1d4d627270b2b3
+/changes-from-deepseek-harness/changes-by-implementation-area/computer-use:
+  en: 1897f9dbb0912ecd
+  zh: b7f434fc2ca29648
+/changes-from-deepseek-harness/changes-by-implementation-area/headless-runs:
+  en: 90851764341fc64e
+  zh: 2a8e7fa74899bedd
 /changes-from-deepseek-harness/changes-by-implementation-area/settings-and-client-ui:
   en: f671a86c9aab0cbb
   zh: 51d448680f7885d7
 /changes-from-deepseek-harness/changes-by-implementation-area/packaging-and-tools:
-  en: 1817633134cce836
-  zh: 52482454038fe82a
+  en: efece1547e4e10bf
+  zh: c4f801cc36aa98a3
+/changes-from-deepseek-harness/changes-by-implementation-area/in-progress:
+  en: 82656f4f7d64db65
+  zh: afbc46290e6dadc9
 /changes-from-deepseek-harness/individual-improvements-and-bug-fixes:
   en: 5539e16da7909476
   zh: dae8aecd72e8df9b
 /changes-from-deepseek-harness/measured-effect:
-  en: 753b849b9066242a
-  zh: 9f7fdce09b2fc0d1
+  en: a13e0be7307d00ef
+  zh: c02126ae655c9e77
 /changes-from-deepseek-harness/porting-the-changes-to-other-harnesses:
   en: 1e4a957b999b514f
   zh: 711d34e9d7459901
@@ -93,11 +102,11 @@
   en: 25f966bec2268250
   zh: 9526de7b430f45e2
 /changes-from-deepseek-harness/related-topics/known-gaps-vs-claude-code:
-  en: a0e88359380d684e
-  zh: 18c8db71f0c8fc4a
+  en: 09c7ec4bf2e428ca
+  zh: dc96f1d3d144f099
 /changes-from-deepseek-harness/related-topics/security-notes:
-  en: 01568f5c9b363407
-  zh: efca2b51c03346d5
+  en: 679ba63ff8733f5a
+  zh: 8c1f31df94786801
 /changes-from-deepseek-harness/related-topics/model-dependence:
   en: 600b7f643310628d
   zh: 4e2ab35bf0612642

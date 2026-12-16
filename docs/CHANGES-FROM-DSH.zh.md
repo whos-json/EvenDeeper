@@ -218,7 +218,7 @@
 尚未完成；列在这里，免得被当成已发布。
 
 - **Claude 模式 v2：** 按任务自适应路由、explore、plan 和 worker 三种 agent 类型、`.claude/agents` 加载器以及协调器。
-- **来自 GVS5H 的基于台账的自我编排**（[arXiv 2608.26480](https://arxiv.org/abs/2608.26480)；论文报告 Qwen3.8-27B 在 LiveCodeBench hard 上从 66.8 提升到 92.4）：台账文件、无进展保护、截断摘要器、验证者否决、收尾器以及可选的头脑风暴步骤，在 Claude 模式中以开关形式构建。每一项只有在 A/B 基准中胜出才会成为默认。Hermes Agent 的机制也在研究中，将接受同样的检验。
+- **来自 GVS5H 的基于台账的自我编排**（[arXiv 2608.26480](https://arxiv.org/abs/2608.26480)；论文报告 Qwen3.8-27B 在 LiveCodeBench hard 上从 66.8 提升到 92.4）：台账文件、无进展保护、截断摘要器、验证者否决、收尾器以及可选的头脑风暴步骤，在 Claude 模式中以开关形式构建。每一项只有在 A/B 基准中胜出才会成为默认。Hermes Agent 的机制（[HERMES.md](../research/HERMES.md)）和其他论文（[PAPERS.md](../research/PAPERS.md)）也在研究中，将接受同样的检验。
 - **通宵可靠性：** 服务中断退避、恢复和浸泡测试。
 - **网页工具包**（[研究](../research/web-toolkit/RESEARCH.md)）。关键发现：本地 `web_fetch` 没有 SSRF 防护，尽管注释声称有。修复进行中。
 - **项目设置：** 用于 hooks 和权限的 `.claude/settings.json` 与 `.claude/settings.local.json`、针对破坏性命令的默认 ask 规则，以及 `.mcp.json` 支持。

@@ -218,7 +218,7 @@ This reference lists every behavior EvenDeeper adds to or changes in DeepSeek Ha
 Not finished; listed so nobody reads them as shipped.
 
 - **Claude mode v2:** task-adaptive routing, explore, plan and worker agent types, a `.claude/agents` loader and a coordinator.
-- **Ledger-based self-orchestration from GVS5H** ([arXiv 2608.26480](https://arxiv.org/abs/2608.26480); the paper reports Qwen3.8-27B on LiveCodeBench hard going from 66.8 to 92.4): ledger files, a no-progress guard, a cut-off summarizer, a verifier override, a finalizer and an optional brainstorm step, built behind switches in Claude mode. Each becomes a default only if it wins an A/B benchmark. Hermes Agent mechanisms are being researched for the same treatment.
+- **Ledger-based self-orchestration from GVS5H** ([arXiv 2608.26480](https://arxiv.org/abs/2608.26480); the paper reports Qwen3.8-27B on LiveCodeBench hard going from 66.8 to 92.4): ledger files, a no-progress guard, a cut-off summarizer, a verifier override, a finalizer and an optional brainstorm step, built behind switches in Claude mode. Each becomes a default only if it wins an A/B benchmark. Hermes Agent mechanisms ([HERMES.md](../research/HERMES.md)) and other papers ([PAPERS.md](../research/PAPERS.md)) are being researched for the same treatment.
 - **Overnight reliability:** outage backoff, resume and a soak test.
 - **Web toolkit** ([research](../research/web-toolkit/RESEARCH.md)). Key finding: the local `web_fetch` has no SSRF protection, although comments say it does. A fix is in progress.
 - **Project settings:** `.claude/settings.json` and `.claude/settings.local.json` for hooks and permissions, default ask rules for destructive commands, and `.mcp.json` support.

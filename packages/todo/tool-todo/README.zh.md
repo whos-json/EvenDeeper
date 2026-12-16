@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-tool-todo` 为 agent（智能体）提供一份可用于规划的结构化任务列表：把多步工作拆成具体任务、标记正在进行的工作、完成后逐项勾掉。列表跨轮次、跨重新打开的会话持续存在，agent 与 UI 始终看到最新计划。一个开关控制是否允许多个任务同时 `in_progress`，可选的 `continueUntilDone` 开关在仍有未完成 todo 时让轮次继续，可选的 `reminder` 策略（默认关闭）则在列表未更新且经历指定条数 assistant 步骤后注入有界列表片段，并在配置后提示建立第一份列表。每次更新整体替换列表，只有拥有该列表的 agent 会话才能修改。
+`dsh-tool-todo` 为 agent（智能体）提供一份可用于规划的结构化任务列表：把多步工作拆成具体任务、标记正在进行的工作、完成后逐项勾掉。列表跨轮次、跨重新打开的会话持续存在。一个开关控制是否允许多个任务同时 `in_progress`，可选的 `continueUntilDone` 开关在仍有未完成 todo 时让轮次继续，可选的 `reminder` 策略（默认关闭）则在列表未更新且经历指定条数 assistant 步骤后注入有界列表片段，并在配置后提示建立第一份列表。每次更新整体替换列表，只有拥有该列表的 agent 会话才能修改。
 
 ## 目录
 
@@ -231,6 +231,8 @@ This request lists several deliverables. Before your first other tool call, call
 Continue the current request. Execute and verify the remaining work before stopping. Update todo_write with the full list. Respect cancellation, scope and approvals. Never clear an unresolved task to exit.
 Open tasks: <JSON array of open item contents>
 ```
+
+##### 阻碍报告模板
 
 ```markdown
 No further progress. Report the concrete blocker and unfinished tasks. Do not claim success.

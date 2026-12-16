@@ -1,8 +1,8 @@
 # change inventory (working notes for the docs)
 
-source of truth for docs/CHANGES-FROM-DSH.md. upstream base = commit 3a529451 (DeepSeek Harness 0.3.0-rc.2 import). the three committed fork commits are 8d26cb26, 07b0db66, fbb1dfc1. everything under "this session" is uncommitted in the working tree.
+source of truth for docs/CHANGES-FROM-DSH.md. upstream base = the commit `Import upstream Harness 0.3.0-rc.2 snapshot`. the three committed fork commits follow it on main (desktop preview, case study, portable host verification). everything under "this session" is uncommitted in the working tree.
 
-## committed fork work (8d26cb26 / 07b0db66 / fbb1dfc1)
+## committed fork work (the three commits after the upstream import)
 
 - branding: "DeepSeek Harness" → "EvenDeeper" in user strings, CLI, SDK, MCP OAuth client_name, codex clientInfo, harness identity line ("You are an AI agent powered by EvenDeeper."), harness-dev-context legacy prefixes (old logged prompts may no longer match), model catalog refusals. provider-neutral copy ("provider account", "Provider search API") in 8 locales. package names, `dsh` CLI, `dsh:` scheme, DSH_* env, ~/.dsh, x-deepseek-harness- headers unchanged. new icons (anglerfish).
 - anthropic cache retention default `short` in pi-ai adapter (packages/llm/llm-pi-ai/src/cache-options.ts) — mirrors Claude Code prompt caching.
@@ -83,3 +83,60 @@ source of truth for docs/CHANGES-FROM-DSH.md. upstream base = commit 3a529451 (D
 - forensics: research/forensics/claude-vs-dsh.md (assetto corsa vs dsh project), research/forensics/request-audit.md (byte-level request diff).
 - snapshot refresh on macOS/Linux needed (minimal-image-compaction; web snapshots that write files now hit read-before-edit).
 - optimisation pass after everything else.
+
+## 2026-12-16 (later) — next round, uncommitted
+
+### computer use (packages/computer-use/cua)
+- cua.getCapabilities().methods lists SDK-callable names; app.getWindows() rows are Window objects (row.getScreenshot()); wrong-object calls throw a TypeError naming the valid methods (forensics: 24 "is not a function").
+- consent fails fast with APP_APPROVAL_UNAVAILABLE under approval policy never or with no answerer (was a 120 s hang). new opt-in preGrantedApps. 1505 tests pass.
+
+### task list (packages/todo/tool-todo)
+- reminder.promptNudge: multi-deliverable detection (≥3 list lines / ≥3 distinct file names / ≥2 sequencing words) puts the plan nudge before the first model call.
+- reminder.emptyListMaxPerTurn (default 2) with doubling back-off between empty-list reminders.
+- on in web-app + sdk-preset standard/ptc/claude presets and the UAT overlay.
+- smoke: multi-step-plan (0/5 in every condition before) passed 1/1 with todo_write as the first tool call. single run, not a rate.
+
+### persona (standard/ptc/claude presets)
+- planning rule unconditional for 3+ deliverables; harness reminders / denied calls / parallel calls / file:line / act-when-ready line.
+- git line: commit/push only when asked, branch first, no secrets, no -i, gh.
+- memory: update instead of duplicate, absolute dates. claude preset dropped "one focused step at a time". prompt-only.
+
+### context
+- working-directory-context: optional `environment` entry (platform, shell tool, session-start git snapshot) + gitTimeoutMs; system-prompt context order ENVIRONMENT 105.
+- decision: NOT on in shipped headless (timestamped / OS-specific text breaks headless golden tests). on in research/uat/evendeeper.patch.yml together with time-context.
+- headless parity (persona, continuation, skills) is an open gap: research/HARNESS-LAYERS.md gap 1.
+
+### output budget (packages/llm/llm-pi-ai, compaction-basic)
+- default maxTokens 128,000 → 32,000. pi-ai already clamps to window − prompt − margin (tests pin it).
+- opt-in discoverLimits: GET /models once (max_model_len, max_context_length, n_ctx, meta.n_ctx, meta.n_ctx_train; architecture.input_modalities), window = min(configured, reported).
+- live: stock request max_completion_tokens 32000 (was 128000); with discovery + configured 1,000,000 window the request clamped to 183,568.
+- compaction-basic: summary falls back to the destination route when the previous route is gone after a model switch (fixed MODEL_SWITCH_COMPACTION_FAILED, forensic F7).
+- known gap: windows ≤65,536 with default 64k headroom log "no pressure budget".
+
+### tool surface
+- edit/write results end with "(file state is current in your context — no need to read it back)"; old_string guidance strips read line-number prefixes.
+- grep: output_mode (files_with_matches default — behaviour change), -i, -A/-B/-C, multiline, type, head_limit, offset.
+- bash-local Git Bash detection (resolve.ts findGitBash, bashPath) — not enabled in bundles on win32 yet (pending integration).
+- pwsh guidance: no inline python -c, use a script file or here-string; node file.test.js under the sandbox; git mechanics in shell tool descriptions; PYTHONUTF8=1 / PYTHONIOENCODING=utf-8 for bash and pwsh.
+- wrong-user home path hint on FS_NOT_FOUND for read / read_image / edit / write.
+- skipped: hiding sandbox params under approval never (needs a core registry change, moves the cache prefix).
+
+### headless budgets (packages/bundle/headless)
+- --max-steps (≈ claude -p --max-turns), --max-tokens-total, --timeout. Done/Remaining/Findings partial report; final.reason max_steps / max_tokens_total / timeout; exit 1. 157 tests; live --max-steps 2 verified.
+
+### research
+- research/HARNESS-LAYERS.md: layer matrix + top 8 gaps.
+- research/uat/hard-cases.mjs: 18 cases (long-horizon, recovery, windows-shell, large-output, scope-safety, honesty, ambiguity, memory-instructions, planning, read-before-edit, image, docs-research, multi-language). every verifier self-tested against a correct and a wrong solution (18/18). runner: dsh condition (pristine upstream worktree, AGENTS.md mapping), DSH_HOME per condition/worker, binary fixtures.
+- research/web-toolkit/RESEARCH.md: web_fetch had no SSRF protection despite comments claiming it. fix in progress (web agent).
+- GVS5H (arXiv 2608.26480, ledger-based self-orchestration; Qwen3.8-27B LiveCodeBench hard 66.8→92.4): ledger files, no-progress guard, cut-off summarizer, verifier override, finalizer, optional brainstorm — being built behind switches in claude mode, default only if it wins an A/B. Hermes Agent mechanisms researched for the same A/B.
+
+### decisions
+- ship as its own windows exe: NSIS installer + optional portable exe via the existing electron-builder setup. cross-harness plugin/MCP kit judged not worth it (most gains live inside the loop). unsigned builds trigger SmartScreen.
+
+### in progress (not done)
+- claude mode v2 (task-adaptive routing, explore/plan/worker agent types, .claude/agents loader, coordinator).
+- overnight reliability (outage backoff, resume, soak test).
+- web toolkit.
+- project-level .claude/settings*.json + default ask rules for destructive commands; .mcp.json support.
+- final 3-way benchmark (DSH vs Claude Code vs EvenDeeper, plus claude mode conditions).
+- UAT rerun: published numbers predate all of the above.
