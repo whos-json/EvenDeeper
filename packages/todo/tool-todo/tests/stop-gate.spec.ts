@@ -165,4 +165,29 @@ describe('stop gate through the agent loop', () => {
     expect(gateNotices(agent)).toHaveLength(2)
     expect(adapter.requests).toHaveLength(3)
   })
+
+  it('asks once for a requirements re-check after a substantial change, only when review is on', async () => {
+    const dir = tempDir()
+    const steps = (): Responses => [
+      toolCallResponse('w1', 'write', { file_path: join(dir, 'a.txt'), content: 'x' }),
+      toolCallResponse('w2', 'write', { file_path: join(dir, 'b.txt'), content: 'y' }),
+      textResponse('Done.'),
+      textResponse('Checked every requirement.'),
+    ]
+    const reviewed = await run(await harness({ enabled: true, review: true }), 'Implement the spec', steps())
+    const notices = gateNotices(reviewed.agent)
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toContain('requirements re-check')
+    expect(reviewed.adapter.requests).toHaveLength(4)
+    const off = await run(await harness({ enabled: true }), 'Implement the spec', steps())
+    expect(gateNotices(off.agent)).toEqual([])
+  })
+
+  it('skips the re-check for a short one-file change', async () => {
+    const { agent } = await run(await harness({ enabled: true, review: true }), 'Fix the typo', [
+      toolCallResponse('w1', 'write', { file_path: join(tempDir(), 'a.txt'), content: 'x' }),
+      textResponse('Done.'),
+    ])
+    expect(gateNotices(agent)).toEqual([])
+  })
 })

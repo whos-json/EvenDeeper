@@ -86,6 +86,12 @@ export interface StopGateConfig {
    * ran after it; defaults to true.
    */
   checks?: boolean
+  /**
+   * Whether the first stop of a substantial change turn (two or more files changed, or a request of
+   * 300+ characters) asks once for a requirements re-check against the request and any
+   * spec it names; defaults to false.
+   */
+  review?: boolean
   /** Gate reminders per turn before the stop is allowed; defaults to 1. */
   maxRetries?: number
   /** Milliseconds one parse child may run before it is skipped; defaults to 5000. */
@@ -138,6 +144,7 @@ export const Config: z<Config> = z.object({
     enabled: z.boolean().default(false),
     parse: z.boolean().default(true),
     checks: z.boolean().default(true),
+    review: z.boolean().default(false),
     maxRetries: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(1),
     parseTimeoutMs: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(5_000),
   }).default({}),

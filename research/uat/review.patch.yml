@@ -1,0 +1,17 @@
+# UAT overlay: the stop gate with the requirements re-check (TUNING.md T1), on top of evendeeper.patch.yml.
+# Recopy the tool-todo config from evendeeper.patch.yml if that row changes: a patch row replaces the whole config.
+- id: tool-todo
+  name: '@deepseek-ai/dsh-tool-todo'
+  config:
+    allowParallelInProgress: true
+    continueUntilDone: true
+    reminder:
+      enabled: true
+      emptyListIntervalSteps: 1
+      promptNudge: true
+    stopGate:
+      enabled: true
+      parse: true
+      checks: true
+      review: true
+      maxRetries: 2

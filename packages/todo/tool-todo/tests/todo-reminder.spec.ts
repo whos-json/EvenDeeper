@@ -191,7 +191,7 @@ describe('Todo update reminder scheduling', () => {
         emptyListMaxPerTurn: 2,
         promptNudge: false,
       },
-      stopGate: { enabled: false, parse: true, checks: true, maxRetries: 1, parseTimeoutMs: 5_000 },
+      stopGate: { enabled: false, parse: true, checks: true, maxRetries: 1, parseTimeoutMs: 5_000, review: false },
     })
     expect(() => ToolTodo.Config({ allowParallelInProgress: true, stopGate: { maxRetries: 0 } })).toThrow()
     for (const intervalSteps of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {

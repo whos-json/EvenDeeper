@@ -26,6 +26,8 @@ export interface ResolvedStopGateConfig {
   parse: boolean
   /** Hold a stop whose latest project check command failed with no later command. */
   checks: boolean
+  /** Ask once for a requirements re-check on the first stop of a substantial change turn. */
+  review: boolean
   /** Gate reminders per turn before the stop is allowed. */
   maxRetries: number
   /** Milliseconds one `node --check` or `py_compile` child may run before it is skipped. */
@@ -56,6 +58,13 @@ const SYNTAX_ERROR = /SyntaxError|IndentationError|TabError/
 const TERMINATE_GRACE_MS = 1_000
 /** Retained bytes of a parse child's output. */
 const PARSE_OUTPUT_BYTES = 16 * 1024
+/** Request length from which a one-file change still counts as substantial for the review check. */
+export const REVIEW_MIN_REQUEST_CHARS = 300
+/** The review finding: re-check every requirement, the edge cases models skip most, against the code. */
+const REVIEW_FINDING = 'requirements re-check: re-read the original request and any spec or README it names. '
+  + 'List every requirement, including edge cases (empty, missing and invalid input, error messages and exit codes, '
+  + 'aliases and special values, limits and performance targets). Check each one against the code by running it, '
+  + 'not by reading your own tests, and fix any gap. If all hold, say which ones you checked'
 /** Characters of one failure line quoted in the reminder. */
 const DETAIL_CHARS = 300
 
@@ -63,6 +72,9 @@ const DETAIL_CHARS = 300
 interface TurnState {
   turn: number
   editIntent: boolean
+  /** Total characters of user request text seen this turn. */
+  requestChars: number
+  reviewed: boolean
   /** Latest content per changed file path; null for a deleted file. */
   files: Map<string, string | null>
   lastCheck: { command: string; exitCode: number } | undefined
@@ -195,11 +207,14 @@ export function installStopGate(ctx: Context, config: ResolvedStopGateConfig): v
   ctx.on('agent/pre-step', ({ agent, turn, messages }, next) => {
     let state = turns.get(agent)
     if (state?.turn !== turn) {
-      state = { turn, editIntent: false, files: new Map(), lastCheck: undefined, ranAfterCheck: false, retries: 0 }
+      state = { turn, editIntent: false, requestChars: 0, reviewed: false, files: new Map(), lastCheck: undefined, ranAfterCheck: false, retries: 0 }
       turns.set(agent, state)
     }
     for (const message of messages) {
-      if (message.source.kind === 'user' && asksForChanges(userText(message))) state.editIntent = true
+      if (message.source.kind !== 'user') continue
+      const text = userText(message)
+      state.requestChars += text.length
+      if (asksForChanges(text)) state.editIntent = true
     }
     return next()
   })
@@ -228,6 +243,12 @@ export function installStopGate(ctx: Context, config: ResolvedStopGateConfig): v
     if (config.parse) failures.push(...await parseFailures(state.files, signal))
     if (config.checks && state.lastCheck !== undefined && state.lastCheck.exitCode !== 0 && !state.ranAfterCheck) {
       failures.push(`the last project check \`${state.lastCheck.command.slice(0, DETAIL_CHARS)}\` exited ${state.lastCheck.exitCode} and was not rerun`)
+    }
+    const substantial = state.files.size >= 2
+      || (state.files.size >= 1 && state.requestChars >= REVIEW_MIN_REQUEST_CHARS)
+    if (config.review && !state.reviewed && state.editIntent && substantial) {
+      state.reviewed = true
+      failures.push(REVIEW_FINDING)
     }
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the parse checks are awaited.
     if (failures.length === 0 || signal.aborted) return

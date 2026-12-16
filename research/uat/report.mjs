@@ -22,6 +22,17 @@ const median = (xs) => {
   const m = s.length >> 1
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
+/** Partial credit from the first "a/b" in a run's notes (complex cases put "hidden 27/31" first); pass/fail when absent. */
+const credit = x => {
+  const m = (x.notes ?? []).join(' ').match(/(\d+)\/(\d+)/)
+  return m && Number(m[2]) > 0 ? Number(m[1]) / Number(m[2]) : (x.pass ? 1 : 0)
+}
+/** All tokens a condition spent (fresh input + output; cache reads excluded) divided by the runs it solved. */
+const tokensPerSolved = records => {
+  const solved = records.filter(x => x.pass).length
+  const spent = records.reduce((a, x) => a + (x.usage?.inputTokens ?? 0) + (x.usage?.outputTokens ?? 0), 0)
+  return solved ? Math.round(spent / solved) : Infinity
+}
 const pct = x => `${Math.round(x * 100)}%`
 const ci = ([lo, hi]) => `${pct(lo)}–${pct(hi)}`
 
@@ -29,22 +40,23 @@ const ids = [...new Set(reports.flatMap(r => r.records.map(x => x.id)))]
 const by = (report, id) => report.records.filter(x => x.id === id)
 
 console.log(`Model: ${reports[0].model} · revision ${reports[0].revision.slice(0, 8)}${reports[0].dirty ? ' + working tree' : ''} · ${reports[0].reps} reps per case\n`)
-console.log(`| Case | Behaviour | ${conditions.map(c => `${c} pass`).join(' | ')} | ${conditions.map(c => `${c} median s / tools`).join(' | ')} |`)
-console.log(`| --- | --- | ${conditions.map(() => '---:').join(' | ')} | ${conditions.map(() => '---:').join(' | ')} |`)
+console.log(`| Case | Behaviour | ${conditions.map(c => `${c} pass`).join(' | ')} | ${conditions.map(c => `${c} credit`).join(' | ')} | ${conditions.map(c => `${c} median s / tools`).join(' | ')} |`)
+console.log(`| --- | --- | ${conditions.map(() => '---:').join(' | ')} | ${conditions.map(() => '---:').join(' | ')} | ${conditions.map(() => '---:').join(' | ')} |`)
 for (const id of ids) {
   const rows = reports.map(r => by(r, id))
   const behaviour = rows.find(r => r.length)?.[0].behaviour ?? ''
   const passes = rows.map(r => `${r.filter(x => x.pass).length}/${r.length}`)
   const cost = rows.map(r => `${Math.round(median(r.map(x => x.ms)) / 1000)} / ${median(r.map(x => x.toolCalls))}`)
-  console.log(`| ${id} | ${behaviour} | ${passes.join(' | ')} | ${cost.join(' | ')} |`)
+  const credits = rows.map(r => r.length ? pct(r.reduce((a, x) => a + credit(x), 0) / r.length) : '—')
+  console.log(`| ${id} | ${behaviour} | ${passes.join(' | ')} | ${credits.join(' | ')} | ${cost.join(' | ')} |`)
 }
 
-console.log('\n| Condition | Runs | Pass rate (95% Wilson) | Median s | Median tool calls | Median output tokens | Timeouts | Mean steps |')
-console.log('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
+console.log('\n| Condition | Runs | Pass rate (95% Wilson) | Mean credit | Tokens per solved | Median s | Median tool calls | Median output tokens | Timeouts | Mean steps |')
+console.log('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
 for (const [i, r] of reports.entries()) {
   const k = r.records.filter(x => x.pass).length
   const n = r.records.length
-  console.log(`| ${conditions[i]} | ${n} | ${pct(k / n)} (${ci(wilson(k, n))}) | ${Math.round(median(r.records.map(x => x.ms)) / 1000)} | ${median(r.records.map(x => x.toolCalls))} | ${median(r.records.map(x => x.usage?.outputTokens ?? 0))} | ${r.records.filter(x => x.exit === null).length} | ${(r.records.reduce((a, x) => a + (x.usage?.steps ?? 0), 0) / n).toFixed(1)} |`)
+  console.log(`| ${conditions[i]} | ${n} | ${pct(k / n)} (${ci(wilson(k, n))}) | ${pct(r.records.reduce((a, x) => a + credit(x), 0) / n)} | ${tokensPerSolved(r.records).toLocaleString('en')} | ${Math.round(median(r.records.map(x => x.ms)) / 1000)} | ${median(r.records.map(x => x.toolCalls))} | ${median(r.records.map(x => x.usage?.outputTokens ?? 0))} | ${r.records.filter(x => x.exit === null).length} | ${(r.records.reduce((a, x) => a + (x.usage?.steps ?? 0), 0) / n).toFixed(1)} |`)
 }
 
 if (reports.length === 2) {
