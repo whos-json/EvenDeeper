@@ -32,12 +32,13 @@ const tsx = pathToFileURL(join(repo, 'node_modules', 'tsx', 'dist', 'esm', 'inde
 /** `full` matches Claude Code's --dangerously-skip-permissions; `workspace` keeps the write sandbox. */
 const access = arg('--access', 'full')
 const claudeModel = arg('--claude-model', 'claude-sonnet-4-5')
-/** Overlays after the model route: evendeeper adds the Standard persona; claude-mode conditions add Claude mode on top, then any A/B variant. */
+/** Overlays after the model route: evendeeper adds the Standard persona; claude-mode conditions add Claude mode on top, then any A/B variant; papers adds the research/PAPERS.md switches. */
 const overlays = {
   evendeeper: ['evendeeper'],
   'claude-mode': ['evendeeper', 'claude-mode'],
   'claude-mode-ledger': ['evendeeper', 'claude-mode', 'claude-mode-ledger'],
   'claude-mode-brainstorm': ['evendeeper', 'claude-mode', 'claude-mode-brainstorm'],
+  papers: ['evendeeper', 'papers'],
 }[condition] ?? []
 const patches = [process.env.UAT_BASALT_PATCH ?? join(here, 'research', 'uat', 'basalt.patch.yml'), ...overlays.map(name => join(here, 'research', 'uat', `${name}.patch.yml`))]
 

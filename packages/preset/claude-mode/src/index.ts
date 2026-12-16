@@ -66,6 +66,8 @@ export interface Config {
   toolName: string
   /** Inject the per-turn route notice into root agents. */
   routeReminder: boolean
+  /** On a coordinate route, refuse the root agent's file-editing tools so changes go to workers. */
+  enforceCoordination: boolean
   /** Request length at or above which a change request routes to coordination. */
   largeTextChars: number
   /** Workers (agent types that can change files) one parent may run at once. */
@@ -98,6 +100,7 @@ export const Config: z<Config> = z.object({
   provider: z.string().default('spawn'),
   toolName: z.string().default('agent'),
   routeReminder: z.boolean().default(true),
+  enforceCoordination: z.boolean().default(true),
   largeTextChars: z.natural().min(1).default(600),
   maxParallelWorkers: z.natural().min(1).default(3),
   maxRedelegations: z.natural().default(1),
@@ -119,6 +122,8 @@ export const Config: z<Config> = z.object({
 })
 
 const SHELL_TOOLS = new Set(['bash', 'pwsh'])
+/** Root tools refused on an enforced coordinate route. */
+const EDIT_TOOLS = new Set(['write', 'edit', 'apply_patch', 'str_replace_editor'])
 /** Runtime tools every agent type keeps: structured output and agent messaging. */
 const RUNTIME_TOOLS = new Set(['structured_output', 'send_message'])
 const READ_ONLY_RULES = DEFAULT_READ_ONLY_ALLOW.map(parseRule)
@@ -152,16 +157,16 @@ function tail(text: string, max: number): string {
  * @param ledgerDir - this Session's ledger directory relative to the project, when ledger files are on.
  * @returns the notice text.
  */
-export function routeNotice(decision: RouteDecision, config: Pick<Config, 'toolName' | 'maxParallelWorkers' | 'brainstorm' | 'ledger'>, ledgerDir?: string): string {
+export function routeNotice(decision: RouteDecision, config: Pick<Config, 'toolName' | 'maxParallelWorkers' | 'brainstorm' | 'ledger' | 'enforceCoordination'>, ledgerDir?: string): string {
   const tool = `\`${config.toolName}\``
-  const lines = [`<system-reminder>`, `Claude mode route for this request: ${decision.route}.`]
+  const lines = ['<system-reminder>', `Claude mode route for this request: ${decision.route}.`]
   switch (decision.route) {
     case 'answer':
       lines.push('It asks a question. Answer directly from what you read, using read-only tools. Do not edit files or start workers. '
         + `If answering needs a broad search, delegate it to ${tool} with subagent_type explore.`)
       break
     case 'direct':
-      lines.push('It is a small change. Do it yourself: read the file, edit it, run the relevant check, report. No todo list and no subagents.')
+      lines.push('It is a small change. Do it yourself: read the files, edit them, run the relevant check, report. No subagents; use todo_write only if it has three or more steps.')
       break
     case 'coordinate':
       lines.push(
@@ -169,8 +174,9 @@ export function routeNotice(decision: RouteDecision, config: Pick<Config, 'toolN
         '1. Call todo_write with one outcome-based item per step.',
         `2. For each item call ${tool} with subagent_type worker, todo set to the exact item text, and a tight brief: goal, files, constraints and the check to run. Use explore for searches and plan for design questions instead of reading many files yourself.`,
         '3. Read each report. Mark an item completed only when its Evidence shows the check ran. Re-delegate the Remaining part of a partial report once; if it is partial again, tell the user.',
-        `4. Run at most ${config.maxParallelWorkers} workers at once. Do only spot checks yourself.`,
+        `4. Run at most ${config.maxParallelWorkers} workers at once. Do only spot checks and check reruns yourself.`,
       )
+      if (config.enforceCoordination) lines.push('Your file-editing tools are refused for this request: every change goes through a worker.')
       if (config.brainstorm) lines.push(`Before the first worker, delegate one ${tool} with subagent_type explore to list approaches and pitfalls without writing code.`)
       if (ledgerDir !== undefined) {
         lines.push(`Keep the plan in ${ledgerDir}/plan.md (under ${config.ledger.planMaxChars} characters) and running notes in ${ledgerDir}/notes.md (under ${config.ledger.notesMaxChars} characters). Workers receive both files with their task.`)
@@ -248,15 +254,17 @@ interface ResolvedType {
  * Install Claude mode in the plugin's scope.
  * @param ctx - plugin context; in an agent preset the registrations apply to that preset's agents.
  * @param config - validated configuration.
+ * @returns when the agent-type projection is registered.
  */
-export function apply(ctx: Context, config: Config): void {
+export async function apply(ctx: Context, config: Config): Promise<void> {
   const builtInNames = new Set(Object.keys(BUILT_IN_AGENT_TYPES))
   for (const type of Object.keys(config.presetTypes)) {
     if (builtInNames.has(type)) throw new Error(`claude-mode: presetTypes cannot redefine built-in agent type "${type}"`)
   }
   const reserved = new Set([...builtInNames, ...Object.keys(config.presetTypes)])
-  const catalog = new AgentCatalog(reserved, message => ctx.logger.warn(`claude-mode: ${message}`))
+  const catalog = new AgentCatalog(reserved, (message) => { ctx.logger.warn(`claude-mode: ${message}`) })
   const ledgers = new WeakMap<Session, CoordinatorLedger>()
+  const routes = new WeakMap<Session, TurnRoute>()
   const limits = {
     maxParallelWorkers: config.maxParallelWorkers,
     maxRedelegations: config.maxRedelegations,
@@ -291,10 +299,10 @@ export function apply(ctx: Context, config: Config): void {
       throw error
     }
   }
-  const isRoot = (agent: Agent | undefined): agent is Agent => agent !== undefined && delegationDepthOf(agent) === 0
+  const isRoot = (agent: Agent): boolean => delegationDepthOf(agent) === 0
 
   // ── child type: the durable header of the first message from the delegating agent ──
-  const typeProjection = ctx.sessionProjections.register({
+  const typeHandle = await ctx.sessionProjections.register({
     key: 'claudeModeAgentType',
     stateVersion: 1,
     stateSchema: zod.string().nullable(),
@@ -305,11 +313,9 @@ export function apply(ctx: Context, config: Config): void {
       return renderedHeader(textOf(event.data.content))
     },
   })
-  let typeHandle: Awaited<typeof typeProjection> | undefined
-  void typeProjection.then((handle) => { typeHandle = handle })
   const headerOf = (agent: Agent, claimed: readonly UserMessage[] = []): AgentTypeHeader | undefined => {
-    const recorded = typeHandle?.stateOf(agent.session)
-    if (recorded !== undefined && recorded !== null) return recorded === '' ? undefined : parseTypeHeader(recorded)
+    const recorded = typeHandle.stateOf(agent.session)
+    if (recorded !== null) return recorded === '' ? undefined : parseTypeHeader(recorded)
     const first = claimed.find(message => message.source.kind === 'agent-message')
     return first === undefined ? undefined : parseTypeHeader(textOf(first.content))
   }
@@ -333,6 +339,16 @@ export function apply(ctx: Context, config: Config): void {
       }
       return undefined
     }
+    const ledgerFile = (path: unknown): boolean => {
+      if (!config.ledger.enabled || typeof path !== 'string') return false
+      const target = resolve(cwdOf(agent.session) ?? process.cwd(), path)
+      return target === ledgerPath(agent.session, 'plan.md') || target === ledgerPath(agent.session, 'notes.md')
+    }
+    if (config.enforceCoordination && EDIT_TOOLS.has(tool) && routes.get(agent.session) === 'coordinate'
+      && ctx.tools.get(config.toolName, agent) !== undefined && !ledgerFile((exec.arguments as { file_path?: unknown }).file_path)) {
+      return denial(`This request is on the coordinate route, so \`${exec.name}\` is refused here to keep this conversation lean. `
+        + `Delegate the change to \`${config.toolName}\` with subagent_type worker and todo set to the item, or tell the user why it cannot be delegated.`, 'COORDINATED_EDIT')
+    }
     if (config.ledger.enabled && tool === 'write') {
       const args = exec.arguments as { file_path?: unknown; content?: unknown }
       if (typeof args.file_path !== 'string' || typeof args.content !== 'string') return undefined
@@ -352,8 +368,9 @@ export function apply(ctx: Context, config: Config): void {
 
   // Coordinator shell checks feed the verifier and completion checks.
   ctx.on('tools/result', (exec, result) => {
-    if (!SHELL_TOOLS.has(exec.name.toLowerCase()) || !isRoot(exec.agent)) return
-    const ledger = ledgers.get(exec.agent.session)
+    const agent = exec.agent
+    if (agent === undefined || !SHELL_TOOLS.has(exec.name.toLowerCase()) || !isRoot(agent)) return
+    const ledger = ledgers.get(agent.session)
     if (ledger === undefined) return
     const text = textOf(result.content)
     const failed = result.isError || FAILED_RUN.test(text)
@@ -371,8 +388,9 @@ export function apply(ctx: Context, config: Config): void {
       .map(message => textOf(message.content))
       .join('\n')
       .trim()
-    if (config.routeReminder && request !== '') {
-      const route = classifyTurn(request, config.largeTextChars)
+    const route = request === '' ? undefined : classifyTurn(request, config.largeTextChars)
+    if (route !== undefined) routes.set(agent.session, route.route)
+    if (config.routeReminder && route !== undefined) {
       const text = routeNotice(route, config, config.ledger.enabled ? ledgerDir(agent.session) : undefined)
       added.push(notice(text, `Claude mode route: ${route.route} (${route.signals.join(', ')})`))
     }
@@ -388,8 +406,9 @@ export function apply(ctx: Context, config: Config): void {
     name: 'claude-mode:agents',
     order: ctx.systemPrompt.getContextOrder('SUBAGENT_DELEGATION') + 1,
     text: (context) => {
-      if (!isRoot(context.agent) || ctx.tools.get(config.toolName, context.agent) === undefined) return ''
-      const agents = [...customAgents(context.agent.session).values()]
+      const agent = context.agent
+      if (agent === undefined || !isRoot(agent) || ctx.tools.get(config.toolName, agent) === undefined) return ''
+      const agents = [...customAgents(agent.session).values()]
       if (agents.length === 0) return ''
       return `Custom agent types for \`${config.toolName}\` subagent_type: ${agents.map(agent => `${agent.name} (${agent.description})`).join('; ')}.`
     },
@@ -399,7 +418,8 @@ export function apply(ctx: Context, config: Config): void {
   const resolveType = (type: string, session: Session): ResolvedType => {
     if (Object.hasOwn(BUILT_IN_AGENT_TYPES, type)) {
       const spec = BUILT_IN_AGENT_TYPES[type as BuiltInAgentType]
-      return { header: { type, access: spec.access, omitProjectInstructions: spec.omitProjectInstructions }, instructions: spec.instructions }
+      const header = { type, access: spec.access, omitProjectInstructions: spec.omitProjectInstructions }
+      return { header, instructions: spec.instructions }
     }
     const preset = config.presetTypes[type]
     if (preset !== undefined) {
@@ -460,7 +480,7 @@ export function apply(ctx: Context, config: Config): void {
     async execute(args, exec) {
       const parent = exec.agent
       if (parent === undefined) throw new ToolContextUnavailableError(`${config.toolName} requires a calling agent`)
-      if (args.prompt.trim() === '') throw new ToolArgsError('prompt must not be empty')
+      if (args.prompt.trim() === '') throw new ToolArgsError(['prompt must not be empty'])
       const type = args.subagent_type.trim().toLowerCase()
       const resolved = resolveType(type, parent.session)
       const worker = resolved.header.access.kind !== 'read-only'
@@ -477,6 +497,7 @@ export function apply(ctx: Context, config: Config): void {
         ? 'This is the final round: the delegation budget is spent. Bring the work to the best complete, consistent state you can '
           + 'without starting new features, run the project checks, and report honestly what is done and what is not.\n\n' + args.prompt
         : args.prompt
+      const maxDepth = ctx.subagents.resolveMaxDepth()
       let started
       try {
         started = await ctx.subagents.startActivation({
@@ -487,7 +508,7 @@ export function apply(ctx: Context, config: Config): void {
           parent,
           ...resolved.agentPreset === undefined ? {} : { agentPreset: resolved.agentPreset },
           ...resolved.agentOptions === undefined ? {} : { agentOptions: resolved.agentOptions },
-          ...ctx.subagents.resolveMaxDepth() === undefined ? {} : { maxDepth: ctx.subagents.resolveMaxDepth()! },
+          ...maxDepth === undefined ? {} : { maxDepth },
           signal: exec.signal,
           delivery: 'parent',
         })
@@ -503,7 +524,8 @@ export function apply(ctx: Context, config: Config): void {
         ledger.settle(task, worker, report)
         if (config.cutoffNotes && report.verdict === 'partial' && notesPath !== undefined) {
           mkdirSync(dirname(notesPath), { recursive: true })
-          appendFileSync(notesPath, `\n## Cut-off report: ${task.split('\n')[0]!.slice(0, 120)}\n${tail(text.trim(), Math.floor(config.ledger.notesMaxChars / 4))}\n`)
+          const heading = (task.split('\n')[0] ?? '').slice(0, 120)
+          appendFileSync(notesPath, `\n## Cut-off report: ${heading}\n${tail(text.trim(), Math.floor(config.ledger.notesMaxChars / 4))}\n`)
         }
       }, (error: unknown) => {
         ctx.logger.warn(`claude-mode: subagent ${started.name} ended without a result: ${String(error)}`)
@@ -525,6 +547,6 @@ function notice(text: string, summary: string): UserMessage {
 function renderedHeader(text: string): string {
   const header = parseTypeHeader(text)
   if (header === undefined) return ''
-  return text.replace(/^Agent [^\s]+ sent a message:\s*/, '').split('\n')[0]!
+  return text.replace(/^Agent [^\s]+ sent a message:\s*/, '').split('\n')[0] ?? ''
 }
 

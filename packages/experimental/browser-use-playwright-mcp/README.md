@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use Playwright MCP to inspect pages and operate Chromium through its upstream tools. The provider initializes a Session's MCP connection before creation or resume completes and retains it across turns. Launch a separate browser or attach one Session to an existing browser with its current tabs and login state. This published experimental package activates only when explicitly mounted.
+Use Playwright MCP to inspect pages and operate Chromium through its upstream tools. The provider initializes a Session's MCP connection before creation or resume completes and retains it across turns. Launch a separate browser or attach one Session to an existing browser with its current tabs and login state. This published experimental package activates only when explicitly mounted; no shipped composition mounts it, because it needs a Chromium installation.
 
 ## Table of Contents
 
@@ -44,6 +44,12 @@ Use `mode: attach` and set `endpoint` to an HTTP(S) debugging URL or WS(S) brows
 | `executablePath` | upstream discovery | Chromium executable for launch |
 | `endpoint` | required for attach | Existing browser debugging endpoint |
 | `toolCallTimeoutMs` | MCP client default | Per-call timeout in milliseconds |
+| `deniedTools` | `browser_evaluate`, `browser_run_code_unsafe`, `browser_file_upload`, `browser_drop` | Upstream tools withheld from the model and refused if called |
+| `allowedOrigins` / `blockedOrigins` | `[]` | Playwright `--allowed-origins` / `--blocked-origins`; entries contain no `;` |
+| `blockServiceWorkers` | `true` | Pass `--block-service-workers` in launch mode |
+| `imageResponses` | `omit` | `allow` returns screenshots as images; `omit` returns text only |
+
+To enable it, install Chromium once with `npx playwright install chromium` (or point `executablePath` at an existing Chromium), then add the two entries above to a profile or `--patch` file. Launch mode always passes `--isolated`; `headless` defaults to true. Return `deniedTools: []` only for a trusted task: `browser_evaluate` and `browser_run_code_unsafe` run arbitrary script, and the upload tools read local files.
 
 The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-experimental-browser-use-playwright-mcp) lists accepted fields. The profile or preset selects the browser mode. The child process clears inherited `PLAYWRIGHT_MCP_*` options so they cannot replace that configuration.
 
@@ -81,7 +87,7 @@ Browser state survives turns while its live Session remains attached. The MCP se
 
 #### What the model sees
 
-Tools retain upstream descriptions and JSON schemas under `mcp__playwright-mcp__<tool>` names. Text and screenshots use the normal tool-result pipeline and Session log. Screenshots require an attachment store and an image-capable model route; other routes receive the MCP image diagnostic. The MCP client also exposes resource helpers and attributed server instructions. Browser instructions are shown only after this Session owns a connection; targeted resource requests enforce the same ownership.
+Tools retain upstream descriptions and JSON schemas under `mcp__playwright-mcp__<tool>` names, minus `deniedTools`, which a stdio filter in front of the server ([`tool-filter.mjs`](tool-filter.mjs)) removes from the catalog and answers with an error if called. Text and screenshots use the normal tool-result pipeline and Session log. Screenshots require an attachment store and an image-capable model route; other routes receive the MCP image diagnostic. The MCP client also exposes resource helpers and attributed server instructions. Browser instructions are shown only after this Session owns a connection; targeted resource requests enforce the same ownership.
 
 #### Token effect
 
@@ -103,6 +109,7 @@ The integration retains the pinned server's browser and tool restrictions.
 - The shared resource-server inventory can show inherited server names; it does not grant access to another Session's browser.
 - Cancellation does not undo navigation, clicks, or other actions already delivered to the browser.
 - Tool schemas follow the pinned experimental dependency and carry no DSH stability promise.
+- Origin lists are not a security boundary: Playwright does not check redirects against them.
 
 <a id="dev-note"></a>
 ### Dev Note

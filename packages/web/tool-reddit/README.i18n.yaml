@@ -1,0 +1,61 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/web/tool-reddit/README.md
+/:
+  en: 1900a0c7399ff9e6
+  zh: 53a690d83650b376
+/deepseek-ai-dsh-tool-reddit:
+  en: 42dd58424f396344
+  zh: 302713fee53df59a
+/deepseek-ai-dsh-tool-reddit/summary:
+  en: 677c315a4d1e8f0c
+  zh: 2845472adb327534
+/deepseek-ai-dsh-tool-reddit/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f9a154a7f1de9457
+/deepseek-ai-dsh-tool-reddit/use-this-package:
+  en: 646dfcf3f77c527a
+  zh: af576bffea21c29f
+/deepseek-ai-dsh-tool-reddit/use-this-package/failures-and-recovery:
+  en: b8c8b44ad5d51e11
+  zh: c070ea3e08a54389
+/deepseek-ai-dsh-tool-reddit/understand-the-implementation:
+  en: e32feb9f088aff0d
+  zh: f065069fc98a4003
+/deepseek-ai-dsh-tool-reddit/further-exploration:
+  en: 0f0ff85aab133504
+  zh: 088c5981da6b4b11
+/deepseek-ai-dsh-tool-reddit/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-tool-reddit/model-experience/tool-schema:
+  en: e4c7376d4f29dbd5
+  zh: 6b7a9eaf69c9ea53
+/deepseek-ai-dsh-tool-reddit/model-experience/tool-schema/what-the-model-sees:
+  en: 9d16568d8094e29e
+  zh: 568ff81a3f273c79
+/deepseek-ai-dsh-tool-reddit/model-experience/tool-schema/token-effect:
+  en: e9bd5f8985a353c2
+  zh: 05666c0dec37f68c
+/deepseek-ai-dsh-tool-reddit/model-experience/tool-schema/kv-cache-effect:
+  en: 91fe7e8e71b5a38f
+  zh: 8f7561a49b01b568
+/deepseek-ai-dsh-tool-reddit/model-experience/results:
+  en: 8e1b2953471f22ba
+  zh: 765a7c4655654c0a
+/deepseek-ai-dsh-tool-reddit/model-experience/results/what-the-model-sees:
+  en: 6f5470f7064aa85e
+  zh: c984d341587a0c5d
+/deepseek-ai-dsh-tool-reddit/model-experience/results/token-effect:
+  en: 94c358641ca84745
+  zh: 6c2bced0ba62fef6
+/deepseek-ai-dsh-tool-reddit/model-experience/results/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: 950ef11222cb24ce
+/deepseek-ai-dsh-tool-reddit/known-limitations-and-deferred-work:
+  en: d333f28690b9dc93
+  zh: 7acf4a275b983147
+/deepseek-ai-dsh-tool-reddit/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: b6f9633a53ccd347

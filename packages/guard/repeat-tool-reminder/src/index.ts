@@ -23,6 +23,7 @@ import type { UserMessage } from '@deepseek-ai/dsh-session'
 import type { PostToolDecision, ToolExecution, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import { ThrashDetector } from './thrash.ts'
 import type { ThrashFinding } from './thrash.ts'
+import { ProgressTracker, REPEAT_FAILED_DENIAL } from './progress.ts'
 
 export const name = 'repeat-tool-reminder'
 /** Services the guard registers on: the tool registry carries the escalation guard. */
@@ -30,6 +31,9 @@ export const inject = ['tools']
 
 /** Error code on tool calls refused after escalation. */
 export const TOOL_LOOP_STUCK = 'TOOL_LOOP_STUCK'
+
+/** Error code on a refused verbatim retry of a command that just failed. */
+export const TOOL_REPEAT_FAILED = 'TOOL_REPEAT_FAILED'
 
 /**
  * Plugin config, validated by the same-named schemastery schema plus the
@@ -72,6 +76,36 @@ export interface Config {
    * model request. Default false.
    */
   escalate?: boolean
+  /**
+   * Recovery rules; disabled by default. A model-direct call whose `command`
+   * argument, whitespace-normalized, repeats the latest command after it exited
+   * non-zero is refused until a file changes or a different command exits 0. A
+   * failed call whose output names a missing file, module, or command gets a
+   * one-line hint to address that artifact first, once per distinct error line.
+   */
+  recovery?: RecoveryConfig
+  /** Stall detection; disabled by default. */
+  stall?: StallConfig
+}
+
+/** Recovery-rule settings. */
+export interface RecoveryConfig {
+  /** Whether failed-command retries are refused and missing-artifact hints are added (default false). */
+  enabled?: boolean
+}
+
+/**
+ * Stall-detection settings. A model step counts as idle unless it changed a
+ * file or ran a command not seen since the last user message. When the idle
+ * count reaches `steps`, one reminder per user message asks the model to
+ * implement or report a blocker, only while the latest todo list has open items
+ * or the agent already attempted an edit, so question-only turns get none.
+ */
+export interface StallConfig {
+  /** Whether the stall reminder is delivered (default false). */
+  enabled?: boolean
+  /** Consecutive idle model steps that trigger the reminder (default 8, integer >= 1). */
+  steps?: number
 }
 
 /** Edit-thrash detection settings. */
@@ -99,6 +133,13 @@ export const Config: z<Config> = z.object({
     failureRepeats: z.number().default(3),
   }).default({}),
   escalate: z.boolean().default(false),
+  recovery: z.object({
+    enabled: z.boolean().default(false),
+  }).default({}),
+  stall: z.object({
+    enabled: z.boolean().default(false),
+    steps: z.number().default(8),
+  }).default({}),
 })
 
 /**
@@ -221,12 +262,12 @@ function validateThresholds(values: number[]): number[] {
   return [...values].sort((a, b) => a - b)
 }
 
-/**
- * Prepend the guard's reminder while preserving every downstream context's
- * source and metadata.
- */
-function prependContext(ours: UserMessage, theirs: UserMessage[] | undefined): UserMessage[] {
-  return [ours, ...theirs ?? []]
+/** A guard notice carrying {@link REMINDER_SOURCE} and a one-line summary. */
+function notice(text: string, summary: string): UserMessage {
+  return createUserMessage({
+    content: [{ type: 'text', text }],
+    source: { ...REMINDER_SOURCE, form: 'notice', summary },
+  })
 }
 
 /** One agent's consecutive-repeat chain: the last tracked call's identity key and its run length. */
@@ -278,10 +319,26 @@ export function apply(ctx: Context, config: Config): void {
     failureRepeats: validateCount('thrash.failureRepeats', thrashConfig.failureRepeats),
   }
   const escalate = config.escalate as boolean
+  const recovery = (config.recovery as Required<RecoveryConfig>).enabled
+  const stallConfig = config.stall as Required<StallConfig>
+  const stallSteps = validateCount('stall.steps', stallConfig.steps)
+  const progressRules = { recovery, stallSteps: stallConfig.enabled ? stallSteps : 0 }
+  const progressEnabled = recovery || stallConfig.enabled
 
   const chains = new WeakMap<Agent, Chain>()
   const detectors = new WeakMap<Agent, ThrashDetector>()
   const turns = new WeakMap<Agent, TurnState>()
+  const trackers = new WeakMap<Agent, ProgressTracker>()
+
+  /** The calling agent's progress tracker, created on first use. */
+  function trackerFor(agent: Agent): ProgressTracker {
+    let tracker = trackers.get(agent)
+    if (tracker === undefined) {
+      tracker = new ProgressTracker(progressRules)
+      trackers.set(agent, tracker)
+    }
+    return tracker
+  }
 
   /** Whether a tool participates in the chain (untracked calls are transparent: they neither count nor reset). */
   function tracked(toolName: string): boolean {
@@ -336,9 +393,15 @@ export function apply(ctx: Context, config: Config): void {
       }
       state.reminded = true
     }
-    return createUserMessage({
-      content: [{ type: 'text', text: detected.text }],
-      source: { ...REMINDER_SOURCE, form: 'notice', summary: detected.summary },
+    return notice(detected.text, detected.summary)
+  }
+
+  if (recovery) {
+    ctx.tools.guard((exec) => {
+      if (exec.agent === undefined || exec.parent !== undefined) return undefined
+      return trackers.get(exec.agent)?.refuses(exec.name, exec.arguments) === true
+        ? { reason: REPEAT_FAILED_DENIAL, info: { name: 'ToolRepeatFailedError', code: TOOL_REPEAT_FAILED } }
+        : undefined
     })
   }
 
@@ -360,18 +423,29 @@ export function apply(ctx: Context, config: Config): void {
     const state = exec.agent === undefined || exec.parent !== undefined ? undefined : turns.get(exec.agent)
     if (state?.escalation === 'armed') state.stopNext = true
     const reminder = observe(exec, result)
+    const hint = progressEnabled && exec.agent !== undefined && exec.parent === undefined
+      ? trackerFor(exec.agent).observe(exec.name, exec.arguments, result)
+      : undefined
     const downstream = await next()
-    if (!reminder) return downstream
-    return { ...downstream, additionalContexts: prependContext(reminder, downstream.additionalContexts) }
+    const contexts = [
+      ...reminder === undefined ? [] : [reminder],
+      ...hint === undefined ? [] : [notice(hint, 'missing artifact')],
+    ]
+    if (contexts.length === 0) return downstream
+    return { ...downstream, additionalContexts: [...contexts, ...downstream.additionalContexts ?? []] }
   })
 
   // A user interjection changes the context; repetition across it is not a
   // loop. Delegates without attaching anything; only an escalated turn whose
   // model still called a tool is rejected.
-  ctx.on('agent/pre-step', ({ agent, messages, turn }, next): Promise<PreStepDecision> => {
+  ctx.on('agent/pre-step', async ({ agent, messages, turn }, next): Promise<PreStepDecision> => {
+    let stalled: string | undefined
     if (messages.some(message => message.source.kind === 'user')) {
       chains.delete(agent)
       detectors.delete(agent)
+      trackers.delete(agent)
+    } else if (progressEnabled) {
+      stalled = trackerFor(agent).step()
     }
     if (escalate) {
       const state = turns.get(agent)
@@ -379,11 +453,13 @@ export function apply(ctx: Context, config: Config): void {
         turns.set(agent, { turn, reminded: false, escalation: undefined, stopNext: false })
       } else if (state.stopNext) {
         // The model called a tool after the stuck instruction: end the turn without another request.
-        return Promise.resolve({ kind: 'reject' })
+        return { kind: 'reject' }
       } else if (state.escalation === 'pending') {
         state.escalation = 'armed'
       }
     }
-    return next()
+    const decision = await next()
+    if (stalled === undefined || decision.kind === 'reject') return decision
+    return { ...decision, messages: [...decision.messages, notice(stalled, 'stall')] }
   })
 }

@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包帮助模型跳出以相同参数反复调用同一工具却没有进展的循环。达到配置的重复次数时，它会要求模型检查上一次结果并改变方法或结束任务；默认情况下绝不阻止调用。每个 agent 的重复分别跟踪，新的用户消息会清除计数。`dsh` 基础组合包在重复 3、5、8 次时提醒。可选设置还能检测编辑抖动，并在循环比提醒更持久时拒绝本轮余下的工具调用。
+本包帮助模型跳出以相同参数反复调用同一工具却没有进展的循环。达到配置的重复次数时，它会要求模型检查上一次结果并改变方法或结束任务；默认情况下绝不阻止调用。每个 agent 的重复分别跟踪，新的用户消息会清除计数。`dsh` 基础组合包在重复 3、5、8 次时提醒。可选设置还能检测编辑抖动，在循环比提醒更持久时拒绝本轮余下的工具调用、拒绝原样重试刚失败的命令、在缺失产物的错误后给出提示，并提醒持续探索而不做修改的轮次。
 
 ## 目录
 
@@ -48,6 +48,11 @@ kind: "package-reference"
       revertRepeats: 2           # remind when a file returns to earlier content this often
       failureRepeats: 3          # remind after this many fixes end in the same failure
     escalate: false              # opt in to refusing tools after a loop outlives a reminder
+    recovery:
+      enabled: false             # opt in to refusing failed-command retries and missing-artifact hints
+    stall:
+      enabled: false             # opt in to the stall reminder
+      steps: 8                   # idle model steps before it
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -61,8 +66,11 @@ kind: "package-reference"
 | `thrash.revertRepeats` | `2` | 同一文件回到先前内容状态多少次后提醒 |
 | `thrash.failureRepeats` | `3` | 连续多少次编辑尝试都以同一失败结束后提醒 |
 | `escalate` | `false` | 同一轮内提醒之后再次检测到循环时，是否拒绝后续工具调用 |
+| `recovery.enabled` | `false` | 是否拒绝原样重试刚失败的命令，并在缺失产物的错误后附加提示 |
+| `stall.enabled` | `false` | 一轮持续探索而不做修改时，是否给出一次转向实现的提醒 |
+| `stall.steps` | `8` | 连续多少个既没有修改文件也没有运行新命令的模型步骤后给出停滞提醒 |
 
-无效配置会在启动时以清晰错误失败——空的 `thresholds` 列表、小于 2 的重复次数、重复值或小于 1 的 `thrash` 次数——绝不会静默改变行为。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-repeat-tool-reminder)记录每个受支持的值。
+无效配置会在启动时以清晰错误失败——空的 `thresholds` 列表、小于 2 的重复次数、重复值或小于 1 的 `thrash` 次数或 `stall.steps`——绝不会静默改变行为。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-repeat-tool-reminder)记录每个受支持的值。
 
 ### 你会得到什么
 
@@ -73,6 +81,12 @@ kind: "package-reference"
 启用 `thrash.enabled` 后，guard 还会观察其值带有 `path` 与 `after` 文本的工具结果，即 `edit` 和 `write`。当同一文件回到已有内容达到 `revertRepeats` 次，或同一命令在连续 `failureRepeats` 次编辑尝试后都以相同的规范化错误行失败时，会触发提醒。失败指失败的工具结果，或 `exitCode` 非零的命令结果（如 `bash`）；未经编辑的重跑不计数，命令通过一次即结束其连续计数。提醒要求模型停止编辑、说明根因假设，并在再次编辑前阅读错误与代码。
 
 启用 `escalate` 后，一轮中第一次重复或抖动检测照常提醒，同一轮的下一次检测则改为指示模型停止调用工具，并向用户报告自己卡住了，说明尝试过什么、持续存在的错误、假设以及需要什么。从那时起直到本轮结束，模型直接发起的工具调用都会以 `TOOL_LOOP_STUCK` 失败。如果模型在该指示之后仍调用工具，本轮会在下一次模型请求前以 blocked 结束。下一轮开始时工具恢复可用。
+
+### 恢复规则与停滞提醒
+
+启用 `recovery.enabled` 后，模型直接发起、其 `command` 参数（空白规范化后）与最近一条以非零退出码结束的命令相同的调用会以 `TOOL_REPEAT_FAILED` 失败，原因为「this exact command just failed and nothing changed; change something first」。一次成功的文件修改，或另一条以 0 退出的命令，会重新允许该重试。失败的调用或非零退出的命令，如果输出指出缺失的文件、模块、包或命令（`ENOENT`、`Cannot find module`、`No module named`、`command not found` 等），会在结果之后收到一行提示，要求先处理该产物或检查依赖，每个不同的错误行只提示一次。
+
+启用 `stall.enabled` 后，一个模型步骤若既没有修改文件，也没有运行自上一条用户消息以来未见过的命令，就计为空闲。连续 `stall.steps` 个空闲步骤后，模型每条用户消息最多收到一次提醒：「you've explored for N steps without changing anything; switch to implementing and testing, or report a concrete blocker」。提醒只在最近一次 `todo_write` 结果报告有未完成项，或 agent 已尝试过编辑时触发，因此纯提问的轮次不会收到。两个选项默认都关闭。
 
 -----
 
@@ -88,7 +102,7 @@ kind: "package-reference"
 
 guard 建立在四项承诺之上：
 
-- **仅建议，不否决。** guard 用模型上下文丰富 post-execute 决策；它从不阻止或改写调用，因此 `PostToolDecision` 阻止仍是后续监听器的事。可选的 `escalate` 模式通过 `ctx.tools.guard()` 注册拒绝调用，并通过 `agent/pre-step` 的 reject 结束本轮，绝不经由 post-execute 决策。
+- **仅建议，不否决。** guard 用模型上下文丰富 post-execute 决策；它从不阻止或改写调用，因此 `PostToolDecision` 阻止仍是后续监听器的事。可选的 `escalate` 与 `recovery` 模式通过 `ctx.tools.guard()` 注册拒绝调用，并通过 `agent/pre-step` 的 reject 结束本轮，绝不经由 post-execute 决策。
 - **在 post-execute 中计数。** 检测运行在 `tools/post-execute` 上，被拒绝的调用同样会经过它；在那里计数让一个监听器即可覆盖所有尝试，无需跨事件状态。
 - **精确匹配规范化。** 参数以循环的 `JSON.parse` 输出（或畸形参数 JSON 的原始字符串回退）到达 guard，因此 JSON 的值域就是全部输入域，深度键排序加 `JSON.stringify` 是完整、确定性的同一性判定——不存在 bigint、循环引用或 `undefined` 处理，因为没有输入路径能产生它们。
 - **加载时快速失败。** `thresholds` 与 `argumentsPreviewChars` 在 `apply` 中校验并抛出错误，绝不回退到默认值。
@@ -114,6 +128,7 @@ guard 建立在四项承诺之上：
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：`Config` schema、快速失败校验、链监听器、升级 guard |
 | [`src/thrash.ts`](src/thrash.ts) | 按 agent 的文件回退与同一失败检测 |
+| [`src/progress.ts`](src/progress.ts) | 按 agent 的失败命令、缺失产物与停滞状态 |
 
 </details>
 
@@ -211,6 +226,32 @@ You are still looping after a loop reminder, so further tool calls in this turn 
 
 仅追加；新出现的内容位于可复用请求前缀之后，不会使现有 KV Cache 条目失效。
 
+### 恢复提示与停滞提醒
+
+#### 模型看到什么
+
+启用 `recovery.enabled` 后，缺失产物的错误会在工具结果之后附加提示；被拒绝的重试以其原因作为工具错误。启用 `stall.enabled` 后，停滞提醒在下一次模型请求之前到达。
+
+##### 缺失产物提示
+
+```markdown
+Hint: this error names a missing file, module, or command. Address that artifact first (create it, fix the path, or install the dependency), or check that the dependency exists before retrying.
+```
+
+##### 停滞提醒
+
+```markdown
+You've explored for <steps> steps without changing anything; switch to implementing and testing, or report a concrete blocker.
+```
+
+#### Token 影响
+
+选项关闭或未检测到时为零 token；每条消息只有一两句话。
+
+#### KV Cache 影响
+
+仅追加；新出现的内容位于可复用请求前缀之后，不会使现有 KV Cache 条目失效。
+
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -226,6 +267,7 @@ You are still looping after a loop reminder, so further tool calls in this turn 
 - **合理的幂等轮询超过阈值后仍会收到提醒**，除非其工具列在 `restartCountAfter` 中——可通过 `thresholds`／`exclude`／`restartCountAfter` 配置释放压力。
 - **`restartCountAfter` 只匹配工具名**——列出 `job_output` 也会停止对重复非阻塞读取（未设置 `wait`）的提醒，jobs 提示词已劝阻这种用法。
 - **超过最高阈值后链不再提醒**——提醒只在精确达到所配置的次数时触发，超过后不会继续发送。
+- **恢复与停滞规则是启发式的**——命令的身份是工具加空白规范化后的 `command` 文本，因此从另一个工作目录重试也会被拒绝；任何成功的不同命令（包括只读命令）都会重新允许重试；停滞计数把自上一条用户消息以来未见过的每条命令都当作进展。
 
 <a id="dev-note"></a>
 ### 开发备注

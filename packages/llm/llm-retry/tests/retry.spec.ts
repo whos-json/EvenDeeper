@@ -430,6 +430,28 @@ describe('provider-routed retry policy', () => {
     expect(rejectedAgent.session.snapshotEvents().some(event => event.type === 'llm/retry')).toBe(false)
   })
 
+  it('waits an outage Retry-After past the outage cap while the budget covers it', async () => {
+    vi.useFakeTimers()
+    const adapter = new ScriptedAdapter([
+      new LlmError('overloaded', 'SERVER', { providerRetryAfterMs: 300_000 }),
+      new LlmError('overloaded', 'SERVER', { providerRetryAfterMs: 3_600_000 }),
+    ])
+    ;({ ctx: context } = await harness(adapter, { mock: normalConfig({
+      outage: { budgetMs: 1_800_000, maxDelayMs: 180_000 },
+    }) }))
+    const agent = await context.agentLoop.create(brandString<SessionId>('retry-outage-after'), { provider: 'mock', model: 'mock' })
+    const scheduled = waitForRetry(context, agent, 1)
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    expect((await scheduled).data.delayMs).toBe(300_000)
+
+    const idle = waitForIdle(context, agent)
+    await vi.advanceTimersByTimeAsync(300_000)
+    await idle
+    // The second instruction exceeds the remaining budget, so the failure surfaces.
+    expect(adapter.requests).toHaveLength(2)
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'llm/retry')).toHaveLength(1)
+  })
+
   it('uses local jittered backoff when always mode receives an over-cap Retry-After', async () => {
     vi.useFakeTimers()
     const adapter = new ScriptedAdapter([

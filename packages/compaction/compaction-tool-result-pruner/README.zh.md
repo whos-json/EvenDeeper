@@ -52,12 +52,20 @@ kind: "package-reference"
 | `thresholdChars` | `8192` | 合并文本超过此 Unicode 码点数时修剪。 |
 | `headChars` | `4096` | 保留的开头 Unicode 码点数。 |
 | `tailChars` | `1024` | 保留的末尾 Unicode 码点数。 |
+| `mode` | `trim` | `trim` 只替换超出阈值结果的中段；`stub` 先对较早的结果去重并替换为存根，见[存根模式](#stub-mode)。 |
+| `stubMinChars` | `2000` | `stub` 模式替换为存根的结果最少包含的 Unicode 码点数。 |
+| `protectRecent` | `8` | `stub` 模式不替换为存根、也不去重的最新工具结果数。 |
 
 字符数以 Unicode 码点计，因此切片绝不会拆分 emoji 对，但多字符字素仍可能被切断。头部加标记加尾部之和必须不超过阈值，因此有效配置可以修剪每个超出预算的结果，不会增长或重复改写。未知设置会导致插件在构造时被拒绝。
 
 ### 修剪何时运行
 
 修剪只在压缩触发条件满足后运行：`dsh-compaction-basic` 在压力或溢出确认后、选择要压缩的内容之前调用它。低于压力时不会修剪任何内容，修剪本身也不发起模型调用。
+
+<a id="stub-mode"></a>
+### 存根模式
+
+设置 `mode: stub` 后，每次运行先改写比最新 `protectRecent` 个更早的纯文本工具结果。与之后某个结果完全相同的结果变为指向那次之后调用的一行回引。至少 `stubMinChars` 个码点的结果先通过已挂载的 `spillStore` 服务保存，再替换为一行文本，写明工具、参数摘要（`command`、`file_path`、`path`、`pattern`、`query`、`url` 中第一个存在的值，否则为原始参数，最多 120 字符）、大小以及所保存文件的定位符，模型可以据此再次读取原文。保存失败的结果保留原文；没有 spill store 时不替换任何存根，插件记录一次警告。随后对剩余内容执行修剪。每个替换都保留其工具调用 id，因此调用与结果的配对不变。
 
 -----
 
@@ -85,8 +93,9 @@ kind: "package-reference"
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | 插件入口：`ToolResultPruner` 服务、`pruneSession` / `pruneContent` / `measureContent` |
+| [`src/index.ts`](src/index.ts) | 插件入口：`ToolResultPruner` 服务、`prune` / `pruneSession` / `pruneContent` / `measureContent` |
 | [`src/config.ts`](src/config.ts) | `PRUNE_MARKER`、默认值、码点计数、预算验证 |
+| [`src/stub.ts`](src/stub.ts) | `stub` 模式的单行参数摘要 |
 | [`src/types.ts`](src/types.ts) | `ToolResultPruneConfig`、`ResolvedConfig`、`PrunedEntry`、`PruneResult` |
 
 </details>
@@ -118,6 +127,32 @@ kind: "package-reference"
 #### Token 影响
 
 每个已改写工具结果最多包含 `thresholdChars` 个文本码点。剪枝本身不会发起模型调用；重新测量的请求低于压力阈值时，compaction-basic 会跳过摘要，否则摘要器会读取已剪枝的表层。
+
+#### KV Cache 影响
+
+替换较早的结果会使从第一个改变的 token 起的复用失效。当其路由、envelope 与之前的历史保持一致时，已剪枝前缀可以复用。
+
+### 存根化的工具结果
+
+#### 模型看到什么
+
+仅在 `mode: stub` 时，较早的结果会被替换为下面其中一行。
+
+##### 存根
+
+```markdown
+[tool result for <tool> <argument summary>: <N> chars, saved to <locator> — read it again if needed]
+```
+
+##### 回引
+
+```markdown
+[tool result for <tool> <argument summary>: <N> chars, identical to a later result of <tool> <argument summary>]
+```
+
+#### Token 影响
+
+每个存根化的结果缩为一行；读回原文需要一次工具调用。
 
 #### KV Cache 影响
 

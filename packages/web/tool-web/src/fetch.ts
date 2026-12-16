@@ -173,6 +173,19 @@ const VOID_ELEMENTS = new Set([
   'link', 'meta', 'param', 'source', 'track', 'wbr',
 ])
 
+/**
+ * Elements whose end tag HTML may omit ("generate implied end tags"): the parser closes an open one
+ * before a sibling start tag or an ancestor's end tag, so the depth count pops them the same way.
+ */
+const IMPLIED_END_ELEMENTS = new Set(['dd', 'dt', 'li', 'optgroup', 'option', 'p', 'rb', 'rp', 'rt', 'rtc', 'td', 'th', 'tr', 'tbody', 'thead', 'tfoot'])
+
+/** Start tags that close an open `<p>` in the HTML parser. */
+const CLOSES_P = new Set([
+  'address', 'article', 'aside', 'blockquote', 'details', 'dialog', 'div', 'dl', 'fieldset', 'figcaption', 'figure', 'footer',
+  'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hgroup', 'hr', 'main', 'menu', 'nav', 'ol', 'p', 'pre', 'section',
+  'table', 'ul', 'li', 'dd', 'dt',
+])
+
 /** Elements whose contents HTML parses as text until their matching end tag. */
 const RAW_TEXT_ELEMENTS = new Set(['script', 'style', 'noscript'])
 
@@ -250,8 +263,19 @@ function exceedsConversionDepth(html: string): boolean {
     if (html[cursor - 1] !== '>') break
 
     if (closing) {
-      if (!inComment && openElements.at(-1) === name) openElements.pop()
+      if (!inComment) {
+        // An end tag first closes open elements whose end tags are implied, as the parser does.
+        while (openElements.length > 0 && openElements.at(-1) !== name && IMPLIED_END_ELEMENTS.has(openElements.at(-1)!)) openElements.pop()
+        if (openElements.at(-1) === name) openElements.pop()
+      }
     } else {
+      if (!inComment) {
+        if (CLOSES_P.has(name) && openElements.at(-1) === 'p') openElements.pop()
+        if (IMPLIED_END_ELEMENTS.has(name) && openElements.at(-1) === name) openElements.pop()
+        if ((name === 'td' || name === 'th') && (openElements.at(-1) === 'td' || openElements.at(-1) === 'th')) openElements.pop()
+        if (name === 'tr' && (openElements.at(-1) === 'td' || openElements.at(-1) === 'th')) openElements.pop()
+        if (name === 'tr' && openElements.at(-1) === 'tr') openElements.pop()
+      }
       let last = cursor - 2
       while (/\s/.test(html.charAt(last))) last -= 1
       if (!VOID_ELEMENTS.has(name) && html[last] !== '/') {
@@ -333,16 +357,27 @@ function renderDocument(body: WebFetchBody, format: WebFetchFormat, maxSourceCha
   const content = body.content.slice(0, maxSourceChars)
   const sourceTruncated = content.length !== body.content.length
   if (body.kind === 'text' || format === 'raw') return { text: content, format: body.kind === 'text' ? format : 'raw', sourceTruncated }
-  if (format === 'main' && !exceedsConversionDepth(content)) {
+  if (exceedsConversionDepth(content)) return { text: OMITTED_HTML, format, sourceTruncated }
+  if (format === 'main') {
+    let markdown: string | undefined
     try {
-      const main = extractMainContent(content)
-      if (main !== undefined) return { text: turndown.turndown(main), format: 'main', sourceTruncated }
-    } catch {
+      markdown = mainContentMarkdown(content)
+    } catch (_selectionFailed) {
       // Main-content selection walks the same DOM as conversion; a failure falls back to full-page rendering below.
     }
+    if (markdown !== undefined) return { text: markdown, format: 'main', sourceTruncated }
   }
   return { text: renderBody(body, maxSourceChars).text, format: 'full', sourceTruncated }
 }
+
+/** Markdown of the page's main content, or undefined when none was detected. */
+function mainContentMarkdown(html: string): string | undefined {
+  const main = extractMainContent(html)
+  return main === undefined ? undefined : turndown.turndown(main)
+}
+
+/** The text that replaces HTML too deeply nested to convert within the synchronous budget. */
+const OMITTED_HTML = '[HTML content omitted: unable to convert safely.]'
 
 /**
  * Per-result memo of rendered documents: paging re-fetches one URL, the provider cache returns the

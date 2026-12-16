@@ -7,12 +7,15 @@
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { freezeMessage } from '@deepseek-ai/dsh-llm'
-import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent, SessionSeq, ToolResultMessage } from '@deepseek-ai/dsh-session'
 // Type-only: the `compaction/*` SessionEventMap merges (the shadow-price event).
 import type {} from '@deepseek-ai/dsh-compaction'
 // Type-only: the `ctx.tokenMeter` Context merge for the declared injection.
 import type {} from '@deepseek-ai/dsh-token-meter'
+// Type-only: the optional `ctx.spillStore` Context merge read by `stub` mode.
+import type {} from '@deepseek-ai/dsh-spill'
+import { summarizeArguments } from './stub.ts'
 import { codePointLength, DEFAULTS, PRUNE_MARKER, resolveConfig } from './config.ts'
 import type {
   PrunedEntry,
@@ -50,10 +53,15 @@ export class ToolResultPruner extends Service {
     thresholdChars: z.number().step(1).min(1).default(DEFAULTS.thresholdChars),
     headChars: z.number().step(1).min(0).default(DEFAULTS.headChars),
     tailChars: z.number().step(1).min(0).default(DEFAULTS.tailChars),
+    mode: z.union(['trim', 'stub'] as const).default(DEFAULTS.mode),
+    stubMinChars: z.number().step(1).min(1).default(DEFAULTS.stubMinChars),
+    protectRecent: z.number().step(1).min(0).default(DEFAULTS.protectRecent),
   })
 
   /** Resolved and immutable character budgets. */
   readonly config: ResolvedConfig
+
+  private warnedNoSpill = false
 
   constructor(ctx: Context, config: ToolResultPruneConfig = {}) {
     super(ctx, 'toolResultPruner')
@@ -134,52 +142,148 @@ export class ToolResultPruner extends Service {
    * earlier in the pass remain durable.
    */
   pruneSession(session: Session): PruneResult {
-    const candidates: SnapshotCandidate[] = []
-    for (const seq of [...session.surface.nodes]) {
-      // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-      const event = session.eventAt(seq)
-      /* v8 ignore next -- surface seqs are validated contiguous log references. */
-      if (event?.type === 'tool/result') candidates.push({ seq, event })
-    }
-
     const pruned: PrunedEntry[] = []
-    let charsRemoved = 0
-    for (const { seq, event } of candidates) {
+    for (const { seq, event } of toolResults(session)) {
       const original = session.deriveEventMessage(event) as ToolResultMessage
       const content = this.pruneContent(original.content)
-      if (content === null) continue
-      const charsBefore = this.measureContent(original.content)
-      const charsAfter = this.measureContent(content)
-      const message = freezeMessage<ToolResultMessage>({
-        ...original,
-        content,
-      })
-      // Shadow-price protocol: the metering event and its replacement are
-      // appended synchronously adjacent, so pure consumers subtract the
-      // shadowed node's heuristic price without retaining per-node state.
-      session.append('compaction/prune', {
-        shadowedRange: { start: seq, end: seq },
-        shadowedSeqs: [seq],
-        shadowedTokenCount: this.ctx.tokenMeter.estimateMessage(original),
-      })
-      const replacement = session.append('tool/result', {
-        ...event.data,
-        message,
-      }, {
-        surfaceOp: { op: 'replace', startSeq: seq, endSeq: seq },
-        sourceEventSeqs: [seq],
-      })
-      pruned.push({
-        originalSeq: seq,
-        replacementSeq: replacement.seq,
-        callId: event.data.message.source.callId,
-        charsBefore,
-        charsAfter,
-      })
-      charsRemoved += charsBefore - charsAfter
+      if (content !== null) pruned.push(this.replace(session, seq, event, original, content))
     }
-    return { pruned, charsRemoved }
+    return { pruned, charsRemoved: pruned.reduce((total, entry) => total + entry.charsBefore - entry.charsAfter, 0) }
   }
+
+  /**
+   * Run the configured pass: {@link pruneSession} in `trim` mode; in `stub`
+   * mode, first replace deduplicated and stubbed results outside the
+   * `protectRecent` newest tool results, then trim what remains. Originals of
+   * stubbed results are saved through `ctx.spillStore` before any replacement
+   * lands; a result whose save fails, or every result when no spill store is
+   * mounted, keeps its text. Replacements use the same cited surface
+   * replacement and shadow-price protocol as {@link pruneSession}, so each
+   * keeps its tool-call id and the call/result pairing is unchanged.
+   * @param session - session whose current surface is rewritten.
+   * @returns landed replacements, stubs first, and aggregate Unicode-code-point savings.
+   * @throws when the session rejects a replacement; replacements committed earlier remain durable.
+   */
+  async prune(session: Session): Promise<PruneResult> {
+    if (this.config.mode === 'trim') return this.pruneSession(session)
+    const stubbed = await this.stub(session)
+    const trimmed = this.pruneSession(session)
+    return { pruned: [...stubbed.pruned, ...trimmed.pruned], charsRemoved: stubbed.charsRemoved + trimmed.charsRemoved }
+  }
+
+  /** The `stub` pass of {@link prune}. */
+  private async stub(session: Session): Promise<PruneResult> {
+    const calls = toolCalls(session)
+    const results = toolResults(session).map(({ seq, event }) => {
+      const message = session.deriveEventMessage(event) as ToolResultMessage
+      const texts = message.content.flatMap(block => block.type === 'text' ? [block.text] : [])
+      const text = texts.length === message.content.length ? texts.join('') : undefined
+      const call = calls.get(message.toolCallId)
+      const name = call?.name ?? 'tool'
+      const label = `${name}${call === undefined ? '' : summarizeArguments(call.arguments)}`
+      return { seq, event, message, text, name, label }
+    })
+    const cutoff = Math.max(0, results.length - this.config.protectRecent)
+    const planned: { index: number; result: (typeof results)[number]; content: string }[] = []
+    const spills: Promise<void>[] = []
+    const spillStore = this.ctx.get('spillStore')
+    if (spillStore === undefined && !this.warnedNoSpill) {
+      this.warnedNoSpill = true
+      this.ctx.logger.warn('tool-result stub: no spillStore service is mounted, so results are deduplicated and trimmed but not stubbed')
+    }
+    for (const [index, result] of results.slice(0, cutoff).entries()) {
+      const { text, name, label, message } = result
+      if (text === undefined || text.startsWith(STUB_PREFIX)) continue
+      const chars = codePointLength(text)
+      const later = results.slice(index + 1).find(candidate => candidate.text === text)
+      if (later !== undefined) {
+        const content = `${STUB_PREFIX}${label}: ${chars} chars, identical to a later result of ${later.label}]`
+        if (codePointLength(content) < chars) planned.push({ index, result, content })
+        continue
+      }
+      if (chars < this.config.stubMinChars || spillStore === undefined) continue
+      spills.push(spillStore.saveText({
+        owner: { sessionId: session.id },
+        source: { kind: 'tool', toolName: name, callId: message.toolCallId, label: 'result' },
+        suggestedName: `${name}-result.txt`,
+        content: text,
+      }).then((ref) => {
+        planned.push({ index, result, content: `${STUB_PREFIX}${label}: ${chars} chars, saved to ${ref.locator} — read it again if needed]` })
+      }, (error: unknown) => {
+        this.ctx.logger.warn('tool-result stub: keeping the result whole; spill save failed: %s', error)
+      }))
+    }
+    await Promise.all(spills)
+    const pruned: PrunedEntry[] = []
+    for (const { result: { seq, event, message }, content } of planned.sort((a, b) => a.index - b.index)) {
+      // The spill saves awaited above may race a surface change; skip a result no longer on the surface.
+      if (!session.surface.nodes.includes(seq)) continue
+      pruned.push(this.replace(session, seq, event, message, [{ type: 'text', text: content }]))
+    }
+    return { pruned, charsRemoved: pruned.reduce((total, entry) => total + entry.charsBefore - entry.charsAfter, 0) }
+  }
+
+  /** Land one cited replacement preceded by its shadow-price event. */
+  private replace(
+    session: Session,
+    seq: SessionSeq,
+    event: SessionEvent<'tool/result'>,
+    original: ToolResultMessage,
+    content: ContentBlock[],
+  ): PrunedEntry {
+    const message = freezeMessage<ToolResultMessage>({ ...original, content })
+    // Shadow-price protocol: the metering event and its replacement are
+    // appended synchronously adjacent, so pure consumers subtract the
+    // shadowed node's heuristic price without retaining per-node state.
+    session.append('compaction/prune', {
+      shadowedRange: { start: seq, end: seq },
+      shadowedSeqs: [seq],
+      shadowedTokenCount: this.ctx.tokenMeter.estimateMessage(original),
+    })
+    const replacement = session.append('tool/result', {
+      ...event.data,
+      message,
+    }, {
+      surfaceOp: { op: 'replace', startSeq: seq, endSeq: seq },
+      sourceEventSeqs: [seq],
+    })
+    return {
+      originalSeq: seq,
+      replacementSeq: replacement.seq,
+      callId: event.data.message.source.callId,
+      charsBefore: this.measureContent(original.content),
+      charsAfter: this.measureContent(content),
+    }
+  }
+}
+
+/** Leading text of every stub and back-reference `stub` mode writes; a result starting with it is not stubbed again. */
+const STUB_PREFIX = '[tool result for '
+
+/** Current-surface tool results in surface order. */
+function toolResults(session: Session): SnapshotCandidate[] {
+  const candidates: SnapshotCandidate[] = []
+  for (const seq of [...session.surface.nodes]) {
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+    const event = session.eventAt(seq)
+    /* v8 ignore next -- surface seqs are validated contiguous log references. */
+    if (event?.type === 'tool/result') candidates.push({ seq, event })
+  }
+  return candidates
+}
+
+/** Tool name and raw arguments per call id, from the current surface's assistant messages. */
+function toolCalls(session: Session): Map<ToolCallId, { name: string; arguments: string }> {
+  const calls = new Map<ToolCallId, { name: string; arguments: string }>()
+  for (const seq of session.surface.nodes) {
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+    const event = session.eventAt(seq)
+    if (event?.type !== 'assistant/message') continue
+    for (const block of event.data.message.content) {
+      if (block.type === 'tool-call') calls.set(block.id, { name: block.name, arguments: block.arguments })
+    }
+  }
+  return calls
 }
 
 export default ToolResultPruner

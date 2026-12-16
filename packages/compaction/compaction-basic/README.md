@@ -78,6 +78,10 @@ All settings are optional. With context window `W`, effective request output cap
 | `auto` | `true` | Enable automatic condensation and overflow recovery; set `false` for manual-only operation. |
 | `manifestFiles` | `20` | Most recent file paths, with their latest line range, listed in each checkpoint's `<recent-files>` manifest; `0` omits the manifest. |
 | `manifestOutputChars` | `2000` | Trailing characters of the latest failing tool output kept in each checkpoint's `<latest-failure>` block; `0` omits the block. |
+| `manifestRequestChars` | `0` | Leading characters of the session's first user request kept in each checkpoint's `<original-request>` block, carried forward across repeated compaction; `0` omits the block. |
+| `manifestTodos` | `false` | List the pending and in-progress items of the `todos` projection in each checkpoint's `<open-todos>` block. |
+| `manifestGoal` | `false` | Carry the `goal` projection's objective and phase in each checkpoint's `<goal>` block. |
+| `summaryTemplate` | `freeform` | `freeform` uses the handoff instruction below; `structured` asks for fixed headings and updates an earlier summary with the newer turns. |
 
 Misconfiguration fails fast: unknown settings, duplicate per-model overrides, invalid token counts, both retention forms together, or a retention ratio at least as large as the threshold ratio reject the plugin at load. When the model is first used, `W − O − B` must be positive and the resolved retained budget must be below the trigger. Zero headroom requires an explicit positive `maxTokens`, globally or in that model policy. Small-window deployments must configure headroom that fits their capacity; lower `thresholdRatio` to compact earlier.
 
@@ -180,7 +184,7 @@ Read these pages when the package-level contract is not enough; they move from t
 
 #### What the model sees
 
-After a successful step crosses the threshold, the optional pruner first rewrites oversized tool results. If summarization is still necessary, the next request receives the current system instructions at the head and a checkpoint at the selected range. The checkpoint contains the preamble below, a blank line, `<compacted-summary>`, the returned summary, and `</compacted-summary>`, then a manifest derived from the replaced messages: `<recent-files>` lists each path a tool call named in `file_path` or `path`, oldest first, with the tool names and the latest `offset`/`limit` or `view_range` line range, and `<latest-failure tool="…">` keeps the tail of the latest tool result that is an error or ends with a nonzero `[exit code: N]`, unless a later result of the same tool succeeded. A checkpoint inside the replaced range contributes its manifest first, so entries survive repeated compaction. Other retained conversation messages keep their relative order. Overflow recovery derives its immediate retry from this logged history.
+After a successful step crosses the threshold, the optional pruner first rewrites oversized tool results. If summarization is still necessary, the next request receives the current system instructions at the head and a checkpoint at the selected range. The checkpoint contains the preamble below, a blank line, `<compacted-summary>`, the returned summary, and `</compacted-summary>`, then a manifest. When enabled, `<original-request>` holds the head of the first user message of the session, carried from an earlier checkpoint in the range, `<goal phase="…">` holds the current goal objective, and `<open-todos>` lists the unfinished todo items; goal and todos are read from their session projections when the checkpoint is built. The rest is derived from the replaced messages: `<recent-files>` lists each path a tool call named in `file_path` or `path`, oldest first, with the tool names and the latest `offset`/`limit` or `view_range` line range, and `<latest-failure tool="…">` keeps the tail of the latest tool result that is an error or ends with a nonzero `[exit code: N]`, unless a later result of the same tool succeeded. A checkpoint inside the replaced range contributes its manifest first, so entries survive repeated compaction. Other retained conversation messages keep their relative order. Overflow recovery derives its immediate retry from this logged history.
 
 ##### Conversation checkpoint preamble
 
@@ -219,6 +223,10 @@ Be concise, structured, and focused on helping the next LLM seamlessly continue 
 - If the conversation contains an earlier <compacted-summary> block, preserve facts that are still true and merge newer information into this summary instead of copying it forward.
 
 ```
+
+##### Structured compaction instruction (`summaryTemplate: structured`)
+
+With `summaryTemplate: structured` the final user message instead asks for the fixed markdown headings Goal, Constraints, Completed Actions, Active State, Blocked, Key Decisions, Errors & Fixes, Relevant Files, and Critical Context, with "None" under an empty heading, a numbered Completed Actions list, and paths, identifiers, commands, and errors kept exactly. When the replayed range contains an earlier checkpoint, it says that the conversation starts with a previous summary and asks to update the previous summary with the new turns: keep what is still relevant, add new completed actions, move finished work out of Active State, and drop only facts the new turns made false. The full text lives in [`src/summarizer.ts`](src/summarizer.ts).
 
 #### Token effect
 

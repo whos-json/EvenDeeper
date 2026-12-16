@@ -29,6 +29,8 @@ import {
   TODO_WRITE_TOOL_NAME,
   todoItemSchema,
 } from './reminder.ts'
+import { installStopGate } from './stop-gate.ts'
+import type { ResolvedStopGateConfig } from './stop-gate.ts'
 // The `todos` projection-key declaration lives in src/types.ts (its one home);
 // this re-export projects the type face onto the package root AND keeps the
 // module edge in the emitted index.d.ts, so aggregate programs consuming the
@@ -64,6 +66,32 @@ export interface ReminderConfig {
   promptNudge?: boolean
 }
 
+/**
+ * Pre-stop verification gate configuration. When a model-direct turn tries to end, an edit request with no
+ * successful file change, an edited file that fails a cheap parse, or a failed project check command with no later
+ * command steers one continuation reminder naming every finding; after `maxRetries` reminders the stop is allowed.
+ */
+export interface StopGateConfig {
+  /** Whether the gate runs; defaults to false. */
+  enabled?: boolean
+  /**
+   * Whether edited files are parsed: `.json` with `JSON.parse`, and, when the `subprocess` service is mounted,
+   * `.js`/`.mjs`/`.cjs` with `node --check` and `.py` with `python -m py_compile` if the interpreter is on PATH.
+   * Defaults to true.
+   */
+  parse?: boolean
+  /**
+   * Whether a stop is held when the latest test, build, or type-check shell command (npm/pnpm/yarn test or build,
+   * pytest, node --test, tsc, cargo test, go test, make test, and similar) exited non-zero and no shell command
+   * ran after it; defaults to true.
+   */
+  checks?: boolean
+  /** Gate reminders per turn before the stop is allowed; defaults to 1. */
+  maxRetries?: number
+  /** Milliseconds one parse child may run before it is skipped; defaults to 5000. */
+  parseTimeoutMs?: number
+}
+
 /** Model-facing todo tool configuration. */
 export interface Config {
   /**
@@ -82,6 +110,8 @@ export interface Config {
   continueUntilDone?: boolean
   /** Optional stale-list update reminder policy; disabled by default until opted in. */
   reminder?: ReminderConfig
+  /** Optional pre-stop verification gate; disabled by default. */
+  stopGate?: StopGateConfig
 }
 
 /** Schemastery configuration for the todo tool consumer. */
@@ -103,6 +133,13 @@ export const Config: z<Config> = z.object({
     emptyListIntervalSteps: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(0),
     emptyListMaxPerTurn: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(2),
     promptNudge: z.boolean().default(false),
+  }).default({}),
+  stopGate: z.object({
+    enabled: z.boolean().default(false),
+    parse: z.boolean().default(true),
+    checks: z.boolean().default(true),
+    maxRetries: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(1),
+    parseTimeoutMs: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(5_000),
   }).default({}),
 })
 
@@ -298,6 +335,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
     presentCall: args => ({ card: 'generic', title: 'Update todo list', kind: 'other', rawInput: args.todos }),
   }))
+
+  const stopGate = config.stopGate as Required<StopGateConfig>
+  if (stopGate.enabled) installStopGate(ctx, stopGate satisfies ResolvedStopGateConfig)
 
   const reminder = config.reminder as Required<ReminderConfig>
   if (reminder.enabled) {

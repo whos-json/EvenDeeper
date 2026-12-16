@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-通过 Playwright MCP 的上游工具检查网页并操作 Chromium。提供方在 Session 创建或恢复完成前初始化其 MCP 连接，并跨轮次保留连接。可以启动独立浏览器，也可以让一个 Session 接入已有浏览器，使用其现有标签页和登录状态。本包以实验状态发布，仅在显式挂载后启用。
+通过 Playwright MCP 的上游工具检查网页并操作 Chromium。提供方在 Session 创建或恢复完成前初始化其 MCP 连接，并跨轮次保留连接。可以启动独立浏览器，也可以让一个 Session 接入已有浏览器，使用其现有标签页和登录状态。本包以实验状态发布，仅在显式挂载后启用；由于需要安装 Chromium，随附的组合都不挂载它。
 
 ## 目录
 
@@ -44,6 +44,12 @@ kind: "package-reference"
 | `executablePath` | 上游发现 | 启动使用的 Chromium 可执行文件 |
 | `endpoint` | attach 时必填 | 已有浏览器调试端点 |
 | `toolCallTimeoutMs` | MCP 客户端默认值 | 单次调用超时，单位为毫秒 |
+| `deniedTools` | `browser_evaluate`、`browser_run_code_unsafe`、`browser_file_upload`、`browser_drop` | 对模型隐藏、被调用时拒绝的上游工具 |
+| `allowedOrigins` / `blockedOrigins` | `[]` | Playwright `--allowed-origins`／`--blocked-origins`；条目不含 `;` |
+| `blockServiceWorkers` | `true` | launch 模式下传入 `--block-service-workers` |
+| `imageResponses` | `omit` | `allow` 以图片返回截图；`omit` 只返回文本 |
+
+启用方法：先执行一次 `npx playwright install chromium`（或用 `executablePath` 指向已有 Chromium），再把上述两个条目加入 profile 或 `--patch` 文件。launch 模式始终传入 `--isolated`；`headless` 默认为 true。只在可信任务中设置 `deniedTools: []`：`browser_evaluate` 与 `browser_run_code_unsafe` 会运行任意脚本，上传工具会读取本地文件。
 
 [配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-experimental-browser-use-playwright-mcp)列出接受的字段。浏览器模式由 profile 或 preset 选择。子进程会清空继承的 `PLAYWRIGHT_MCP_*` 选项，避免其替换该配置。
 
@@ -81,7 +87,7 @@ kind: "package-reference"
 
 #### 模型可见内容
 
-工具以 `mcp__playwright-mcp__<tool>` 命名，保留上游描述和 JSON schema。文本与截图通过常规工具结果流程进入 Session 日志。截图需要附件存储及支持图片输入的模型路由；其他路由会收到 MCP 图片诊断。MCP 客户端还提供资源工具和注明服务器来源的指导。只有当前 Session 拥有连接后才显示浏览器指导；针对该服务器的资源请求执行相同的所有权检查。
+工具以 `mcp__playwright-mcp__<tool>` 命名，保留上游描述和 JSON schema，但不含 `deniedTools`：服务器前的 stdio 过滤器（[`tool-filter.mjs`](tool-filter.mjs)）把它们从目录中移除，被调用时返回错误。文本与截图通过常规工具结果流程进入 Session 日志。截图需要附件存储及支持图片输入的模型路由；其他路由会收到 MCP 图片诊断。MCP 客户端还提供资源工具和注明服务器来源的指导。只有当前 Session 拥有连接后才显示浏览器指导；针对该服务器的资源请求执行相同的所有权检查。
 
 #### Token 影响
 
@@ -102,6 +108,7 @@ kind: "package-reference"
 - 连接独占仅在此提供方实例内有效。其他进程与浏览器用户仍可修改相同页面。
 - 共享资源服务器目录可以显示继承的服务器名称，但不会授予对其他 Session 浏览器的访问权限。
 - 取消不会撤销已发送给浏览器的导航、点击或其他操作。
+- origin 列表不是安全边界：Playwright 不会对重定向检查这些列表。
 - 工具 schema 跟随固定的实验依赖版本，不承诺 DSH 稳定性。
 
 <a id="dev-note"></a>

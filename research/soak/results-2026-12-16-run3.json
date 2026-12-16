@@ -1,0 +1,137 @@
+{
+  "date": "2026-12-16T02:49:34.107Z",
+  "plan": [
+    {
+      "fault": "refuse",
+      "seconds": 30,
+      "atToolCalls": 2,
+      "firedAt": 27097,
+      "endedAt": 57105,
+      "firedAtToolCalls": 2
+    },
+    {
+      "fault": "503",
+      "seconds": 180,
+      "atToolCalls": 4,
+      "firedAt": 62311,
+      "endedAt": 242327,
+      "firedAtToolCalls": 4
+    },
+    {
+      "fault": "drop",
+      "seconds": 20,
+      "atToolCalls": 6,
+      "firedAt": 324666,
+      "endedAt": 344667,
+      "firedAtToolCalls": 6
+    },
+    {
+      "fault": "killshell",
+      "seconds": 0,
+      "atToolCalls": 7,
+      "firedAt": null,
+      "endedAt": null
+    }
+  ],
+  "modelUrl": "http://127.0.0.1:8080",
+  "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-soak-BZ4Wea",
+  "dshHome": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-soak-home-WaUFZM",
+  "sessionId": "session-e3a326df-ff97-48ba-a400-b5f85596c919",
+  "wallSeconds": 363,
+  "task": {
+    "success": true,
+    "fixtureTestsPass": true,
+    "testsUnmodified": true,
+    "testSummary": [
+      "ℹ tests 18",
+      "ℹ pass 18",
+      "ℹ fail 0"
+    ]
+  },
+  "runs": [
+    {
+      "exitCode": 0,
+      "killed": false,
+      "final": {
+        "kind": "completed"
+      },
+      "toolCalls": 7,
+      "stderrTail": ""
+    }
+  ],
+  "toolCalls": 7,
+  "retries": {
+    "count": 21,
+    "codes": {
+      "TRANSPORT": 12,
+      "SERVER": 9
+    },
+    "longestDelayMs": 117650.50927548767,
+    "messages": [
+      "30s model server unreachable, retrying in 1s",
+      "30s model server unreachable, retrying in 2s",
+      "31s model server unreachable, retrying in 2s",
+      "33s model server unreachable, retrying in 5s",
+      "38s model server unreachable, retrying in 9s",
+      "46s model server unreachable, retrying in 15s",
+      "64s model request failed (SERVER), retrying in 1s",
+      "64s model request failed (SERVER), retrying in 2s",
+      "65s model request failed (SERVER), retrying in 3s",
+      "68s model request failed (SERVER), retrying in 4s",
+      "72s model request failed (SERVER), retrying in 9s",
+      "80s model request failed (SERVER), retrying in 16s",
+      "96s model request failed (SERVER), retrying in 35s",
+      "130s model request failed (SERVER), retrying in 67s",
+      "196s model request failed (SERVER), retrying in 118s",
+      "327s model server unreachable, retrying in 1s",
+      "327s model server unreachable, retrying in 2s",
+      "329s model server unreachable, retrying in 2s",
+      "331s model server unreachable, retrying in 5s",
+      "336s model server unreachable, retrying in 8s",
+      "344s model server unreachable, retrying in 17s"
+    ]
+  },
+  "proxy": {
+    "requests": 22,
+    "refusedWindows": 1,
+    "served503": 9,
+    "dropped": 6,
+    "upstreamErrors": 0
+  },
+  "recovery": {
+    "sessionLogEventsAfterKill": 0,
+    "duplicateCallIds": [],
+    "repeatedCompletedCalls": 0,
+    "repeatedSideEffectingCalls": [],
+    "interruptedToolResults": 0,
+    "todoItemsBeforeKill": 0,
+    "todoWriteAfterResume": true,
+    "lostTodoItems": [],
+    "regressedTodoItems": [],
+    "finalTodos": [
+      {
+        "content": "Read all tests to pin down exact expectations",
+        "status": "completed"
+      },
+      {
+        "content": "Implement modules 1-5 (money, sku, item, inventory, pricing)",
+        "status": "completed"
+      },
+      {
+        "content": "Implement modules 6-10 (discounts, tax, cart, report, cli)",
+        "status": "completed"
+      },
+      {
+        "content": "Run full test suite and verify all pass",
+        "status": "completed"
+      }
+    ]
+  },
+  "resources": {
+    "peakRssMB": 338,
+    "cpuSecondsByProcess": [
+      12
+    ],
+    "samples": 72
+  }
+}

@@ -89,6 +89,7 @@ export class TtlCache<V> {
   constructor(private readonly maxEntries: number, private readonly ttlMs: number, private readonly now: () => number) {}
 
   /**
+   * Read a live entry and mark it most recently used.
    * @param key - cache key.
    * @returns the live value, or `undefined` when absent or expired.
    */
@@ -102,6 +103,7 @@ export class TtlCache<V> {
   }
 
   /**
+   * Store an entry, evicting the least recently used ones beyond `maxEntries`.
    * @param key - cache key.
    * @param value - value to keep until it expires or is evicted.
    */

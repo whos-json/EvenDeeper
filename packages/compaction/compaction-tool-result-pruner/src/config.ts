@@ -11,12 +11,21 @@ export const DEFAULTS: ResolvedConfig = deepFreeze({
   thresholdChars: 8192,
   headChars: 4096,
   tailChars: 1024,
+  mode: 'trim',
+  stubMinChars: 2000,
+  protectRecent: 8,
 })
+
+/** Accepted `mode` values; the raw config is untrusted, so the type does not prove membership. */
+const MODES = ['trim', 'stub'] as const
 
 const CONFIG_KEYS: ReadonlySet<string> = new Set([
   'thresholdChars',
   'headChars',
   'tailChars',
+  'mode',
+  'stubMinChars',
+  'protectRecent',
 ])
 
 /**
@@ -38,7 +47,7 @@ export function resolveConfig(config: ToolResultPruneConfig = {}): ResolvedConfi
     if (!CONFIG_KEYS.has(key)) {
       throw new Error(
         `ToolResultPruneConfig: unknown key "${key}" `
-        + '(allowed: thresholdChars, headChars, tailChars)',
+        + '(allowed: thresholdChars, headChars, tailChars, mode, stubMinChars, protectRecent)',
       )
     }
   }
@@ -47,7 +56,15 @@ export function resolveConfig(config: ToolResultPruneConfig = {}): ResolvedConfi
     thresholdChars: config.thresholdChars ?? DEFAULTS.thresholdChars,
     headChars: config.headChars ?? DEFAULTS.headChars,
     tailChars: config.tailChars ?? DEFAULTS.tailChars,
+    mode: config.mode ?? DEFAULTS.mode,
+    stubMinChars: config.stubMinChars ?? DEFAULTS.stubMinChars,
+    protectRecent: config.protectRecent ?? DEFAULTS.protectRecent,
   }
+  if (!(MODES as readonly string[]).includes(resolved.mode)) {
+    throw new Error(`ToolResultPruneConfig: mode (${resolved.mode}) must be "trim" or "stub"`)
+  }
+  assertPositiveInteger('stubMinChars', resolved.stubMinChars)
+  assertNonNegativeInteger('protectRecent', resolved.protectRecent)
   assertPositiveInteger('thresholdChars', resolved.thresholdChars)
   assertNonNegativeInteger('headChars', resolved.headChars)
   assertNonNegativeInteger('tailChars', resolved.tailChars)

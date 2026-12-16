@@ -73,3 +73,21 @@ describe('web_fetch paging and formats', () => {
     expect(formatFetchOutput(value, 200_000)).toContain('The page exceeded the fetch size limit')
   })
 })
+
+describe('conversion depth with implied end tags', () => {
+  it('converts long lists and tables whose li, p, td and tr end tags are omitted', () => {
+    const items = Array.from({ length: 2000 }, (_, i) => `<li><a href="/p${i}">Item ${i}</a>`).join('\n')
+    const rows = Array.from({ length: 600 }, (_, i) => `<tr><td>r${i}<td>v${i}`).join('')
+    const html = `<html><body><main><h1>Docs</h1><p>${filler}<p>More<ul>${items}</ul><table>${rows}</table></main></body></html>`
+    const value = pageFetchResult(result(html), parseFetchArgs({ url: 'u', max_length: 5000 }, paging), 1_000_000)
+    expect(value.body.content).toContain('# Docs')
+    expect(value.body.content).not.toContain('HTML content omitted')
+  })
+
+  it('still omits genuinely deep nesting', () => {
+    const html = `<html><body>${'<div>'.repeat(600)}deep${'</div>'.repeat(600)}</body></html>`
+    const value = pageFetchResult(result(html), parseFetchArgs({ url: 'u' }, paging), 1_000_000)
+    expect(value.body.content).toBe('[HTML content omitted: unable to convert safely.]')
+    expect(formatFetchOutput(value, 200_000)).not.toContain('No main content was detected')
+  })
+})

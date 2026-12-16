@@ -21,6 +21,7 @@ import { normalizeTask, type ParsedReport, type ReportVerdict } from './report.t
  * - `READ_ONLY_AGENT`: a read-only agent type called a tool that can change files or state.
  * - `TOOL_NOT_ALLOWED`: a custom agent called a tool outside its `tools` list.
  * - `LEDGER_TOO_LARGE`: a ledger file write exceeds its size cap.
+ * - `COORDINATED_EDIT`: the root agent called a file-editing tool on an enforced coordinate route.
  */
 export type ClaudeModeErrorCode =
   | 'UNKNOWN_AGENT_TYPE'
@@ -32,6 +33,7 @@ export type ClaudeModeErrorCode =
   | 'READ_ONLY_AGENT'
   | 'TOOL_NOT_ALLOWED'
   | 'LEDGER_TOO_LARGE'
+  | 'COORDINATED_EDIT'
 
 /** Name recorded in the structured error identity of Claude mode refusals. */
 export const CLAUDE_MODE_ERROR_NAME = 'ClaudeModeError'
@@ -164,7 +166,10 @@ export class CoordinatorLedger {
     this.lastCheck = { at: ++this.clock, ok, summary }
   }
 
-  /** @returns settlements since the last call, oldest first. */
+  /**
+   * Take the settlements recorded since the previous call.
+   * @returns settlements, oldest first.
+   */
   drain(): Settlement[] {
     return this.pending.splice(0)
   }
@@ -179,13 +184,15 @@ export class CoordinatorLedger {
     const item = this.items.get(normalizeTask(content))
     if (item === undefined) return undefined
     if (item.verdict === 'running') return `"${item.label}" is still running; wait for its report before marking it completed.`
-    const checked = this.lastCheck !== undefined && this.lastCheck.at > item.settledAt
+    const check = this.lastCheck !== undefined && this.lastCheck.at > item.settledAt ? this.lastCheck : undefined
     if (this.limits.verifier) {
-      if (checked && this.lastCheck!.ok) return undefined
-      if (checked) return `Your check after "${item.label}" failed: ${this.lastCheck!.summary}. Delegate that failure as the next task instead of marking it completed.`
+      if (check?.ok === true) return undefined
+      if (check !== undefined) {
+        return `Your check after "${item.label}" failed: ${check.summary}. Delegate that failure as the next task instead of marking it completed.`
+      }
       return `Rerun the check named in the report for "${item.label}" yourself before marking it completed.`
     }
-    if (item.verdict === 'verified' || (checked && this.lastCheck!.ok)) return undefined
+    if (item.verdict === 'verified' || check?.ok === true) return undefined
     return item.verdict === 'partial'
       ? `"${item.label}" came back partial. Re-delegate its Remaining part, or run the check yourself, before marking it completed.`
       : `The report for "${item.label}" has no Evidence that a check ran. Run the check yourself or re-delegate with the check named, before marking it completed.`

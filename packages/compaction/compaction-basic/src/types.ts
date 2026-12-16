@@ -52,6 +52,21 @@ export interface BasicCompactionConfig extends CompactionPolicyConfig {
   manifestFiles?: number
   /** Tail length of the latest failing tool output in each checkpoint's `<latest-failure>` block; `0` disables it. Defaults to `2000`. */
   manifestOutputChars?: number
+  /**
+   * Leading characters of the session's first user request in each checkpoint's `<original-request>` block, carried
+   * forward across repeated compaction; `0` disables it. Defaults to `0`.
+   */
+  manifestRequestChars?: number
+  /** Whether each checkpoint lists the pending and in-progress items of the `todos` projection in `<open-todos>`. Defaults to `false`. */
+  manifestTodos?: boolean
+  /** Whether each checkpoint carries the `goal` projection's objective and phase in `<goal>`. Defaults to `false`. */
+  manifestGoal?: boolean
+  /**
+   * Summary instruction: `freeform`, the four-point handoff list, or `structured`, fixed headings (Goal, Constraints,
+   * Completed Actions, Active State, Blocked, Key Decisions, Errors & Fixes, Relevant Files, Critical Context) that
+   * update an earlier checkpoint's summary with the newer turns. Defaults to `freeform`.
+   */
+  summaryTemplate?: 'freeform' | 'structured'
 }
 
 /** Exactly one validated retention form. */
@@ -76,6 +91,10 @@ export type ResolvedConfig = ResolvedPolicyFields & ResolvedRetention & {
   readonly auto: boolean
   readonly manifestFiles: number
   readonly manifestOutputChars: number
+  readonly manifestRequestChars: number
+  readonly manifestTodos: boolean
+  readonly manifestGoal: boolean
+  readonly summaryTemplate: 'freeform' | 'structured'
 }
 
 /** Fully merged policy for one routed conversation target, before capacity scaling. */

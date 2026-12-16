@@ -1,0 +1,124 @@
+{
+  "date": "2026-12-16T02:32:51.023Z",
+  "plan": [
+    {
+      "fault": "refuse",
+      "seconds": 30,
+      "atToolCalls": 3,
+      "firedAt": 24231,
+      "endedAt": 54239,
+      "firedAtToolCalls": 3
+    },
+    {
+      "fault": "503",
+      "seconds": 180,
+      "atToolCalls": 8,
+      "firedAt": 54485,
+      "endedAt": 234501,
+      "firedAtToolCalls": 8
+    },
+    {
+      "fault": "drop",
+      "seconds": 20,
+      "atToolCalls": 13,
+      "firedAt": 275257,
+      "endedAt": 295265,
+      "firedAtToolCalls": 13
+    },
+    {
+      "fault": "kill",
+      "seconds": 0,
+      "atToolCalls": 18,
+      "firedAt": 316410,
+      "endedAt": null,
+      "firedAtToolCalls": 18
+    }
+  ],
+  "modelUrl": "http://127.0.0.1:8080",
+  "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-soak-3jUdch",
+  "dshHome": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-soak-home-wbf66W",
+  "sessionId": "session-ce2dee96-35d7-402c-b909-9d9cc668e433",
+  "wallSeconds": 335,
+  "task": {
+    "success": true,
+    "fixtureTestsPass": true,
+    "testsUnmodified": true,
+    "testSummary": [
+      "ℹ tests 18",
+      "ℹ pass 18",
+      "ℹ fail 0"
+    ]
+  },
+  "runs": [
+    {
+      "exitCode": 1,
+      "killed": "planned",
+      "final": null,
+      "toolCalls": 19,
+      "stderrTail": ""
+    },
+    {
+      "exitCode": 0,
+      "killed": false,
+      "final": {
+        "kind": "completed"
+      },
+      "toolCalls": 8,
+      "stderrTail": ""
+    }
+  ],
+  "toolCalls": 26,
+  "retries": {
+    "count": 15,
+    "codes": {
+      "TRANSPORT": 12,
+      "SERVER": 3
+    },
+    "longestDelayMs": 129390.73943220069,
+    "messages": [
+      "24s model server unreachable, retrying in 1s",
+      "25s model server unreachable, retrying in 1s",
+      "26s model server unreachable, retrying in 2s",
+      "28s model server unreachable, retrying in 4s",
+      "31s model server unreachable, retrying in 8s",
+      "39s model server unreachable, retrying in 17s",
+      "55s model request failed (SERVER), retrying in 30s",
+      "85s model request failed (SERVER), retrying in 58s",
+      "143s model request failed (SERVER), retrying in 130s",
+      "276s model server unreachable, retrying in 1s",
+      "276s model server unreachable, retrying in 1s",
+      "277s model server unreachable, retrying in 2s",
+      "279s model server unreachable, retrying in 5s",
+      "284s model server unreachable, retrying in 8s",
+      "292s model server unreachable, retrying in 17s"
+    ]
+  },
+  "proxy": {
+    "requests": 19,
+    "refusedWindows": 1,
+    "served503": 3,
+    "dropped": 6,
+    "upstreamErrors": 0
+  },
+  "recovery": {
+    "sessionLogEventsAfterKill": 1,
+    "duplicateCallIds": [],
+    "repeatedCompletedCalls": 0,
+    "repeatedSideEffectingCalls": [],
+    "interruptedToolResults": 0,
+    "todoItemsBeforeKill": 0,
+    "todoWriteAfterResume": false,
+    "lostTodoItems": [],
+    "regressedTodoItems": [],
+    "finalTodos": []
+  },
+  "resources": {
+    "peakRssMB": 337,
+    "cpuSecondsByProcess": [
+      10,
+      7
+    ],
+    "samples": 67
+  },
+  "note": "run 1: the recovery block is invalid. soak.mjs decoded only the first zstd frame of the session log (1 event), so lost/repeated counts compared against an empty pre-kill log. Manual decode of the final log afterwards: 165 events, 5 writes completed before the kill and none repeated after resume, todo ledger (4 items) carried into the resumed turn, interrupted turn closed with turn/end interrupted. The kill landed between tool calls, so no in-flight call was exercised. Fixed in soak.mjs before run 2."
+}

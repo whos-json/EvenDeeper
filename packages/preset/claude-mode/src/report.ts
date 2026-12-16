@@ -11,7 +11,8 @@ export const REPORT_HEADINGS = ['Result', 'Files changed', 'Evidence', 'Open iss
 /** Model-facing instruction naming the required report headings. */
 export const REPORT_FORMAT = 'End with a report under exactly these headings: "Result" (what you did or found), '
   + '"Files changed" (paths, or "none"), "Evidence" (each command you ran and its outcome, such as '
-  + '`pnpm test foo` -> 12 passed; "none" if you ran nothing), and "Open issues" (what is unverified or left, or "none").'
+  + '`pnpm test foo` -> 12 passed; "none" if you ran nothing), and "Open issues" (what is unverified or left, or "none"). '
+  + 'Give the report as your final reply, not through send_message.'
 
 /**
  * How a report settles its ledger item:
@@ -30,7 +31,8 @@ export interface ParsedReport {
   readonly evidence: string
 }
 
-const HEADING = /^\s*(?:#{1,6}\s*|\*\*|__)?(result|files changed|evidence|open issues|done|remaining|findings)(?:\*\*|__)?\s*:?(?:\*\*|__)?\s*(.*)$/i
+const HEADING_NAMES = 'result|files changed|evidence|open issues|done|remaining|findings'
+const HEADING = new RegExp(`^\\s*(?:#{1,6}\\s*|\\*\\*|__)?(${HEADING_NAMES})(?:\\*\\*|__)?\\s*:?(?:\\*\\*|__)?\\s*(.*)$`, 'i')
 const EMPTY = /^(?:none|n\/a|na|nothing|-|—|not run|no checks?(?: run)?|did not run.*|none run)\.?$/i
 const CHECK = /`[^`\n]+`|\b(?:ran|run|exit(?:ed)?(?: code)?|pass(?:ed|es)?|fail(?:ed|s|ures?)?|ok|succeeded|green|\d+\s+tests?)\b/i
 
@@ -45,7 +47,7 @@ export function reportSections(text: string): Record<string, string> {
   for (const line of text.split(/\r?\n/)) {
     const match = HEADING.exec(line)
     if (match) {
-      current = match[1]!.toLowerCase()
+      current = (match[1] ?? '').toLowerCase()
       sections[current] = (match[2] ?? '').trim()
       continue
     }

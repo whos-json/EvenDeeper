@@ -566,6 +566,8 @@ export interface Config {
   toolName: string
   /** Inject the per-turn route notice into root agents. */
   routeReminder: boolean
+  /** On a coordinate route, refuse the root agent's file-editing tools so changes go to workers. */
+  enforceCoordination: boolean
   /** Request length at or above which a change request routes to coordination. */
   largeTextChars: number
   /** Workers (agent types that can change files) one parent may run at once. */
@@ -1099,6 +1101,21 @@ export interface BasicCompactionConfig extends CompactionPolicyConfig {
   manifestFiles?: number
   /** Tail length of the latest failing tool output in each checkpoint's `<latest-failure>` block; `0` disables it. Defaults to `2000`. */
   manifestOutputChars?: number
+  /**
+   * Leading characters of the session's first user request in each checkpoint's `<original-request>` block, carried
+   * forward across repeated compaction; `0` disables it. Defaults to `0`.
+   */
+  manifestRequestChars?: number
+  /** Whether each checkpoint lists the pending and in-progress items of the `todos` projection in `<open-todos>`. Defaults to `false`. */
+  manifestTodos?: boolean
+  /** Whether each checkpoint carries the `goal` projection's objective and phase in `<goal>`. Defaults to `false`. */
+  manifestGoal?: boolean
+  /**
+   * Summary instruction: `freeform`, the four-point handoff list, or `structured`, fixed headings (Goal, Constraints,
+   * Completed Actions, Active State, Blocked, Key Decisions, Errors & Fixes, Relevant Files, Critical Context) that
+   * update an earlier checkpoint's summary with the newer turns. Defaults to `freeform`.
+   */
+  summaryTemplate?: 'freeform' | 'structured'
 }
 
 /** Policy fields shared by the default policy and exact model overrides. */
@@ -1150,6 +1167,18 @@ export interface ToolResultPruneConfig {
   headChars?: number
   /** Maximum trailing Unicode code points retained. Defaults to `1024`. */
   tailChars?: number
+  /**
+   * `trim` replaces only the middle of over-threshold results. `stub` first rewrites results outside the
+   * `protectRecent` newest ones: a text result identical to a later one becomes a one-line back-reference, and one of
+   * at least `stubMinChars` code points becomes a one-line stub naming the tool, its arguments, its size, and the
+   * spill locator its original text was saved to; then trims what remains. A result whose spill save fails, or any
+   * result when no `spillStore` service is mounted, is not stubbed. Defaults to `trim`.
+   */
+  mode?: 'trim' | 'stub'
+  /** Minimum Unicode code points of a result stubbed in `stub` mode. Defaults to `2000`. */
+  stubMinChars?: number
+  /** Newest tool results `stub` mode leaves unstubbed and not deduplicated. Defaults to `8`. */
+  protectRecent?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-compaction-tool-result-pruner -->
@@ -1676,8 +1705,22 @@ export type Config = BrowserMcpConfig
 - `source`: [`packages/experimental/browser-use-playwright-mcp/src/index.ts`](../packages/experimental/browser-use-playwright-mcp/src/index.ts)
 
 ```ts config-catalog
-/** Fixed Chromium launch or existing-browser attachment settings. */
-export type Config = BrowserMcpConfig
+/** Fixed Chromium launch or existing-browser attachment settings plus hardening. */
+export type Config = BrowserMcpConfig & BrowserHardeningConfig
+
+/** Hardening settings layered over the launch or attach choice. */
+export interface BrowserHardeningConfig {
+  /** Upstream tool names withheld from the model and refused if called. */
+  deniedTools: string[]
+  /** Origins the browser may request (Playwright `--allowed-origins`); empty allows all. Not a security boundary: redirects are not checked. */
+  allowedOrigins: string[]
+  /** Origins the browser may not request (Playwright `--blocked-origins`), checked before `allowedOrigins`. */
+  blockedOrigins: string[]
+  /** Block service workers in launched browsers. */
+  blockServiceWorkers: boolean
+  /** Whether screenshots return image content to the model (`allow`) or only text (`omit`). */
+  imageResponses: 'allow' | 'omit'
+}
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-browser-use-playwright-mcp -->
 
@@ -4285,6 +4328,16 @@ export interface Config {
    * model request. Default false.
    */
   escalate?: boolean
+  /**
+   * Recovery rules; disabled by default. A model-direct call whose `command`
+   * argument, whitespace-normalized, repeats the latest command after it exited
+   * non-zero is refused until a file changes or a different command exits 0. A
+   * failed call whose output names a missing file, module, or command gets a
+   * one-line hint to address that artifact first, once per distinct error line.
+   */
+  recovery?: RecoveryConfig
+  /** Stall detection; disabled by default. */
+  stall?: StallConfig
 }
 
 /** Edit-thrash detection settings. */
@@ -4298,6 +4351,26 @@ export interface ThrashConfig {
    * same normalized error lines) that trigger a reminder (default 3, integer >= 1).
    */
   failureRepeats?: number
+}
+
+/** Recovery-rule settings. */
+export interface RecoveryConfig {
+  /** Whether failed-command retries are refused and missing-artifact hints are added (default false). */
+  enabled?: boolean
+}
+
+/**
+ * Stall-detection settings. A model step counts as idle unless it changed a
+ * file or ran a command not seen since the last user message. When the idle
+ * count reaches `steps`, one reminder per user message asks the model to
+ * implement or report a blocker, only while the latest todo list has open items
+ * or the agent already attempted an edit, so question-only turns get none.
+ */
+export interface StallConfig {
+  /** Whether the stall reminder is delivered (default false). */
+  enabled?: boolean
+  /** Consecutive idle model steps that trigger the reminder (default 8, integer >= 1). */
+  steps?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-repeat-tool-reminder -->
@@ -6386,6 +6459,8 @@ export interface Config {
   continueUntilDone?: boolean
   /** Optional stale-list update reminder policy; disabled by default until opted in. */
   reminder?: ReminderConfig
+  /** Optional pre-stop verification gate; disabled by default. */
+  stopGate?: StopGateConfig
 }
 
 /** Advisory stale-list reminder configuration. */
@@ -6408,6 +6483,32 @@ export interface ReminderConfig {
    * two or more sequencing words such as "then") gets a nudge to start a list before the model acts; defaults to false.
    */
   promptNudge?: boolean
+}
+
+/**
+ * Pre-stop verification gate configuration. When a model-direct turn tries to end, an edit request with no
+ * successful file change, an edited file that fails a cheap parse, or a failed project check command with no later
+ * command steers one continuation reminder naming every finding; after `maxRetries` reminders the stop is allowed.
+ */
+export interface StopGateConfig {
+  /** Whether the gate runs; defaults to false. */
+  enabled?: boolean
+  /**
+   * Whether edited files are parsed: `.json` with `JSON.parse`, and, when the `subprocess` service is mounted,
+   * `.js`/`.mjs`/`.cjs` with `node --check` and `.py` with `python -m py_compile` if the interpreter is on PATH.
+   * Defaults to true.
+   */
+  parse?: boolean
+  /**
+   * Whether a stop is held when the latest test, build, or type-check shell command (npm/pnpm/yarn test or build,
+   * pytest, node --test, tsc, cargo test, go test, make test, and similar) exited non-zero and no shell command
+   * ran after it; defaults to true.
+   */
+  checks?: boolean
+  /** Gate reminders per turn before the stop is allowed; defaults to 1. */
+  maxRetries?: number
+  /** Milliseconds one parse child may run before it is skipped; defaults to 5000. */
+  parseTimeoutMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-todo -->

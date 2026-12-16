@@ -9,8 +9,8 @@
   en: 06114b7b88112609
   zh: a53c75adeeecf917
 /deepseek-ai-dsh-tool-todo/summary:
-  en: 8b5367cc72e506a4
-  zh: de1726acb4e947fc
+  en: 29f839c30e68e6e6
+  zh: 8a0d265ffa0d3a2b
 /deepseek-ai-dsh-tool-todo/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -21,8 +21,8 @@
   en: c964ee10289fcd21
   zh: 4c1e68220906eb06
 /deepseek-ai-dsh-tool-todo/use-this-package/minimal-configuration:
-  en: 5527c642d5354f30
-  zh: c6455ba5d42974d2
+  en: 8634e97c63c8dbf4
+  zh: bb117cc0bf10f2b0
 /deepseek-ai-dsh-tool-todo/use-this-package/what-each-call-does:
   en: 415a6775984f539d
   zh: 04e6f16e7c81b8ba
@@ -36,8 +36,11 @@
   en: 756bc5c1a3ca0c5d
   zh: 4084dd1381a595c6
 /deepseek-ai-dsh-tool-todo/use-this-package/continuation-at-stop-attempts:
-  en: c792dac68c5d0291
-  zh: 8bad2ee69437f2a0
+  en: b573965c2fd2968e
+  zh: 3b7ef8ff6489d7ac
+/deepseek-ai-dsh-tool-todo/use-this-package/stop-gate:
+  en: 4a5dde1d095b1295
+  zh: 6485025da40a1ad3
 /deepseek-ai-dsh-tool-todo/understand-the-implementation:
   en: 8d94a7381bca3fa9
   zh: f4bd2866fff6fa8d
@@ -45,8 +48,8 @@
   en: ab701932c0bb15ed
   zh: 1c8b8e9246aed661
 /deepseek-ai-dsh-tool-todo/understand-the-implementation/source-map:
-  en: d21712a15cd02bb6
-  zh: 96de513c692eebe3
+  en: 39782881c0d208e8
+  zh: 01c7d81df4aa585a
 /deepseek-ai-dsh-tool-todo/understand-the-implementation/export-shape:
   en: 50432ff90c974616
   zh: 5294765f8fe8c9e3
@@ -125,9 +128,24 @@
 /deepseek-ai-dsh-tool-todo/model-experience/continuation-message/kv-cache-effect:
   en: eb2b3e6cd3f054d0
   zh: 41cd900be5b15a73
+/deepseek-ai-dsh-tool-todo/model-experience/stop-gate-message:
+  en: 033a3d2cfd1d1242
+  zh: 2a9d54ce33caa8d1
+/deepseek-ai-dsh-tool-todo/model-experience/stop-gate-message/what-the-model-sees:
+  en: 063af0a891e3e7a5
+  zh: 8bbd7a1c0f9dc276
+/deepseek-ai-dsh-tool-todo/model-experience/stop-gate-message/what-the-model-sees/stop-gate-template:
+  en: d722190b0aad5ad5
+  zh: 05618ae3ea71b970
+/deepseek-ai-dsh-tool-todo/model-experience/stop-gate-message/token-effect:
+  en: 467c91202eefb53b
+  zh: d191c7dbb7ad4c68
+/deepseek-ai-dsh-tool-todo/model-experience/stop-gate-message/kv-cache-effect:
+  en: eb2b3e6cd3f054d0
+  zh: 41cd900be5b15a73
 /deepseek-ai-dsh-tool-todo/known-limitations-and-deferred-work:
-  en: 77bf3fa22fbcccf2
-  zh: 91df3c01dd1c47b9
+  en: 88772fb55d71926d
+  zh: f9f745048bde455d
 /deepseek-ai-dsh-tool-todo/known-limitations-and-deferred-work/dev-note:
   en: b840d295e99be047
   zh: 8e6c7d13d7df6001

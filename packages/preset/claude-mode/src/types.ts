@@ -90,7 +90,7 @@ export function parseTypeHeader(text: string): AgentTypeHeader | undefined {
   const access: AgentAccess = match[2] === 'read-only'
     ? { kind: 'read-only' }
     : match[2] === 'all' ? { kind: 'all' } : { kind: 'tools', tools: (match[3] ?? '').split(',').filter(Boolean) }
-  return { type: match[1]!, access, omitProjectInstructions: match[4] === 'off' }
+  return { type: match[1] ?? '', access, omitProjectInstructions: match[4] === 'off' }
 }
 
 /**

@@ -1,0 +1,67 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/preset/claude-mode/README.md
+/:
+  en: fb3e4f74f8ae73a9
+  zh: 9235e1cbd2a5f1f9
+/deepseek-ai-dsh-claude-mode:
+  en: 53b10a7c6b922d86
+  zh: e787482ffce1af96
+/deepseek-ai-dsh-claude-mode/summary:
+  en: bf5800e236ff209e
+  zh: ba2fc1d1bde8e325
+/deepseek-ai-dsh-claude-mode/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-claude-mode/use-this-package:
+  en: 4a6f74ea972b8514
+  zh: 70052011a65789e6
+/deepseek-ai-dsh-claude-mode/use-this-package/configuration:
+  en: a73993c98f66a23d
+  zh: 451f7d23c36637a5
+/deepseek-ai-dsh-claude-mode/use-this-package/agent-types:
+  en: b0ee57ce585a36ef
+  zh: e316e3c89bb04eb5
+/deepseek-ai-dsh-claude-mode/use-this-package/custom-agents:
+  en: 19364ddbff9ea0e7
+  zh: 542acc74e6b14336
+/deepseek-ai-dsh-claude-mode/use-this-package/coordinator-guardrails:
+  en: c82c57a8cdf5a6b4
+  zh: 27500025ef104dd9
+/deepseek-ai-dsh-claude-mode/understand-the-implementation:
+  en: 42b15ac6321706aa
+  zh: c8011788e17a2cd6
+/deepseek-ai-dsh-claude-mode/understand-the-implementation/routing:
+  en: be4cd85f96b3d4c4
+  zh: 833eefc03533418e
+/deepseek-ai-dsh-claude-mode/understand-the-implementation/child-type-enforcement:
+  en: bd5f35954f8f1321
+  zh: 2add7369db85f8a8
+/deepseek-ai-dsh-claude-mode/understand-the-implementation/source-map:
+  en: 56faee02636d5053
+  zh: 5427aee6a24a92e4
+/deepseek-ai-dsh-claude-mode/further-exploration:
+  en: 237b0aaa9cbe879d
+  zh: 922f4ded700bf977
+/deepseek-ai-dsh-claude-mode/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-claude-mode/model-experience/the-route-notice:
+  en: a0ac97f8fd61bc0d
+  zh: 89634b1e12b1fe75
+/deepseek-ai-dsh-claude-mode/model-experience/the-route-notice/what-the-model-sees:
+  en: b3053f086b573db8
+  zh: 16b2076bf2b41aae
+/deepseek-ai-dsh-claude-mode/model-experience/the-route-notice/token-effect:
+  en: 62b9394e1b6a3f4b
+  zh: acba331a5766a855
+/deepseek-ai-dsh-claude-mode/model-experience/the-route-notice/kv-cache-effect:
+  en: e11880c83440886b
+  zh: 8c053294e853eedc
+/deepseek-ai-dsh-claude-mode/known-limitations-and-deferred-work:
+  en: 526ec0c8126ec478
+  zh: bf3be457e69cc93d
+/deepseek-ai-dsh-claude-mode/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

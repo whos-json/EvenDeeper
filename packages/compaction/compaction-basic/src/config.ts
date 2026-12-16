@@ -42,7 +42,14 @@ const BASIC_COMPACT_CONFIG_KEYS: ReadonlySet<string> = new Set([
   'auto',
   'manifestFiles',
   'manifestOutputChars',
+  'manifestRequestChars',
+  'manifestTodos',
+  'manifestGoal',
+  'summaryTemplate',
 ])
+
+/** Accepted `summaryTemplate` values; the raw config is untrusted, so the type does not prove membership. */
+const SUMMARY_TEMPLATES = ['freeform', 'structured'] as const
 
 /** Complete exact-target override key set. */
 const MODEL_POLICY_KEYS: ReadonlySet<string> = new Set([
@@ -77,6 +84,17 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
   const manifestOutputChars = config.manifestOutputChars ?? 2_000
   assertNonNegativeInteger('BasicCompactionConfig.manifestFiles', manifestFiles)
   assertNonNegativeInteger('BasicCompactionConfig.manifestOutputChars', manifestOutputChars)
+  const manifestRequestChars = config.manifestRequestChars ?? 0
+  assertNonNegativeInteger('BasicCompactionConfig.manifestRequestChars', manifestRequestChars)
+  for (const key of ['manifestTodos', 'manifestGoal'] as const) {
+    if (config[key] !== undefined && typeof config[key] !== 'boolean') {
+      throw new Error(`BasicCompactionConfig: ${key} must be a boolean`)
+    }
+  }
+  const summaryTemplate = config.summaryTemplate ?? 'freeform'
+  if (!(SUMMARY_TEMPLATES as readonly string[]).includes(summaryTemplate)) {
+    throw new Error('BasicCompactionConfig: summaryTemplate must be "freeform" or "structured"')
+  }
 
   const headroomTokens = config.headroomTokens ?? 65_536
   const maxTokens = config.maxTokens ?? headroomTokens
@@ -114,6 +132,10 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
     auto: config.auto ?? true,
     manifestFiles,
     manifestOutputChars,
+    manifestRequestChars,
+    manifestTodos: config.manifestTodos ?? false,
+    manifestGoal: config.manifestGoal ?? false,
+    summaryTemplate,
   })
 }
 

@@ -255,6 +255,7 @@ export class HttpFetchProvider implements WebFetchProvider {
       const { fetch } = await import('undici')
       const route = proxyRouteFor(url)
       const dispatcher = route.proxied ? route.dispatcher : guarded ? await this.agent() : undefined
+      // proxy-exempt: the dispatcher is the proxy route's own, or (direct route only) the guarded pinned agent.
       return await fetch(url, { method: 'GET', redirect: 'manual', headers, signal, ...dispatcher === undefined ? {} : { dispatcher } })
     } catch (error: unknown) {
       throw translateAbortOrNetwork(error, signal)

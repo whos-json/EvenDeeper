@@ -170,7 +170,7 @@ export function guardedLookup(resolve: DnsLookup): LookupFunction {
       }
       const [first] = candidates
       if (first === undefined) {
-        callback(Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname}`), { code: 'ENOTFOUND' }), '', 0)
+        callback(Object.assign(/* plain-error: mirrors the dns error shape the transport-failure classifier reads. */ new Error(`getaddrinfo ENOTFOUND ${hostname}`), { code: 'ENOTFOUND' }), '', 0)
         return
       }
       if (options.all === true) callback(null, candidates)

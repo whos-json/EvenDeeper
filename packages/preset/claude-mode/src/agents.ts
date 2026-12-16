@@ -70,7 +70,7 @@ export function parseAgentFile(path: string, text: string): CustomAgent | { read
   if (!match) return { problem: 'missing YAML frontmatter' }
   let meta: unknown
   try {
-    meta = parseYaml(match[1]!)
+    meta = parseYaml(match[1] ?? '')
   } catch (error) {
     return { problem: `invalid YAML frontmatter: ${(error as Error).message}` }
   }
@@ -90,11 +90,11 @@ export function parseAgentFile(path: string, text: string): CustomAgent | { read
     // Claude aliases such as `sonnet` name no EvenDeeper route, so they inherit.
     if (slash > 0 && slash < model.length - 1) route = { provider: model.slice(0, slash), model: model.slice(slash + 1) }
   }
-  const mapped = tools === undefined ? undefined : mapClaudeTools(tools as string | string[])
+  const mapped = tools === undefined ? undefined : mapClaudeTools(tools)
   return {
     name,
     description: description.trim(),
-    prompt: match[2]!.trim(),
+    prompt: (match[2] ?? '').trim(),
     ...mapped === undefined ? {} : { tools: mapped },
     ...route === undefined ? {} : { model: route },
     path,
@@ -109,7 +109,11 @@ export function parseAgentFile(path: string, text: string): CustomAgent | { read
  * @param warn - receives one message per skipped file.
  * @returns agents by name.
  */
-export function loadAgents(dirs: readonly string[], reserved: ReadonlySet<string>, warn: (message: string) => void): Map<string, CustomAgent> {
+export function loadAgents(
+  dirs: readonly string[],
+  reserved: ReadonlySet<string>,
+  warn: (message: string) => void,
+): Map<string, CustomAgent> {
   const agents = new Map<string, CustomAgent>()
   for (const dir of dirs) {
     let entries: string[]

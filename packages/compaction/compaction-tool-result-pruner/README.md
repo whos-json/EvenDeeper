@@ -52,12 +52,20 @@ All settings are optional; the defaults trim any result with more than 8,192 tex
 | `thresholdChars` | `8192` | Trim when combined text exceeds this many Unicode code points. |
 | `headChars` | `4096` | Leading Unicode code points retained. |
 | `tailChars` | `1024` | Trailing Unicode code points retained. |
+| `mode` | `trim` | `trim` replaces only over-threshold middles; `stub` first deduplicates and stubs older results, see [Stub mode](#stub-mode). |
+| `stubMinChars` | `2000` | Minimum Unicode code points of a result `stub` mode stubs. |
+| `protectRecent` | `8` | Newest tool results `stub` mode leaves unstubbed and not deduplicated. |
 
 Character counts are Unicode code points, so slicing never splits an emoji pair, though a multi-character grapheme can still be cut. The head plus the marker plus the tail must fit within the threshold, so a valid configuration trims every over-budget result without growth or repeated rewriting. An unknown setting rejects the plugin at construction.
 
 ### When trimming runs
 
 Trimming only runs when a compaction trigger qualifies: `dsh-compaction-basic` invokes it after pressure or overflow is confirmed, before it selects what to condense. Below pressure nothing is trimmed, and trimming itself makes no model call.
+
+<a id="stub-mode"></a>
+### Stub mode
+
+With `mode: stub`, each run first rewrites the text-only tool results older than the `protectRecent` newest ones. A result identical to a later result becomes a one-line back-reference to that later call. A result of at least `stubMinChars` code points is saved through the mounted `spillStore` service, then replaced by one line naming the tool, a summary of its arguments (the first of `command`, `file_path`, `path`, `pattern`, `query`, or `url`, or the raw arguments, capped at 120 characters), its size, and the saved file's locator, so the model can read the original again. A result whose save fails keeps its text; without a spill store nothing is stubbed and the plugin logs one warning. Trimming then runs on what remains. Every replacement keeps its tool call id, so call and result pairing is unchanged.
 
 -----
 
@@ -85,8 +93,9 @@ Pruning measures `text` blocks by Unicode code point (non-text blocks cost zero)
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: `ToolResultPruner` service, `pruneSession` / `pruneContent` / `measureContent` |
+| [`src/index.ts`](src/index.ts) | Plugin entry: `ToolResultPruner` service, `prune` / `pruneSession` / `pruneContent` / `measureContent` |
 | [`src/config.ts`](src/config.ts) | `PRUNE_MARKER`, defaults, code-point counting, budget validation |
+| [`src/stub.ts`](src/stub.ts) | One-line argument summaries for `stub` mode |
 | [`src/types.ts`](src/types.ts) | `ToolResultPruneConfig`, `ResolvedConfig`, `PrunedEntry`, `PruneResult` |
 
 </details>
@@ -118,6 +127,32 @@ Once a compaction trigger qualifies, future requests see the retained head, `\n\
 #### Token effect
 
 Each rewritten tool result has at most `thresholdChars` text code points. Pruning itself makes no model call; compaction-basic skips summarization when the remeasured request falls below pressure, otherwise the summarizer reads the pruned surface.
+
+#### KV Cache effect
+
+Replacing an earlier result invalidates reuse from the first changed token. The pruned prefix is eligible for reuse while its route, envelope, and preceding history remain identical.
+
+### Stubbed tool result
+
+#### What the model sees
+
+Only with `mode: stub`, an older result is replaced by one of these lines.
+
+##### Stub
+
+```markdown
+[tool result for <tool> <argument summary>: <N> chars, saved to <locator> — read it again if needed]
+```
+
+##### Back-reference
+
+```markdown
+[tool result for <tool> <argument summary>: <N> chars, identical to a later result of <tool> <argument summary>]
+```
+
+#### Token effect
+
+Each stubbed result shrinks to one line; reading the original back costs a tool call.
 
 #### KV Cache effect
 

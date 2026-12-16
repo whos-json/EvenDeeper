@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-tool-todo` gives the agent a structured task list to plan with: break multi-step work into concrete tasks, mark active work, and check items off as they finish. The list survives across turns and reopened sessions. One flag controls parallel `in_progress` items, an opt-in `continueUntilDone` flag keeps the turn going while todos are open, and an opt-in `reminder` policy (disabled by default) injects a bounded excerpt of the current list after unchanged assistant steps and, when configured, nudges toward a first list. Each update replaces the whole list, and only the owning agent session can change it.
+`dsh-tool-todo` gives the agent a structured task list to plan with: break multi-step work into concrete tasks, mark active work, and check items off as they finish. The list survives across turns and reopened sessions. One flag controls parallel `in_progress` items, an opt-in `continueUntilDone` flag keeps the turn going while todos are open, and an opt-in `reminder` policy (disabled by default) injects a bounded excerpt of the current list after unchanged assistant steps and, when configured, nudges toward a first list. An opt-in `stopGate` holds one stop per turn when the turn left no change, an unparsable edited file, or a failed project check. Each update replaces the whole list, and only the owning agent session can change it.
 
 ## Table of Contents
 
@@ -51,6 +51,12 @@ Choose it when one agent session should own the task list and whole-list updates
       emptyListIntervalSteps: 2
       emptyListMaxPerTurn: 2
       promptNudge: true
+    stopGate:
+      enabled: false
+      parse: true
+      checks: true
+      maxRetries: 1
+      parseTimeoutMs: 5000
 ```
 
 | Field | Default | Meaning |
@@ -63,6 +69,11 @@ Choose it when one agent session should own the task list and whole-list updates
 | `reminder.emptyListIntervalSteps` | `0` | Assistant messages without an unfinished list before the empty-list reminder; `0` disables it |
 | `reminder.emptyListMaxPerTurn` | `2` | Reminders per turn while no unfinished list exists, counting the multi-deliverable reminder |
 | `reminder.promptNudge` | `false` | Inject the multi-deliverable reminder on a step whose entering user text lists several deliverables |
+| `stopGate.enabled` | `false` | Hold one stop attempt per turn when the turn left no change, an unparsable edited file, or a failed check |
+| `stopGate.parse` | `true` | Parse edited `.json`, `.js`/`.mjs`/`.cjs`, and `.py` files before a stop |
+| `stopGate.checks` | `true` | Hold a stop whose latest test, build, or type-check command failed with nothing run after it |
+| `stopGate.maxRetries` | `1` | Gate messages per turn before the stop is allowed |
+| `stopGate.parseTimeoutMs` | `5000` | Milliseconds one parse child may run before it is skipped |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-todo) is the exhaustive source for the accepted field.
 
@@ -91,6 +102,17 @@ With `continueUntilDone: true`, an `agent/turn-stopping` event for an agent that
 
 The session log is the scheduling authority. When reminders are enabled, the plugin registers a host-only `todoReminder` unit on `ctx.sessionProjections` that folds `todo/write`, its own `todo-reminder` snapshot messages, and `assistant/message` records without adding a wire view. A reopened Session, a compacted conversation, and a checkpoint-restored Session therefore preserve both the current writer-authored list and reminder cadence without a second authoritative Todo copy or a new session event. The client-facing `todos` projection clears at the next `turn/start`, and reminders deliberately do not read it because an unfinished writer-authored list can still need reconciliation in a later turn.
 
+<a id="stop-gate"></a>
+### Stop gate
+
+With `stopGate.enabled: true`, an `agent/turn-stopping` event for a model-direct turn checks that turn's own tool results and steers one continuation message naming every finding:
+
+- **No change** — the turn's user message asks for a change (an edit verb such as fix, add, or implement, not phrased as a question) and no file-tool result changed a file. A change made only through a shell command is not seen.
+- **Parse failure** — with `parse`, each file the turn changed through `write`, `edit`, or `apply_patch` and that still exists is parsed: `.json` with `JSON.parse`; when the `subprocess` service is mounted, `.js`, `.mjs`, and `.cjs` with `node --check` and `.py` with `python -m py_compile` if `python3` or `python` is on PATH. Each child runs at most `parseTimeoutMs`; a timeout, a missing interpreter, or output without a `SyntaxError`, `IndentationError`, or `TabError` line is not a finding.
+- **Failed check** — with `checks`, the latest shell command of the turn that looks like a test, build, or type check (npm, pnpm, yarn, or bun test or build, pytest, `node --test`, tsc, vitest, jest, cargo test, go test, make test, and similar) exited non-zero and no other shell command ran after it.
+
+After `maxRetries` gate messages in one turn the stop is allowed. Cancellation adds nothing. The gate is off by default.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -115,6 +137,7 @@ The tool is built on four commitments:
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry: `Config` schema, tool registration, `todos` projection unit, `MessageSourceMap` augmentation |
+| [`src/stop-gate.ts`](src/stop-gate.ts) | Opt-in pre-stop verification gate: no-change, parse, and failed-check findings |
 | [`src/reminder.ts`](src/reminder.ts) | Host-only `todoReminder` projection registration, pre-step reminder trigger, and bounded excerpt rendering |
 | [`src/types.ts`](src/types.ts) | The one home of the `todos` projection-key declaration and its payload types |
 | [`src/client.ts`](src/client.ts) | Client-namespace re-export of the types outlet |
@@ -247,6 +270,28 @@ One short message per stop attempt with open items; a stall run ends after at mo
 
 Append-only; the message follows the reusable request prefix.
 
+### Stop-gate message
+
+#### What the model sees
+
+Only with `stopGate.enabled: true`, a stop attempt with findings appends one steered user-role message (source `stop-gate`) to the same turn, at most `maxRetries` times per turn.
+
+##### Stop-gate template
+
+```markdown
+Before stopping, verification found:
+- <finding>
+Fix this and verify, or, if it is intended or no file change was needed, say so plainly in your final reply.
+```
+
+#### Token effect
+
+Zero tokens while the gate is off or finds nothing; one short message per held stop, with each quoted error line capped at 300 characters.
+
+#### KV Cache effect
+
+Append-only; the message follows the reusable request prefix.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -257,6 +302,7 @@ These limits define when the tool or its optional reminder is a poor fit. They a
 - **The item shape is deliberately minimal** — `content` plus three-state `status`; whole-list replacement needs no stable id, priority, or active-form fields.
 - **Whole-list replacement is the only operation** — no partial updates, no read-back tool, and no per-item edits; the model must resend the entire list each call.
 - **Reminders are advisory and opt-in** — disabled by default (`reminder.enabled: false`); when enabled, stale-list reminders only suggest updates after an unfinished `todo/write` and `intervalSteps` assistant messages, the empty-list and multi-deliverable reminders only suggest a first list, and none of them blocks final answers or certifies completion; stale-list reminders may omit items outside the active excerpt boundary.
+- **The stop gate reads tool results, not the workspace** — it sees file changes only from file-tool results, recognizes check commands and edit requests lexically, and allows the stop after `maxRetries` messages whether or not the finding was fixed.
 - **Multi-deliverable detection is lexical** — the list-line, file-name and sequencing-word counts miss prose requests and can fire on a pasted list that is not a set of tasks.
 
 <a id="dev-note"></a>

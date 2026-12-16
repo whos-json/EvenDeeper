@@ -78,6 +78,10 @@ kind: "package-reference"
 | `auto` | `true` | 启用自动压缩与溢出恢复；设为 `false` 则仅手动执行。 |
 | `manifestFiles` | `20` | 每个检查点 `<recent-files>` 清单列出的最近文件路径数（附最新行范围）；`0` 省略清单。 |
 | `manifestOutputChars` | `2000` | 每个检查点 `<latest-failure>` 块保留的最新失败工具输出末尾字符数；`0` 省略该块。 |
+| `manifestRequestChars` | `0` | 每个检查点 `<original-request>` 块保留的会话首条用户请求开头字符数，多次压缩时向前携带；`0` 省略该块。 |
+| `manifestTodos` | `false` | 在每个检查点的 `<open-todos>` 块中列出 `todos` 投影里待办与进行中的条目。 |
+| `manifestGoal` | `false` | 在每个检查点的 `<goal>` 块中携带 `goal` 投影的目标与阶段。 |
+| `summaryTemplate` | `freeform` | `freeform` 使用下方的交接指令；`structured` 要求固定标题，并用新的轮次更新先前摘要。 |
 
 配置错误会快速失败：未知设置、重复的按模型覆盖、无效 token 数、两种保留形式同时出现，或保留比例不小于阈值比例，都会在加载时拒绝插件。模型首次使用时，`W − O − B` 必须为正，且解析出的保留预算必须低于触发阈值。余量为零时，必须在全局或对应模型策略中显式设置正数 `maxTokens`。小窗口部署必须配置适合其容量的余量；降低 `thresholdRatio` 可以提早压缩。
 
@@ -180,7 +184,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-成功步骤越过阈值后，可选修剪器先改写超大工具结果。如果仍需摘要，下一个请求从头节点接收当前系统指令，并从选区位置接收检查点。检查点由下方前导、一个空行、`<compacted-summary>`、返回的摘要和 `</compacted-summary>` 组成，其后是从被替换消息派生的清单：`<recent-files>` 按从旧到新列出工具调用在 `file_path` 或 `path` 中指定的每个路径，附工具名与最新的 `offset`/`limit` 或 `view_range` 行范围；`<latest-failure tool="…">` 保留最新一个错误结果或以非零 `[exit code: N]` 结尾的工具结果的末尾，除非同一工具之后的结果成功。被替换范围内的检查点先贡献其清单，因此条目在多次压缩后仍然保留。其他保留的对话消息维持相对顺序。溢出恢复根据这份已记录历史派生立即重试。
+成功步骤越过阈值后，可选修剪器先改写超大工具结果。如果仍需摘要，下一个请求从头节点接收当前系统指令，并从选区位置接收检查点。检查点由下方前导、一个空行、`<compacted-summary>`、返回的摘要和 `</compacted-summary>` 组成，其后是清单。启用时，`<original-request>` 保存会话首条用户消息的开头（从范围内更早的检查点携带），`<goal phase="…">` 保存当前目标，`<open-todos>` 列出未完成的 todo 条目；目标与 todo 在构建检查点时从各自的会话投影读取。其余部分从被替换消息派生：`<recent-files>` 按从旧到新列出工具调用在 `file_path` 或 `path` 中指定的每个路径，附工具名与最新的 `offset`/`limit` 或 `view_range` 行范围；`<latest-failure tool="…">` 保留最新一个错误结果或以非零 `[exit code: N]` 结尾的工具结果的末尾，除非同一工具之后的结果成功。被替换范围内的检查点先贡献其清单，因此条目在多次压缩后仍然保留。其他保留的对话消息维持相对顺序。溢出恢复根据这份已记录历史派生立即重试。
 
 ##### 会话检查点前导
 
@@ -219,6 +223,10 @@ Be concise, structured, and focused on helping the next LLM seamlessly continue 
 - If the conversation contains an earlier <compacted-summary> block, preserve facts that are still true and merge newer information into this summary instead of copying it forward.
 
 ```
+
+##### 结构化压缩指令（`summaryTemplate: structured`）
+
+设置 `summaryTemplate: structured` 后，最终 user 消息改为要求使用固定的 markdown 标题 Goal、Constraints、Completed Actions、Active State、Blocked、Key Decisions、Errors & Fixes、Relevant Files 与 Critical Context，空标题下写「None」，Completed Actions 为编号列表，路径、标识符、命令与错误原样保留。当回放范围内含有更早的检查点时，指令说明对话以先前摘要开头，并要求用新的轮次更新先前摘要：保留仍然相关的内容，添加新完成的操作，把已完成工作移出 Active State，只删除新轮次证伪的事实。完整文本见 [`src/summarizer.ts`](src/summarizer.ts)。
 
 #### Token 影响
 

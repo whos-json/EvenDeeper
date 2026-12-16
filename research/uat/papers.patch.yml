@@ -1,0 +1,54 @@
+# UAT overlay: the five research/PAPERS.md build-list switches (items 1-5), on top of evendeeper.patch.yml.
+# A patch row replaces the target row's whole config, so each row below repeats the base or evendeeper config it overrides;
+# recopy after edits to packages/bundle/base/cordis.patch.yml or evendeeper.patch.yml.
+# Toggle one item by editing its switch here:
+#   1 stop gate             tool-todo            stopGate.enabled
+#   2 recovery rules        repeat-tool-reminder recovery.enabled
+#   3 stall detector        repeat-tool-reminder stall.enabled (stall.steps)
+#   4 compaction carries    compaction-basic     manifestRequestChars (0 = off), manifestTodos, manifestGoal, summaryTemplate
+#   5 stub old results      tool-result-pruner   mode: stub (trim = off)
+- id: tool-todo
+  name: '@deepseek-ai/dsh-tool-todo'
+  config:
+    allowParallelInProgress: true
+    continueUntilDone: true
+    reminder:
+      enabled: true
+      emptyListIntervalSteps: 1
+      promptNudge: true
+    stopGate:
+      enabled: true
+      parse: true
+      checks: true
+      maxRetries: 1
+- id: repeat-tool-reminder
+  name: '@deepseek-ai/dsh-repeat-tool-reminder'
+  config:
+    thresholds: [3, 5, 8]
+    exclude: [todo_write, team_task_update, update_goal]
+    restartCountAfter: [wait_agent, job_output, ask_user_question]
+    argumentsPreviewChars: 500
+    thrash:
+      enabled: true
+      revertRepeats: 2
+      failureRepeats: 3
+    escalate: true
+    recovery:
+      enabled: true
+    stall:
+      enabled: true
+      steps: 8
+- id: compaction-basic
+  name: '@deepseek-ai/dsh-compaction-basic'
+  config:
+    manifestRequestChars: 2000
+    manifestTodos: true
+    manifestGoal: true
+    summaryTemplate: structured
+- id: tool-result-pruner
+  name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+  config:
+    thresholdChars: 8192
+    headChars: 4096
+    tailChars: 1024
+    mode: stub

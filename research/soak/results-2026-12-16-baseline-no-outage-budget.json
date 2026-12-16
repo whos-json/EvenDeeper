@@ -1,0 +1,102 @@
+{
+  "date": "2026-12-16T02:56:23.030Z",
+  "plan": [
+    {
+      "fault": "refuse",
+      "seconds": 60,
+      "atToolCalls": 3,
+      "firedAt": 6553,
+      "endedAt": null,
+      "firedAtToolCalls": 3
+    }
+  ],
+  "outageBudgetMs": 0,
+  "modelUrl": "http://127.0.0.1:8080",
+  "cwd": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-soak-swFk45",
+  "dshHome": "C:\\Users\\jus\\AppData\\Local\\Temp\\ed-soak-home-LBGa9K",
+  "sessionId": "session-fb72d65a-e75f-4f8b-9215-0181edd5c7ba",
+  "wallSeconds": 22,
+  "task": {
+    "success": false,
+    "fixtureTestsPass": false,
+    "testsUnmodified": true,
+    "testSummary": [
+      "ℹ tests 10",
+      "ℹ pass 0",
+      "ℹ fail 10"
+    ]
+  },
+  "runs": [
+    {
+      "exitCode": 1,
+      "killed": false,
+      "final": {
+        "kind": "error",
+        "error": {
+          "message": "Connection error.: connect ECONNREFUSED 127.0.0.1:8193",
+          "code": "TRANSPORT"
+        }
+      },
+      "toolCalls": 8,
+      "stderrTail": "dsh: TRANSPORT: Connection error.: connect ECONNREFUSED 127.0.0.1:8193\n"
+    }
+  ],
+  "toolCalls": 8,
+  "retries": {
+    "count": 5,
+    "codes": {
+      "TRANSPORT": 5
+    },
+    "longestDelayMs": 7272.872805309499,
+    "messages": [
+      "7s model server unreachable, retrying in 1s",
+      "8s model server unreachable, retrying in 1s",
+      "9s model server unreachable, retrying in 2s",
+      "11s model server unreachable, retrying in 4s",
+      "14s model server unreachable, retrying in 8s"
+    ]
+  },
+  "proxy": {
+    "requests": 3,
+    "refusedWindows": 1,
+    "served503": 0,
+    "dropped": 0,
+    "upstreamErrors": 0
+  },
+  "recovery": {
+    "sessionLogEventsAfterKill": 0,
+    "duplicateCallIds": [],
+    "repeatedCompletedCalls": 0,
+    "repeatedSideEffectingCalls": [],
+    "interruptedToolResults": 0,
+    "todoItemsBeforeKill": 0,
+    "todoWriteAfterResume": true,
+    "lostTodoItems": [],
+    "regressedTodoItems": [],
+    "finalTodos": [
+      {
+        "content": "Read all tests in test/",
+        "status": "in_progress"
+      },
+      {
+        "content": "Implement modules 1-5 (money, sku, item, inventory, pricing)",
+        "status": "pending"
+      },
+      {
+        "content": "Implement modules 6-10 (discounts, tax, cart, report, cli)",
+        "status": "pending"
+      },
+      {
+        "content": "Run node --test until all tests pass",
+        "status": "pending"
+      }
+    ]
+  },
+  "resources": {
+    "peakRssMB": 320,
+    "cpuSecondsByProcess": [
+      4
+    ],
+    "samples": 5
+  }
+}

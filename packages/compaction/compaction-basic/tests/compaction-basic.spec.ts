@@ -38,6 +38,9 @@ import { agentEvents, type Agent, type RequestErrorAction } from '@deepseek-ai/d
 import ToolResultPruner from '@deepseek-ai/dsh-compaction-tool-result-pruner'
 import { checkpointRowsOf, createDetachedSession, createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { CheckpointRows } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { z } from 'zod'
+import type { GoalProjection } from '@deepseek-ai/dsh-goal/types'
+import type {} from '@deepseek-ai/dsh-tool-todo/types'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -343,6 +346,10 @@ describe('compact configuration and defaults', () => {
       auto: true,
       manifestFiles: 20,
       manifestOutputChars: 2_000,
+      manifestRequestChars: 0,
+      manifestTodos: false,
+      manifestGoal: false,
+      summaryTemplate: 'freeform',
     })
     expect(Object.isFrozen(resolved)).toBe(true)
   })
@@ -2903,5 +2910,96 @@ describe('checkpoint file and failure manifest', () => {
     await service({ auto: false, manifestFiles: 0, manifestOutputChars: 0 })
       .compactRegion(off[0]!, off.at(-1)!, agent(disabled, MODEL), SIGNAL)
     expect(checkpointText(disabled)).not.toMatch(/recent-files|latest-failure/)
+    expect(checkpointText(disabled)).not.toMatch(/original-request|open-todos|<goal/)
+  })
+
+  it('carries the first user request across repeated compaction when manifestRequestChars is set', async () => {
+    const compact = service({ auto: false, manifestRequestChars: 30 })
+    const session = await createDetachedSession(fixtureCtx, { id: brandString<SessionId>('manifest-request') })
+    toolTurn(session, 1, [{ name: 'read', args: { file_path: 'a.ts' }, result: 'a '.repeat(300) }])
+    session.append('turn/start', { turn: 2 })
+    const first = [...session.surface.nodes]
+    await compact.compactRegion(first[0]!, first.at(-1)!, agent(session, MODEL), SIGNAL)
+    const once = checkpointText(session)
+    expect(once).toContain('<original-request>\nThe first user request of this session')
+    expect(once).toContain(`\n${'request 1 '.repeat(3)}…\n</original-request>`)
+
+    session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+    toolTurn(session, 3, [{ name: 'read', args: { file_path: 'b.ts' }, result: 'b '.repeat(300) }])
+    session.append('turn/start', { turn: 4 })
+    const second = [...session.surface.nodes]
+    await compact.compactRegion(second[0]!, second.at(-1)!, agent(session, MODEL), SIGNAL)
+    const twice = checkpointText(session)
+    expect(twice).toContain(`\n${'request 1 '.repeat(3)}…\n</original-request>`)
+    expect(twice).not.toContain('request 3')
+  })
+
+  it('lists open todos and the active goal only when enabled', async () => {
+    const todoSchema = z.array(z.object({ content: z.string(), status: z.enum(['pending', 'in_progress', 'completed']) })).nullable()
+    const goalSchema = z.any()
+    const build = async (config: BasicCompactionConfig, ctx: Context): Promise<string> => {
+      await ctx.sessionProjections.register<'todos', { content: string; status: 'pending' | 'in_progress' | 'completed' }[] | null>({
+        key: 'todos', stateVersion: 1, stateSchema: todoSchema, init: () => null,
+        apply: (state, event) => event.type === 'todo/write' ? event.data.todos : state,
+        wire: { viewSchema: todoSchema, view: state => state, summary: false },
+      })
+      await ctx.sessionProjections.register<'goal', GoalProjection | null>({
+        key: 'goal', stateVersion: 1, stateSchema: goalSchema,
+        init: () => ({ goal: { objective: 'ship the parser', phase: 'active' } } as GoalProjection),
+        apply: state => state,
+        wire: { viewSchema: goalSchema, view: state => state },
+      })
+      const session = await createDetachedSession(ctx, { id: brandString<SessionId>('manifest-task') })
+      toolTurn(session, 1, [{ name: 'read', args: { file_path: 'a.ts' }, result: 'a '.repeat(300) }])
+      session.append('todo/write', { todos: [
+        { content: 'write parser', status: 'completed' },
+        { content: 'add tests', status: 'in_progress' },
+        { content: 'update docs', status: 'pending' },
+      ] })
+      session.append('turn/start', { turn: 2 })
+      const nodes = [...session.surface.nodes]
+      await service(config, ctx).compactRegion(nodes[0]!, nodes.at(-1)!, agent(session, MODEL), SIGNAL)
+      return checkpointText(session)
+    }
+    const on = await build({ auto: false, manifestTodos: true, manifestGoal: true }, fixtureCtx)
+    expect(on).toContain('<goal phase="active">\nship the parser\n</goal>')
+    expect(on).toContain('<open-todos>')
+    expect(on).toContain('- [in_progress] "add tests"\n- [pending] "update docs"\n</open-todos>')
+    expect(on).not.toContain('write parser')
+    const offCtx = createContext()
+    onTestFinished(async () => { await offCtx.fiber.dispose() })
+    const off = await build({ auto: false }, offCtx)
+    expect(off).not.toMatch(/open-todos|<goal/)
+  })
+})
+
+describe('structured summary template', () => {
+  const instruction = (adapter: { lastOptions?: { messages: readonly { content: readonly ContentBlock[] }[] } | undefined }): string =>
+    adapter.lastOptions!.messages.at(-1)!.content.map(block => block.type === 'text' ? block.text : '').join('')
+
+  it('keeps the free-form instruction by default', async () => {
+    const { adapter, compact, ctx } = await summarizerHarness([{ type: 'text', text: 'summary' }])
+    const session = await conversation(ctx, 3)
+    const nodes = [...session.surface.nodes]
+    await compact.compactRegion(nodes[0]!, nodes[1]!, agent(session, MODEL), SIGNAL)
+    expect(instruction(adapter)).toContain('Create a handoff summary')
+    expect(instruction(adapter)).not.toContain('## Goal')
+  })
+
+  it('asks for the fixed headings, then for an update of the previous summary', async () => {
+    const { adapter, compact, ctx } = await summarizerHarness([{ type: 'text', text: 'summary' }], undefined, MODEL, { auto: false, summaryTemplate: 'structured' })
+    const session = await conversation(ctx, 4)
+    const nodes = [...session.surface.nodes]
+    await compact.compactRegion(nodes[0]!, nodes[1]!, agent(session, MODEL), SIGNAL)
+    const first = instruction(adapter)
+    expect(first).toContain('## Goal, ## Constraints, ## Completed Actions, ## Active State, ## Blocked, ## Key Decisions, ## Errors & Fixes, ## Relevant Files, ## Critical Context')
+    expect(first).not.toContain('PREVIOUS SUMMARY')
+    const after = [...session.surface.nodes]
+    await compact.compactRegion(after[0]!, after[2]!, agent(session, MODEL), SIGNAL)
+    expect(instruction(adapter)).toContain('Update the previous summary with the new turns')
+  })
+
+  it('rejects an unknown template at load', () => {
+    expect(() => resolveConfig({ summaryTemplate: 'bullets' as 'structured' })).toThrow(/summaryTemplate/)
   })
 })

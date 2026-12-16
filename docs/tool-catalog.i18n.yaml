@@ -9,8 +9,8 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: d7b7af09ac0e6687
-  zh: 3017dfa744b120f4
+  en: 2c64ff91b0acce5f
+  zh: 9d3a5c482cc29704
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa
@@ -387,8 +387,14 @@
   en: 4b9918342d3aa931
   zh: 4b9918342d3aa931
 /tool-schema-catalog/deepseek-ai-dsh-tool-web/web-fetch:
-  en: 8673f203aea9bdf2
-  zh: 4e17783ffdf34c83
+  en: 6c42a508eeb68a7b
+  zh: 694c9c7b50048740
 /tool-schema-catalog/deepseek-ai-dsh-tool-web/web-search:
-  en: cc1ad38bf0006710
-  zh: 324eacb827a09e93
+  en: 0f9ce211dfb821a4
+  zh: 765109d407291b36
+/tool-schema-catalog/deepseek-ai-dsh-tool-reddit:
+  en: 9fd8d42d013ea735
+  zh: 9fd8d42d013ea735
+/tool-schema-catalog/deepseek-ai-dsh-tool-reddit/reddit:
+  en: 4f3bcd792091abde
+  zh: 0eb86d3a254376da

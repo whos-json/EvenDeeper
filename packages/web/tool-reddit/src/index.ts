@@ -52,6 +52,7 @@ export interface Config {
   maxOutputChars?: number
 }
 
+/** Config schema with defaults; values are validated again in `apply`. */
 export const Config: z<Config> = z.object({
   clientIdEnv: z.string().default('REDDIT_CLIENT_ID'),
   clientSecretEnv: z.string().default('REDDIT_CLIENT_SECRET'),

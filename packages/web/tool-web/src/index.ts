@@ -116,7 +116,7 @@ export function apply(ctx: Context, config: Config): void {
   assertPositiveInteger('fetchDefaultMaxLength', resolved.fetchDefaultMaxLength)
   assertPositiveInteger('fetchMaxLength', resolved.fetchMaxLength)
   assertPositiveInteger('fetchMaxSourceChars', resolved.fetchMaxSourceChars)
-  if (resolved.fetchDefaultMaxLength > resolved.fetchMaxLength) throw new Error('tool-web: fetchDefaultMaxLength must not exceed fetchMaxLength')
+  if (resolved.fetchDefaultMaxLength > resolved.fetchMaxLength) throw /* plain-error: invalid plugin config at load, like assertPositiveInteger. */ new Error('tool-web: fetchDefaultMaxLength must not exceed fetchMaxLength')
   // Search registers first so the declared tool order stays search, then fetch.
   let fetchTools: AgentToolRegistry | undefined
   if (resolved.search) {

@@ -1,0 +1,17 @@
+# UAT overlay: Claude mode with the ledger-orchestration variants on (A/B against claude-mode.patch.yml).
+# Apply after claude-mode.patch.yml. A patch replaces the row's whole config, so every key is restated.
+- id: claude-mode
+  config:
+    provider: spawn
+    toolName: agent
+    maxParallelWorkers: 3
+    ledger:
+      enabled: true
+      dir: .evendeeper/run
+      planMaxChars: 4000
+      notesMaxChars: 8000
+    noProgressGuard: true
+    roundBudget: 10
+    cutoffNotes: true
+    verifier: true
+    finalizer: true

@@ -1,8 +1,10 @@
 /**
- * Loss-aware checkpoint manifest: the file paths the condensed span's tool
- * calls touched, with their latest line range, and the tail of the latest
- * failing tool output. The manifest is derived from the shadowed messages, so
- * it is deterministic and is logged as part of the checkpoint message.
+ * Loss-aware checkpoint manifest: optionally the session's first user request,
+ * the active goal, and the open todos; then the file paths the condensed
+ * span's tool calls touched, with their latest line range, and the tail of the
+ * latest failing tool output. The request, files, and failure are derived from
+ * the shadowed messages; the goal and todos are the session state passed in at
+ * compaction time. The manifest is logged as part of the checkpoint message.
  *
  * @module @deepseek-ai/dsh-compaction-basic/manifest
  */
@@ -17,6 +19,16 @@ export interface ManifestLimits {
   readonly files: number
   /** Trailing characters of the latest failing tool output kept. */
   readonly outputChars: number
+  /** Leading characters of the session's first user request kept. */
+  readonly requestChars: number
+}
+
+/** Session task state carried into a checkpoint; absent parts are omitted. */
+export interface ManifestTask {
+  /** Active goal objective and phase. */
+  readonly goal?: { readonly objective: string; readonly phase: string }
+  /** Pending and in-progress todo items, in list order. */
+  readonly openTodos?: readonly { readonly content: string; readonly status: string }[]
 }
 
 interface FileEntry {
@@ -33,6 +45,9 @@ const FILES_OPEN = '<recent-files>'
 const FILES_CLOSE = '</recent-files>'
 const FILES_HEADER = 'Files touched before this checkpoint, oldest first. Re-read a file only when you need its current content.'
 const FAILURE_CLOSE = '</latest-failure>'
+const REQUEST_CLOSE = '</original-request>'
+const REQUEST_PATTERN = /<original-request>\n([\s\S]*?)\n<\/original-request>/
+const REQUEST_HEADER = 'The first user request of this session, verbatim (truncated when long). Later user messages take precedence.'
 const FAILURE_PATTERN = /<latest-failure tool="([^"]*)">\n([\s\S]*)\n<\/latest-failure>/
 const ENTRY_PATTERN = /^- ("(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*") via (\S+)(?: lines (\d+-\d*))?$/
 /** Terminal marker rendered by the shell tools; a nonzero code is a failed command. */
@@ -40,17 +55,19 @@ const EXIT_PATTERN = /\[exit code: ([1-9]\d*)\]\s*$/
 
 /**
  * Build the manifest text for one condensed span. A checkpoint inside the
- * span contributes its own manifest first, so file entries survive repeated
- * compaction; a newer call on the same path replaces its range, and a newer
- * result of the failing tool clears a carried failure.
+ * span contributes its own manifest first, so the original request and file
+ * entries survive repeated compaction; a newer call on the same path replaces
+ * its range, and a newer result of the failing tool clears a carried failure.
  * @param messages - the span's derived messages in surface order.
  * @param limits - resolved entry and excerpt caps.
+ * @param task - session goal and open todos to carry; omitted parts are not rendered.
  * @returns one text block to append to the checkpoint, or none when nothing qualifies.
  */
-export function buildManifest(messages: readonly Message[], limits: ManifestLimits): ContentBlock[] {
+export function buildManifest(messages: readonly Message[], limits: ManifestLimits, task: ManifestTask = {}): ContentBlock[] {
   const files = new Map<string, FileEntry>()
   const toolNames = new Map<ToolCallId, string>()
   let failure: Failure | undefined
+  let request: string | undefined
   const touch = (path: string, tool: string, range: string | undefined): void => {
     const entry = files.get(path) ?? { tools: new Set<string>(), range: undefined }
     files.delete(path)
@@ -68,6 +85,9 @@ export function buildManifest(messages: readonly Message[], limits: ManifestLimi
       }
       const [carried, tool = 'tool', output = ''] = FAILURE_PATTERN.exec(text) ?? []
       if (carried !== undefined) failure = { tool, text: output }
+      request ??= REQUEST_PATTERN.exec(text)?.[1]?.split('\n').slice(1).join('\n')
+    } else if (message.role === 'user' && message.source.kind === 'user') {
+      request ??= extractTextContent(message.content, { separator: '\n' })
     } else if (message.role === 'assistant') {
       for (const block of message.content) {
         if (block.type !== 'tool-call') continue
@@ -83,6 +103,17 @@ export function buildManifest(messages: readonly Message[], limits: ManifestLimi
     }
   }
   const parts: string[] = []
+  if (limits.requestChars > 0 && request !== undefined && request.trim().length > 0) {
+    const excerpt = request.length > limits.requestChars ? `${request.slice(0, limits.requestChars)}…` : request
+    parts.push(['<original-request>', REQUEST_HEADER, excerpt.replaceAll(REQUEST_CLOSE, '<\\/original-request>'), REQUEST_CLOSE].join('\n'))
+  }
+  if (task.goal !== undefined) {
+    parts.push(`<goal phase="${task.goal.phase.replaceAll('"', '')}">\n${task.goal.objective.replaceAll('</goal>', '<\\/goal>')}\n</goal>`)
+  }
+  if (task.openTodos !== undefined && task.openTodos.length > 0) {
+    const lines = task.openTodos.map(todo => `- [${todo.status}] ${JSON.stringify(todo.content)}`)
+    parts.push(['<open-todos>', 'Unfinished items of the current todo list.', ...lines, '</open-todos>'].join('\n'))
+  }
   if (limits.files > 0 && files.size > 0) {
     const lines = [...files].slice(-limits.files).map(([path, entry]) =>
       `- ${JSON.stringify(path)} via ${[...entry.tools].join(',')}${entry.range === undefined ? '' : ` lines ${entry.range}`}`)

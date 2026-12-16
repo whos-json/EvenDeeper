@@ -32,6 +32,10 @@ import {
 } from './region.ts'
 import { summarizeWithLlm } from './summarizer.ts'
 import type { SummarizationInput, SummaryResult, SummaryRoute } from './summarizer.ts'
+import type { ManifestTask } from './manifest.ts'
+// Type-only: the `todos` and `goal` SessionProjectionMap members read for the checkpoint manifest.
+import type {} from '@deepseek-ai/dsh-tool-todo/types'
+import type {} from '@deepseek-ai/dsh-goal/types'
 import type {
   BasicCompactionConfig,
   ModelCompactPolicyConfig,
@@ -151,6 +155,10 @@ export class BasicCompactionEngine extends CompactionEngine {
     auto: z.boolean(),
     manifestFiles: z.number().step(1).min(0),
     manifestOutputChars: z.number().step(1).min(0),
+    manifestRequestChars: z.number().step(1).min(0),
+    manifestTodos: z.boolean(),
+    manifestGoal: z.boolean(),
+    summaryTemplate: z.union(['freeform', 'structured'] as const),
   })
 
   /** Resolved and validated compaction configuration. */
@@ -317,7 +325,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     const config = target === undefined
       ? this.config
       : resolveTargetPolicy(this.config, target)
-    return summarizeWithLlm(this.ctx, config, input, agent, target, signal)
+    return summarizeWithLlm(this.ctx, { ...config, summaryTemplate: this.config.summaryTemplate }, input, agent, target, signal)
   }
 
   /** Whether a route still resolves; a missing adapter or model answers false, any other failure throws. */
@@ -352,7 +360,7 @@ export class BasicCompactionEngine extends CompactionEngine {
       case 'pressure':
         return this.compactPressure(agent, header, signal, false)
       case 'context-overflow': {
-        this.ctx.get('toolResultPruner')?.pruneSession(agent.session)
+        await this.ctx.get('toolResultPruner')?.prune(agent.session)
         const measurement = this.ctx.tokenMeter.measure(agent.session)
         const range = selectCompactableRange(agent.session, measurement, 0)
         if (range === null) return null
@@ -396,7 +404,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     // Once pressure qualifies, land the model-free pass before choosing a
     // summary range, then remeasure through the singleton replay fold.
     if (prune !== undefined) {
-      prune.pruneSession(agent.session)
+      await prune.prune(agent.session)
       measurement = meter.measure(agent.session, header)
     }
     if (measurement.totalTokens < spec.thresholdTokens) return null
@@ -510,11 +518,28 @@ export class BasicCompactionEngine extends CompactionEngine {
     }
   }
 
+  /** The goal and open todos the config asks each checkpoint to carry, read from their session projections. */
+  private manifestTask(agent: Agent): ManifestTask {
+    const keys = [...this.config.manifestTodos ? ['todos' as const] : [], ...this.config.manifestGoal ? ['goal' as const] : []]
+    if (keys.length === 0) return {}
+    const { todos, goal } = this.ctx.sessionProjections.getProjections(agent.session, keys).values
+    const openTodos = todos?.filter(todo => todo.status !== 'completed')
+    return {
+      ...goal == null ? {} : { goal: { objective: goal.goal.objective, phase: goal.goal.phase } },
+      ...openTodos === undefined ? {} : { openTodos },
+    }
+  }
+
   /** Bind the effective token meter and dynamically dispatched summarizer hook. */
   private regionDependencies(): Parameters<typeof compactSurfaceRegion>[0] {
     return {
       meter: this.ctx.tokenMeter,
-      manifest: { files: this.config.manifestFiles, outputChars: this.config.manifestOutputChars },
+      manifest: {
+        files: this.config.manifestFiles,
+        outputChars: this.config.manifestOutputChars,
+        requestChars: this.config.manifestRequestChars,
+      },
+      task: agent => this.manifestTask(agent),
       summarize: (input, owner, abort) => this.summarize(input, owner, abort),
       recover: (error, agent, sourceEventSeqs, signal) => this.ctx.waterfall('compaction/summary-error', {
         session: agent.session,

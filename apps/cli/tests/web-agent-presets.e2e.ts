@@ -384,7 +384,7 @@ describe('the shipped Web composition', () => {
     }
   })
 
-  it('enforces read-before-edit and offers the ptc child only in `claude`', async () => {
+  it('enforces read-before-edit and offers typed agents, ptc included, only in `claude`', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'dsh-claude-preset-'))
     onTestFinished(() => rm(dir, { recursive: true, force: true }))
     const file = join(dir, 'notes.txt')
@@ -402,10 +402,11 @@ describe('the shipped Web composition', () => {
     onTestFinished(() => standard.dispose())
 
     const names = await toolNames(ctx, claude.agent)
-    expect(names).toEqual(expect.arrayContaining(['read', 'edit', 'write', 'subagent', 'todo_write']))
+    expect(names).toEqual(expect.arrayContaining(['read', 'edit', 'write', 'agent', 'todo_write']))
     expect(names).not.toContain('run_code')
-    expect(ctx.tools.getAll(claude.agent).find(tool => tool.name === 'subagent'))
-      .toHaveProperty('parameters.properties.agent_preset.enum', ['claude', 'ptc'])
+    expect(names).not.toContain('subagent')
+    // Claude mode delegates through typed agents; `ptc` is one of its types.
+    expect(ctx.tools.getAll(claude.agent).find(tool => tool.name === 'agent')?.description).toMatch(/explore .*plan .*worker .*general .*ptc \(runs under the ptc preset\)/s)
 
     await writeFile(file, 'alpha\n')
     const unread = await call(claude.agent, 'edit', { file_path: file, old_string: 'alpha', new_string: 'beta' })

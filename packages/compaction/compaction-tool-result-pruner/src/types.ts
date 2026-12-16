@@ -9,6 +9,18 @@ export interface ToolResultPruneConfig {
   headChars?: number
   /** Maximum trailing Unicode code points retained. Defaults to `1024`. */
   tailChars?: number
+  /**
+   * `trim` replaces only the middle of over-threshold results. `stub` first rewrites results outside the
+   * `protectRecent` newest ones: a text result identical to a later one becomes a one-line back-reference, and one of
+   * at least `stubMinChars` code points becomes a one-line stub naming the tool, its arguments, its size, and the
+   * spill locator its original text was saved to; then trims what remains. A result whose spill save fails, or any
+   * result when no `spillStore` service is mounted, is not stubbed. Defaults to `trim`.
+   */
+  mode?: 'trim' | 'stub'
+  /** Minimum Unicode code points of a result stubbed in `stub` mode. Defaults to `2000`. */
+  stubMinChars?: number
+  /** Newest tool results `stub` mode leaves unstubbed and not deduplicated. Defaults to `8`. */
+  protectRecent?: number
 }
 
 /** Validated, detached, deeply immutable pruning configuration. */
@@ -16,6 +28,9 @@ export interface ResolvedConfig {
   readonly thresholdChars: number
   readonly headChars: number
   readonly tailChars: number
+  readonly mode: 'trim' | 'stub'
+  readonly stubMinChars: number
+  readonly protectRecent: number
 }
 
 /** Cited source event and size accounting for one landed surface replacement. */
