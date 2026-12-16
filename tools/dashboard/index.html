@@ -25,11 +25,11 @@ try{
  $('files').textContent=s.files;$('branch').textContent='⑂ '+s.branch
  const i=s.suites.findIndex(x=>x.status==='Running'),pass=x=>['Recorded','Passed'].includes(x.status),n=s.suites.filter(pass).length
  $('activity').textContent=i>=0?'Testing '+names[i].toLowerCase():n===s.suites.length?'Checks complete':'Checks need attention'
- $('summary').textContent=i>=0?'Results appear as each group finishes.':n===s.suites.length?'No checks running. Next milestone is a live desktop session with a model.':'Review the latest logs in tools/dashboard/.runs.'
+ $('summary').textContent=i>=0?'Results appear as each group finishes.':n===s.suites.length?'No checks running. Next milestone is a live desktop session with a model.':'See the research log for recorded failures or tools/dashboard/.runs for recent runs.'
  $('total').textContent=s.suites.reduce((a,x)=>a+(x.count||0),0)
  $('progress').textContent=n+' of '+s.suites.length+' suites passed';$('bar').value=n
  $('checks').replaceChildren(...s.suites.map((x,i)=>row(names[i],fmt(x.time),(x.count?x.count+' · ':'')+x.status,pass(x)?'ok':'warn')))
- $('road').replaceChildren(row('Desktop bundle',s.built?fmt(s.built):'Waiting for files',s.built?'Built':'Pending',s.built?'ok':''),row('Live model session','End-to-end task verification','Pending'),row('Cache benchmark','Measure real provider usage','Pending'),row('UI and regression review','After core features','Pending'),row('Windows installer','Package and smoke-test','Pending'))
+ $('road').replaceChildren(row('Desktop bundle',s.built?fmt(s.built):'Waiting for files',s.built?'Built':'Pending',s.built?'ok':''),row('Live model session','End-to-end task verification','Pending'),row('Cache benchmark','Measure real provider usage','Pending'),row('Browser review','390 px and 1440 px · see research log','Recorded','ok'),row('Windows installer','Package and smoke-test','Pending'))
  $('latest').replaceChildren(...s.latest.map(x=>{const d=document.createElement('div');d.className='item';d.innerHTML='<code></code><time></time>';d.firstChild.textContent=x.name;d.firstChild.title=x.name;d.lastChild.textContent=fmt(x.time);return d}))
 }catch{$('live').textContent='Offline';$('live').className='tag warn';$('activity').textContent='Connection lost';$('summary').textContent='Displayed results may be stale.'}}
 update();setInterval(update,2500)

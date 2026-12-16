@@ -80,6 +80,10 @@ i used a tiny local form. type “Ada”, hit Save, refresh, check the value. th
 
 the middle row is my favorite. if i'd only checked it on my desktop, i'd have missed the bug.
 
+### can i move it to another PC?
+
+i put the Windows x64 build in a zip, extracted it into a fresh folder and started the desktop host with a temporary profile. i took the development tools off its search path. it reached ready and shut down cleanly. [here's the exact check](tools/portable/smoke.mjs). i still need to try the full app on a second machine. the zip is a local preview, and this repo ships the [build instructions](tools/portable/README.md).
+
 ### what else passed?
 
 | recorded local checks | result |

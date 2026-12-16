@@ -15,11 +15,11 @@ async function refresh(){
  const git=async(...args)=>(await run('git',args,{windowsHide:true,maxBuffer:8e6})).stdout.trimEnd()
  const changes=(await git('status','--porcelain','-uall')).split('\n').filter(Boolean).map(x=>x.slice(3))
  const suites=['evtest2','evtodo','evbrand2','browser-test','memory'].map(id=>{
- const saved='research/evidence/'+id+'.txt',path='tools/dashboard/.runs/'+id+'.json'
+ const saved='research/evidence/'+(id==='browser-test'?'preview-tests':id)+'.txt',path='tools/dashboard/.runs/'+id+'.json'
  const previous=fs.readFileSync(saved,'utf8').match(/(?:Tests\s+|pass )(\d+)/)?.[1]
  const summary=fs.readFileSync(saved,'utf8').split('\n').find(line=>/^\s*Tests\s/.test(line))||''
  let result={status:summary.match(/\d+ failed|\d+ skipped/g)?.join(' · ')||'Recorded',count:Number(summary.match(/(\d+) passed/)?.[1]||previous||0),time:stat(saved)}
- if(stat(path)){
+ if(stat(path)>=result.time){
  result=JSON.parse(fs.readFileSync(path))
  if(result.status==='Running')try{process.kill(result.pid,0)}catch{result.status='Interrupted'}
  }

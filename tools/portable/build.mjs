@@ -1,5 +1,6 @@
 import { readdirSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync, lstatSync } from 'node:fs'
 import { basename, dirname, join, resolve, relative } from 'node:path'
+import { homedir } from 'node:os'
 import { createRequire } from 'node:module'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -11,7 +12,7 @@ const read = path => JSON.parse(readFileSync(path, 'utf8'))
 const save = (path, data) => writeFileSync(join(out,path), JSON.stringify(data,null,2)+'\n')
 function copy(source, destination) {
   cpSync(source,join(out,destination),{recursive:true,filter:path=>{
-    if (/^(?:node_modules|\.git|\.env.*|\.npmrc|\.desktop-.*|.*\.tsbuildinfo|.*\.pem|.*\.key)$/i.test(basename(path)) && path!==source) return false
+    if (/^(?:node_modules|__pycache__|.*\.pyc|.*\.pdb|\.git|\.env.*|\.npmrc|\.desktop-.*|.*\.tsbuildinfo|.*\.pem|.*\.key)$/i.test(basename(path)) && path!==source) return false
     if (lstatSync(path).isSymbolicLink()) throw Error('Unexpected link '+path)
     return true
   }})
@@ -60,7 +61,17 @@ for(const file of ['lib','resources','renderer','scripts/node-bin']) copy(join(d
 save('app/package.json',{name:'evendeeper',productName:'EvenDeeper',version:manifest.version,type:'module',main:manifest.main})
 copy(join(root,'LICENSE'),'LICENSE')
 copy(realpathSync(join(desktop,'node_modules/electron/dist')),'electron')
-cpSync(join(desktop,'.desktop-build/targets/win-x64/runtime/primary-runtime'),join(out,'runtime'),{recursive:true})
+cpSync(join(desktop,'.desktop-build/targets/win-x64/runtime/primary-runtime'),join(out,'runtime'),{
+  recursive:true, filter:path=>!/^(__pycache__|.*\.pyc)$/i.test(basename(path)),
+})
+// Release symbols can embed the developer's home path in the PE debug directory.
+for (const [source,id] of packages) {
+  if (basename(source) !== 'cua-animations') continue
+  const executable = join(out,id,'native/bin/win32-x64/dsh-cua-animator.exe')
+  if (existsSync(executable) && readFileSync(executable).includes(homedir())) {
+    throw Error('Rebuild the Windows animator with DebugType=None and DebugSymbols=false')
+  }
+}
 for(const file of ['link.mjs','EvenDeeper.cmd','README.md']) copy(join(import.meta.dirname,file),file)
 // Bundler region comments can contain absolute paths on the build machine.
 for (const directory of ['p','app']) {

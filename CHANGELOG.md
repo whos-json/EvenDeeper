@@ -20,3 +20,9 @@ The tests cover selected local workflows. Real provider calls, cross-machine ins
 - Rewrote the README as a first-person case study with the original observations, failure cases, local results and a controlled comparison plan.
 - Moved the project plan under research, grouped the source scanner and report under research/inventory, and added an exhaustive tool-order benchmark under research/benchmarks. The dashboard and portable builder now live in tools. The README and dashboard use the same fish image as the client.
 - Added a project-level automatic preview opt-out. The preview CLI reads the boolean autoVerify from .claude/launch.json only with --auto. It never executes commands from that file. Explicit checks still run. The preview remains agent-invoked.
+
+## 2026-12-16 · Portable host verification
+
+- Updated System.Text.Json to 11.0.1 in the Windows animation and control projects and refreshed their NuGet locks. The protocol builds for .NET Framework 4.8 and .NET 10 so the helper and test runner each consume the matching assembly.
+- Excluded Python bytecode and debug symbols from portable packaging. The builder checks for developer home paths in the Windows animator. Added a [desktop host smoke test](tools/portable/smoke.mjs) for extracted copies.
+- The dashboard now prefers the latest recorded preview suite over older local runs. It distinguishes recorded UI checks from pending model and installer work.
