@@ -5,11 +5,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { cases as coreCases } from './cases.mjs'
 import { benchCases } from './bench-cases.mjs'
 import { hardCases } from './hard-cases.mjs'
+import { complexCases } from './complex-cases.mjs'
 // UAT runner: drives `dsh headless` against a local OpenAI-compatible model in fresh
 // git workspaces and scores each case with a deterministic verifier.
 // Usage: node research/uat/run.mjs [--reps N] [--jobs N] [--only id,id] [--out file]
 import { spawn, execFileSync } from 'node:child_process'
-const cases = [...coreCases, ...benchCases, ...hardCases]
+const cases = [...coreCases, ...benchCases, ...hardCases, ...complexCases]
 /** Workspaces and homes live outside the user's profile: Claude Code walks parent folders for .claude/CLAUDE.md and would pick up the user's own rules. */
 const uatRoot = process.env.UAT_ROOT ?? (process.platform === 'win32' ? 'C:/ed-uat' : join(tmpdir(), 'ed-uat'))
 /** The parent environment minus the host agent's own session variables (account, effort, child-session flags), so no condition inherits them. */
@@ -46,12 +47,14 @@ function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
 }
 
-function workspace(files) {
+/** setup(dir) optionally builds the rest of the fixture (e.g. copying a library) before the fixture commit. */
+function workspace(files, setup) {
   const dir = (mkdirSync(uatRoot, { recursive: true }), mkdtempSync(join(uatRoot, 'ws-')))
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     writeFileSync(join(dir, path), text)
   }
+  setup?.(dir)
   git(dir, 'init', '-q')
   git(dir, 'config', 'core.autocrlf', 'false')
   git(dir, '-c', 'user.email=uat@example.invalid', '-c', 'user.name=uat', 'add', '-A')
@@ -91,8 +94,8 @@ function fromClaudeStream(stdout) {
   return events.map(e => JSON.stringify(e)).join('\n')
 }
 
-function runHeadless(cwd, prompt, worker) {
-  if (condition === 'claude-code') return runClaude(cwd, prompt)
+function runHeadless(cwd, prompt, worker, limitMs = timeoutMs) {
+  if (condition === 'claude-code') return runClaude(cwd, prompt, limitMs)
   // A throwaway home per condition and worker: no user settings leak in, and parallel starts never share a profile file.
   const dshHome = join(uatRoot, `dsh-home-${condition}-${worker}`)
   mkdirSync(dshHome, { recursive: true })
@@ -106,7 +109,7 @@ function runHeadless(cwd, prompt, worker) {
     let stderr = ''
     child.stdout.on('data', d => { stdout += d })
     child.stderr.on('data', d => { stderr += d })
-    const timer = setTimeout(() => child.kill(), timeoutMs)
+    const timer = setTimeout(() => child.kill(), limitMs)
     child.on('close', (code) => {
       clearTimeout(timer)
       resolve({ code, stdout, stderr, ms: Date.now() - started })
@@ -149,7 +152,7 @@ function summarize(stdout) {
   return { events: events.length, types: [...new Set(events.map(e => e.type))], tools, final, usage }
 }
 
-function runClaude(cwd, prompt) {
+function runClaude(cwd, prompt, limitMs = timeoutMs) {
   return new Promise((resolve) => {
     const started = Date.now()
     mkdirSync(claudeHome, { recursive: true })
@@ -168,7 +171,7 @@ function runClaude(cwd, prompt) {
     let stderr = ''
     child.stdout.on('data', d => { stdout += d })
     child.stderr.on('data', d => { stderr += d })
-    const timer = setTimeout(() => child.kill(), timeoutMs)
+    const timer = setTimeout(() => child.kill(), limitMs)
     child.on('close', (code) => {
       clearTimeout(timer)
       resolve({ code, stdout: fromClaudeStream(stdout), stderr, ms: Date.now() - started })
@@ -188,8 +191,9 @@ function readWorkspace(cwd, p) {
 
 async function runCase(c, rep, worker) {
   const files = Object.fromEntries(Object.entries(c.files ?? {}).map(([k, v]) => [toClaude(k), typeof v === 'string' ? toClaude(v) : v]))
-  const cwd = workspace(files)
-  const result = await runHeadless(cwd, toClaude(c.prompt), worker)
+  const cwd = workspace(files, c.setup)
+  // A case may carry its own timeoutMs (long complex tasks); --timeout is the default.
+  const result = await runHeadless(cwd, toClaude(c.prompt), worker, c.timeoutMs ?? timeoutMs)
   const summary = summarize(result.stdout)
   let verdict
   try {
