@@ -41,6 +41,7 @@ const overlays = {
   'claude-mode': ['evendeeper', 'claude-mode'],
   'claude-mode-ledger': ['evendeeper', 'claude-mode', 'claude-mode-ledger'],
   'claude-mode-brainstorm': ['evendeeper', 'claude-mode', 'claude-mode-brainstorm'],
+  'claude-mode-lean': ['evendeeper', 'claude-mode', 'claude-mode-lean'],
   papers: ['evendeeper', 'papers'],
   review: ['evendeeper', 'review'],
 }[condition] ?? []
