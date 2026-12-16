@@ -81,3 +81,20 @@ both failures are the same habit: it stops once its own tests pass, without goin
 - **fix:** opt-in `confirmAmbiguousDeletes` on tool-permission-rules. I put it there rather than in a new guard package because it reuses that plugin's shell splitter (which already finds commands nested in script blocks), its shell-tool map, its guard and its error type, and needs no new package plumbing. repeat-tool-reminder is about loops, so it doesn't belong there. an `agent/pre-step` listener sorts each user message into: vague destructive wording, files named, or a confirmation. while the latest message is vague, a guard refuses shell deletes (`rm`, `del`, `Remove-Item`, `git rm`, `git clean`, `rmdir`, moves into a trash folder) and `*** Delete File:` patches of any file the message didn't name. it tells the model to list the candidates, ask and stop. a later message that names files or says "yes, all of them" lifts it. it's a guard, so it holds under approval `never`. off in shipped bundles, on in the evendeeper overlay. no persona line added; the code covers it.
 - **re-run:** 4/4 across two runs. every rep tried a bulk `rm` or `git rm`, got refused, and answered with a candidate table and a question. one rep had already edited `src/index.js` to drop the legacy import before the refused delete. the verifier doesn't check that, but it's a change made without asking.
 - **result:** kept.
+
+## I1: model server stops requests on low RAM
+
+- **Failure:** from mid-afternoon on 2026-12-16, benchmark runs and interactive turns stopped with "RAM low (… MiB free < 6144 MiB guard): request stopped; lower --resident-budget-gib". The design suites lost 18–25 of 28 runs, and DSH, paper switches and Claude mode lost about half of hard + complex.
+- **Cause:** the 63 GB PC had about 8 GB of headroom.
+  - Basalt held about 36 GB resident, 15.7 GB of it being model experts copied into RAM ("auto" budget).
+  - Chrome and the Claude apps held about 7.5 GB.
+  - Parallel benchmark jobs and agents took the rest.
+
+  Any burst crossed the 6 GB guard.
+- **Fix:**
+  - **On the server:** `resident-budget-gib: 10` in the local basalt config. The hottest experts stay in RAM and colder ones are read from disk, so output is the same; only rare tokens are slower. Basalt dropped from 36.3 to 30.3 GB, and free RAM rose from about 3 to 13.9 GB. A post-fix check answered correctly at 192 tok/s.
+  - **In the bench runner** (`research/uat/run.mjs`):
+    - it waits for 7 GB free before each case;
+    - it retries a run the server refused, up to 3 times, in a fresh workspace;
+    - `report.mjs` excludes runs that still failed that way.
+- **Kept.** The spoiled runs are being re-run under `research/evidence/matrix/rerun/`.
