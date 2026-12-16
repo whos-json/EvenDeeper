@@ -1,0 +1,20 @@
+# perf overlay: route the headless profile to research/perf/mock-openai.mjs on 127.0.0.1:18089.
+- insert:
+    - id: llm-pi-ai-perfmock
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: perfmock
+        displayName: Perf mock
+        apiKeyEnv: PERFMOCK_API_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:18089/v1
+        models:
+          - id: mock
+            name: mock
+            input: [text]
+            contextWindow: 196608
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: perfmock
+    model: mock
