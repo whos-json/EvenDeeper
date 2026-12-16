@@ -1,6 +1,6 @@
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, dirname } from 'node:path'
+import { join, dirname, delimiter } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { cases as coreCases } from './cases.mjs'
 import { benchCases } from './bench-cases.mjs'
@@ -12,7 +12,7 @@ import { uiuxCases } from './uiux-cases.mjs'
 import { breadthCases } from './breadth-cases.mjs'
 // UAT runner: drives `dsh headless` against a local OpenAI-compatible model in fresh
 // git workspaces and scores each case with a deterministic verifier.
-// Usage: node research/uat/run.mjs [--reps N] [--jobs N] [--only id,id] [--out file]
+// Usage: node research/uat/run.mjs [--condition base|evendeeper|claude-code|opencode|hermes|codex|...] [--reps N] [--jobs N] [--only id,id] [--out file]
 import { spawn, execFileSync } from 'node:child_process'
 const cases = [...coreCases, ...benchCases, ...hardCases, ...complexCases, ...frontierCases, ...blenderCases, ...uiuxCases, ...breadthCases]
 /** Workspaces and homes live outside the user's profile: Claude Code walks parent folders for .claude/CLAUDE.md and would pick up the user's own rules. */
@@ -76,7 +76,7 @@ const claudeUserHome = join(uatRoot, 'claude-userhome')
 const claudeExe = process.env.CLAUDE_EXE ?? join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
 const model = 'qwen4-abliterated-nvfp4'
 /** Each harness's own instruction file: Claude Code reads CLAUDE*.md, upstream DeepSeek Harness AGENTS*.md. */
-const nativeName = { 'claude-code': 'CLAUDE', dsh: 'AGENTS' }[condition]
+const nativeName = { 'claude-code': 'CLAUDE', dsh: 'AGENTS', opencode: 'AGENTS', hermes: 'AGENTS', codex: 'AGENTS' }[condition]
 const toClaude = text => nativeName ? text.replace(/EVENDEEPER/g, nativeName) : text
 const fromClaude = text => nativeName ? text.replace(new RegExp(nativeName, 'g'), 'EVENDEEPER') : text
 /** Claude Code tool names mapped onto the names the verifiers check. */
@@ -102,8 +102,169 @@ function fromClaudeStream(stdout) {
   return events.map(e => JSON.stringify(e)).join('\n')
 }
 
+/** Competitor CLIs on the same basalt model and context window. Each run gets a wiped per-worker home with its own config,
+ *  so the user's real config, sessions, memory and keys are never read or written. Thinking stays at each harness's default. */
+const openaiBase = process.env.UAT_OPENAI_BASE_URL ?? 'http://127.0.0.1:8080/v1'
+const contextWindow = 196608
+const realAppData = process.env.APPDATA ?? ''
+const realLocalAppData = process.env.LOCALAPPDATA ?? ''
+const codexJs = process.env.UAT_CODEX_JS ?? 'C:/ed-competitors/codex/node_modules/@openai/codex/bin/codex.js'
+const competitorEvents = list => list.map(e => JSON.stringify(e)).join('\n')
+const competitors = {
+  opencode: {
+    exe: process.env.UAT_OPENCODE_EXE ?? join(realAppData, 'npm', 'node_modules', 'opencode-ai', 'bin', 'opencode.exe'),
+    // --title skips the title-generation call; --auto with permission "allow" matches --dangerously-skip-permissions.
+    args: prompt => ['run', '--format', 'json', '--auto', '--title', 'uat', prompt],
+    setup: home => {
+      writeFileSync(join(home, 'opencode.json'), JSON.stringify({
+        provider: { basalt: { npm: '@ai-sdk/openai-compatible', name: 'Basalt', options: { baseURL: openaiBase, apiKey: 'local' }, models: { [model]: { name: model, limit: { context: contextWindow, output: 32000 } } } } },
+        model: `basalt/${model}`, small_model: `basalt/${model}`, enabled_providers: ['basalt'], permission: 'allow', autoupdate: false, share: 'disabled',
+      }, null, 2))
+      // No models.dev fetch, update check, LSP download, default plugin install or ~/.claude fallback. opencode also
+      // npm-installs @opencode-ai/plugin into each new config dir; a dead registry makes that fail quietly (no plugins are used).
+      return { npm_config_registry: 'http://127.0.0.1:9/', OPENCODE_CONFIG: join(home, 'opencode.json'), OPENCODE_TEST_HOME: home, OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_MODELS_FETCH: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1', OPENCODE_DISABLE_DEFAULT_PLUGINS: '1', OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_EXTERNAL_SKILLS: '1' }
+    },
+    parse: (stdout) => {
+      const events = []
+      for (const line of stdout.split('\n')) {
+        let e
+        try { e = JSON.parse(line) } catch (_notJson) { continue }
+        const p = e.part ?? {}
+        if (e.type === 'tool_use') events.push({ type: 'tool_call', tool: { todowrite: 'todo_write', todoread: 'todo_read', apply_patch: 'edit', patch: 'edit' }[p.tool] ?? p.tool, input: p.state?.input })
+        if (e.type === 'text') events.push({ type: 'text', text: p.text ?? '' })
+        if (e.type === 'step_finish') events.push({ type: 'status', phase: 'step_end', reason: p.reason, usage: { inputTokens: p.tokens?.input ?? 0, outputTokens: (p.tokens?.output ?? 0) + (p.tokens?.reasoning ?? 0), cacheReadTokens: p.tokens?.cache?.read ?? 0 } })
+        if (e.type === 'error') events.push({ type: 'error', text: JSON.stringify(e.error ?? e) })
+      }
+      const last = events.findLast(e => e.type === 'status')
+      return competitorEvents([...events, { type: 'final', text: events.findLast(e => e.type === 'text')?.text ?? stdout.trim(), reason: { kind: last?.reason } }])
+    },
+  },
+  hermes: {
+    exe: process.env.UAT_HERMES_EXE ?? join(realLocalAppData, 'Microsoft', 'WindowsApps', 'hermes.exe'),
+    // -z bypasses approvals; --yolo states it explicitly. The usage file carries tokens and the session id.
+    args: (prompt, home) => ['-z', prompt, '--yolo', '--usage-file', join(home, 'usage.json')],
+    setup: home => {
+      writeFileSync(join(home, 'config.yaml'), [
+        'model:', '  provider: custom', `  default: ${model}`, `  base_url: ${openaiBase}`, '  api_key: local', `  context_length: ${contextWindow}`,
+        'auth:', '  adopt_external_logins: false', 'updates:', '  check: false',
+        // Otherwise the first run fetches the plugin catalog, installs default plugins and npm-installs an LSP server.
+        'lsp:', '  enabled: false',
+        // Hermes asks a human before writing AGENTS.md even under --yolo; no human is there, and Claude Code may write CLAUDE.md.
+        'security:', '  allow_lazy_installs: false', '  approval:', '    protected_instruction_files: false', '',
+      ].join('\n'))
+      return { HERMES_HOME: home, HERMES_DISABLE_LAZY_INSTALLS: '1' }
+    },
+    // -z starts a detached gateway that outlives the run and holds the home open; stop it by its pid file.
+    cleanup: (home) => {
+      const pidFile = join(home, 'gateway.pid')
+      if (process.platform === 'win32' && existsSync(pidFile)) {
+        try { execFileSync('taskkill', ['/T', '/F', '/PID', String(JSON.parse(readFileSync(pidFile, 'utf8')).pid)], { stdio: 'ignore' }) } catch (_gone) { /* already exited */ }
+      }
+    },
+    parse: (stdout, home, env) => {
+      const usage = existsSync(join(home, 'usage.json')) ? JSON.parse(readFileSync(join(home, 'usage.json'), 'utf8')) : undefined
+      const events = []
+      if (usage?.session_id) {
+        // -z prints only the final text; tool calls come from the session store.
+        let session
+        try { session = JSON.parse(execFileSync(competitors.hermes.exe, ['sessions', 'export', '--format', 'jsonl', '--session-id', usage.session_id, '--no-redact', '-'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 }).trim().split('\n')[0]) } catch (_noExport) { /* tool calls stay unknown */ }
+        for (const m of session?.messages ?? []) {
+          const calls = typeof m.tool_calls === 'string' ? JSON.parse(m.tool_calls || '[]') : m.tool_calls ?? []
+          for (const call of calls ?? []) {
+            const name = call.function?.name ?? call.name
+            events.push({ type: 'tool_call', tool: { terminal: 'bash', todo: 'todo_write', read_file: 'read', write_file: 'write', patch: 'edit', search_files: 'grep', delegate_task: 'task' }[name] ?? name })
+          }
+        }
+        events.push({ type: 'status', phase: 'step_end', usage: { inputTokens: usage.input_tokens ?? 0, outputTokens: usage.output_tokens ?? 0, cacheReadTokens: usage.cache_read_tokens ?? 0 } })
+      }
+      return competitorEvents([...events, { type: 'final', text: stdout.trim(), reason: { kind: usage?.failed ? `failed: ${usage.failure ?? ''}` : usage?.turn_exit_reason ?? (usage?.completed ? 'completed' : undefined) } }])
+    },
+  },
+  codex: {
+    exe: process.execPath,
+    args: (prompt, _home, cwd) => [codexJs, 'exec', '--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', '-C', cwd, prompt],
+    setup: home => {
+      const codexHome = join(home, '.codex')
+      mkdirSync(codexHome, { recursive: true })
+      // Current Codex speaks only the Responses API to custom providers; basalt serves /v1/responses.
+      writeFileSync(join(codexHome, 'config.toml'), [
+        `model = "${model}"`, 'model_provider = "basalt"', `model_context_window = ${contextWindow}`, 'approval_policy = "never"', 'sandbox_mode = "danger-full-access"', 'check_for_update_on_startup = false',
+        '', '[analytics]', 'enabled = false', '', '[feedback]', 'enabled = false',
+        '', '[model_providers.basalt]', 'name = "Basalt"', `base_url = "${openaiBase}"`, 'env_key = "BASALT_API_KEY"', 'wire_api = "responses"', '',
+      ].join('\n'))
+      return { CODEX_HOME: codexHome }
+    },
+    parse: (stdout) => {
+      const events = []
+      let failed
+      for (const line of stdout.split('\n')) {
+        let e
+        try { e = JSON.parse(line) } catch (_notJson) { continue }
+        const item = e.item ?? {}
+        if (e.type === 'item.completed' && item.type === 'agent_message') events.push({ type: 'text', text: item.text ?? '' })
+        if (e.type === 'item.completed') {
+          const tool = { command_execution: 'bash', file_change: 'edit', todo_list: 'todo_write', web_search: 'web_search', mcp_tool_call: item.tool ?? 'mcp' }[item.type]
+          if (tool) events.push({ type: 'tool_call', tool, input: item.command ?? item.changes })
+        }
+        // Codex counts cached tokens inside input_tokens; split them out like the other conditions.
+        if (e.type === 'turn.completed' && e.usage) events.push({ type: 'status', phase: 'step_end', usage: { inputTokens: (e.usage.input_tokens ?? 0) - (e.usage.cached_input_tokens ?? 0), outputTokens: e.usage.output_tokens ?? 0, cacheReadTokens: e.usage.cached_input_tokens ?? 0 } })
+        if (e.type === 'error' || e.type === 'turn.failed') { failed = e.message ?? e.error?.message; events.push({ type: 'error', text: failed }) }
+      }
+      return competitorEvents([...events, { type: 'final', text: events.findLast(e => e.type === 'text')?.text ?? stdout.trim(), reason: { kind: failed ? `failed: ${failed}` : 'completed' } }])
+    },
+  },
+}
+const competitor = competitors[condition]
+
+/** A wiped home for one competitor run (or the version probe): HOME, profile and XDG dirs all point inside it. */
+function competitorEnv(home) {
+  rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 })
+  for (const d of ['AppData/Local', 'AppData/Roaming']) mkdirSync(join(home, d), { recursive: true })
+  // No provider key or harness setting from the parent shell reaches the run; the dummy basalt key is the only one.
+  const scrubbed = Object.fromEntries(Object.entries(cleanEnv).filter(([k]) => !/(_API_KEY|_TOKEN|_SECRET)$|^(OPENAI|OPENROUTER|GEMINI|GOOGLE|AZURE|AWS|MISTRAL|GROQ|DEEPSEEK|XAI|NOUS|HERMES|OPENCODE|CODEX)_/i.test(k)))
+  // Put <uatRoot>/bin first on PATH: an rg.exe there stops opencode from downloading ripgrep from GitHub on every fresh home.
+  const pathKey = Object.keys(scrubbed).find(k => /^path$/i.test(k)) ?? 'PATH'
+  scrubbed[pathKey] = [join(uatRoot, 'bin'), scrubbed[pathKey]].filter(Boolean).join(delimiter)
+  return {
+    ...scrubbed, HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'),
+    XDG_CONFIG_HOME: join(home, '.config'), XDG_DATA_HOME: join(home, '.local', 'share'), XDG_STATE_HOME: join(home, '.local', 'state'), XDG_CACHE_HOME: join(home, '.cache'),
+    GIT_CONFIG_GLOBAL: join(home, '.gitconfig'), BASALT_API_KEY: 'local', ...competitor.setup(home),
+  }
+}
+
+const competitorVersion = competitor && (() => {
+  try {
+    const env = competitorEnv(join(uatRoot, `${condition}-home-version`))
+    return execFileSync(competitor.exe, condition === 'codex' ? [codexJs, '--version'] : ['--version'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 }).trim().split('\n')[0]
+  } catch (error) { return `unknown: ${error.message.slice(0, 200)}` }
+})()
+
+function runCompetitor(cwd, prompt, worker, limitMs) {
+  const home = join(uatRoot, `${condition}-home-${worker}`)
+  // opencode takes its project folder from PWD, which the parent shell left pointing at the repo.
+  const env = { ...competitorEnv(home), PWD: cwd }
+  return new Promise((resolve) => {
+    const started = Date.now()
+    // stdin closed: opencode and codex otherwise wait to read a piped prompt from it.
+    const child = spawn(competitor.exe, competitor.args(prompt, home, cwd), { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', d => { stdout += d })
+    child.stderr.on('data', d => { stderr += d })
+    // The whole tree: hermes runs a gateway child and codex a native binary under node.
+    const timer = setTimeout(() => process.platform === 'win32' ? spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)]) : child.kill(), limitMs)
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      const parsed = competitor.parse(stdout, home, env)
+      competitor.cleanup?.(home)
+      resolve({ code, stdout: parsed, stderr: stderr + (code === 0 ? '' : `\n${stdout.slice(-2000)}`), ms: Date.now() - started })
+    })
+  })
+}
+
 function runHeadless(cwd, prompt, worker, limitMs = timeoutMs) {
   if (condition === 'claude-code') return runClaude(cwd, prompt, limitMs)
+  if (competitor) return runCompetitor(cwd, prompt, worker, limitMs)
   // A throwaway home per condition and worker: no user settings leak in, and parallel starts never share a profile file.
   const dshHome = join(uatRoot, `dsh-home-${condition}-${worker}`)
   mkdirSync(dshHome, { recursive: true })
@@ -112,7 +273,7 @@ function runHeadless(cwd, prompt, worker, limitMs = timeoutMs) {
     const child = spawn(process.execPath, [
       '--import', tsx, join(repo, 'apps', 'cli', 'src', 'bin.ts'), 'headless',
       ...patches.flatMap(p => ['--patch', p]), '--permission-mode', access === 'full' ? 'danger-full-access' : 'workspace-write', '--approval-policy', 'never', '--json', prompt,
-    ], { cwd, env: { ...cleanEnv, BASALT_API_KEY: process.env.BASALT_API_KEY ?? 'local', TSX_TSCONFIG_PATH: join(repo, 'tsconfig.json'), DSH_HOME: dshHome } })
+    ], { cwd, env: { ...cleanEnv, PWD: cwd, BASALT_API_KEY: process.env.BASALT_API_KEY ?? 'local', TSX_TSCONFIG_PATH: join(repo, 'tsconfig.json'), DSH_HOME: dshHome } })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', d => { stdout += d })
@@ -198,7 +359,7 @@ function readWorkspace(cwd, p) {
 }
 
 // The local model server refuses requests when the PC runs short of RAM; such a run measures the PC, not the harness.
-const INFRA = /RAM low \(|engine (?:is )?(?:not ready|unavailable)|ECONNREFUSED 127\.0\.0\.1:8080/
+const INFRA = /RAM (?:low|critical) \(|engine (?:is )?(?:not ready|unavailable)|ECONNREFUSED 127\.0\.0\.1:8080/
 const INFRA_RETRIES = 3
 
 /** Wait (up to 30 min) until the PC has room, so the model server's RAM guard doesn't refuse the run. */
@@ -258,7 +419,7 @@ const served = JSON.parse(execFileSync(process.execPath, ['-e', "fetch('http://1
 const report = {
   started: new Date().toISOString(), node: process.version, platform: process.platform,
   revision: git(repo, 'rev-parse', 'HEAD').trim(), dirty: git(repo, 'status', '--porcelain').trim().length > 0,
-  model: served.data?.[0]?.id, condition, repo, access, claudeModel: condition === 'claude-code' ? claudeModel : undefined, reps, jobs, records,
+  model: served.data?.[0]?.id, condition, repo, access, claudeModel: condition === 'claude-code' ? claudeModel : undefined, harnessVersion: competitorVersion, reps, jobs, records,
 }
 writeFileSync(out, JSON.stringify(report, null, 2) + '\n')
 const pass = records.filter(r => r.pass).length
