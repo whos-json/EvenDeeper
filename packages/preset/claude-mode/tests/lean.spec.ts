@@ -6,7 +6,7 @@ const off: LeanLimits = { exploreBudget: 0, escalateSteps: 0, escalateFiles: 0 }
 
 describe('lean-coordinator checks', () => {
   it('are all off by default', () => {
-    const config = Config({})
+    const config = Config({} as Config)
     const { exploreBudget, briefMinChars, escalateSteps, escalateFiles, reportMaxChars } = config
     expect([exploreBudget, briefMinChars, escalateSteps, escalateFiles, reportMaxChars]).toEqual([0, 0, 0, 0, 0])
     const turn = new TurnBudget(off)

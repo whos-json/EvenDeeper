@@ -35,7 +35,6 @@ import sessionStatusRemote from '@deepseek-ai/dsh-client-ui-session-status/remot
 import instructionFilesRemote from '@deepseek-ai/dsh-client-ui-settings-instructions/remote'
 export type {} from '@deepseek-ai/dsh-client-ui-session-status/remote'
 export type {} from '@deepseek-ai/dsh-client-ui-settings-instructions/remote'
-export type {} from '@deepseek-ai/dsh-client-ui-settings-instructions/types'
 import sessionRemote from '@deepseek-ai/dsh-api-session-controller/remote'
 import jobRemote from '@deepseek-ai/dsh-api-job-controller/remote'
 import workspaceRemote from '@deepseek-ai/dsh-api-workspace-controller/remote'

@@ -50,7 +50,7 @@ async function mount(overrides: Partial<Config>, prepare?: (cwd: string) => void
       startActivation: async (spec: Record<string, unknown>) => { starts.push(spec); return { name: 'w1', result: new Promise(() => {}) } },
     },
   }
-  await apply(ctx as never, Config(overrides))
+  await apply(ctx as never, Config(overrides as Config))
   const agent = { options: {}, session: { id: 's1', header: {} }, steer: (message: UserMessage) => { steered.push(message) } }
   const feed = (event: unknown) => { for (const projection of projections) projection.state = projection.apply(projection.state, event) }
   const stop = (turn: number, signal = new AbortController().signal) => turnStopping?.({ agent, turn, signal })
