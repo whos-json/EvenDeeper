@@ -18,6 +18,7 @@ This brief predates the fork's Claude Code parity work. Current state:
 - Hard benchmark suite, 18 cases with verifiers checked against correct and wrong solutions, not yet scored: [uat/hard-cases.mjs](uat/hard-cases.mjs).
 - Web toolkit research, including the finding that the local `web_fetch` lacks SSRF protection (fix in progress): [web-toolkit/RESEARCH.md](web-toolkit/RESEARCH.md).
 - Ideas to A/B test before they ship: [HERMES.md](HERMES.md) (Hermes Agent long-run mechanisms) and [PAPERS.md](PAPERS.md) (nine harness papers).
+- Where every borrowed idea came from (Claude Code, Codex and ChatGPT, Hermes Agent, papers, MCP servers): [INFLUENCES.md](INFLUENCES.md).
 - [Evidence ledger](LEDGER.md) · [capability study](CAPABILITIES.md) · [settings parity](SETTINGS-PARITY.md)
 
 ## Follow one request through the system

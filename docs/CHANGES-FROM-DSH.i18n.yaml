@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/CHANGES-FROM-DSH.md
 /changes-from-deepseek-harness:
-  en: 1d25f9b9b748529b
-  zh: a26fdce46cddd5ea
+  en: 2565750e783c863e
+  zh: 6f8883ff40f03089
 /changes-from-deepseek-harness/contents:
   en: 347751a14827be43
   zh: 981a71b0d49762d0

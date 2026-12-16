@@ -4,6 +4,8 @@
 
 本参考列出 EvenDeeper 在 DeepSeek Harness（DSH）基础上新增或改变的每项行为、每项的验证方式、如何把这些思路移植到其他 agent harness，以及如何在不丢失这些改动的前提下合入新的 DSH 版本。[README](../README.zh.md) 是简短的案例研究；[research/CHANGES-INPUT.md](../research/CHANGES-INPUT.md) 是本页依据的工作清单。
 
+每个借来的想法都在 [research/INFLUENCES.md](../research/INFLUENCES.md) 中注明了来源（Claude Code、Codex 和 ChatGPT、Hermes Agent、论文、MCP 服务器）。
+
 ## 目录
 
 - [如何阅读本页](#how-to-read-this-page)

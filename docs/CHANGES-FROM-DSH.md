@@ -4,6 +4,8 @@ English | [中文](CHANGES-FROM-DSH.zh.md)
 
 This reference lists every behavior EvenDeeper adds to or changes in DeepSeek Harness (DSH), how each change was checked, how to carry the ideas to other agent harnesses, and how to merge a new DSH release without losing them. The [README](../README.md) is the short case study; [research/CHANGES-INPUT.md](../research/CHANGES-INPUT.md) is the working inventory this page is built from.
 
+Every borrowed idea is credited to its source (Claude Code, Codex and ChatGPT, Hermes Agent, the papers, the MCP servers) in [research/INFLUENCES.md](../research/INFLUENCES.md).
+
 ## Contents
 
 - [How to read this page](#how-to-read-this-page)

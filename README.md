@@ -389,6 +389,23 @@ i read [nine harness papers](research/PAPERS.md) and reverse-engineered [Hermes 
 
 that last one is why nothing from the papers ships on by default. each idea goes behind a switch and has to win on the hard suite first.
 
+## credits: where the ideas came from
+
+almost nothing here is new. it's the best bits of other harnesses and papers, wired into DSH and tested. the full list, with what i took and where it lives, is in [research/INFLUENCES.md](research/INFLUENCES.md). the short version:
+
+| source | what EvenDeeper took |
+| --- | --- |
+| **Claude Code** | memory files and "remember this", todo + keep-going, read-before-edit, Grep flags, permission rules, settings layers + folder trust, hooks, `.mcp.json`, subagent budgets, typed explore/plan agents + `.claude/agents`, reply style, the desktop app's task card and wording, the 32k output cap |
+| **Codex / ChatGPT** | fan-out web research (many queries, many sites read in parallel), short cited answers, the "Searching N websites" chip row |
+| **Hermes Agent** | compaction that keeps the task, structured summaries, stubbing old tool output, verify-on-stop |
+| **GVS5H** ([2608.26480](https://arxiv.org/abs/2608.26480)) | ledger coordinator: plan/notes files, no-progress guard, round budget, verifier, finaliser |
+| **Self-Harness** ([2606.09498](https://arxiv.org/html/2606.09498v1)) | recovery rules and the stall detector, plus the warning that subagents don't help small models |
+| **2611.22299, AHE** | the stop gate, one check per stop |
+| **Scaffold Effect** ([2607.22585](https://arxiv.org/abs/2607.22585)) | tokens per solved task as a headline metric |
+| **MCP fetch / Brave / Tavily / Reddit / Playwright servers** | paged fetch with robots.txt, keyless search providers, read-only Reddit, a filtered browser |
+| **my own 385 old sessions** | the Windows, encoding, outage and computer-use fixes in section 4 |
+| **my small-model rules** | split tasks, keep the main session lean: Claude mode's coordinate route |
+
 ## 8. limitations
 
 - **one model.** everything is on one local Qwen quant. a different model could flip results.
@@ -444,7 +461,7 @@ node research/uat/report.mjs <base.json> <evendeeper.json>
 | --- | --- |
 | [apps](apps/) | desktop, web and CLI entry points |
 | [packages](packages/) | agent loop, tools, model adapters, presets and UI |
-| [research](research/) | [forensics](research/forensics/), [UAT](research/uat/), [papers](research/PAPERS.md), [benchmarks](research/benchmarks/), [evidence](research/evidence/) |
+| [research](research/) | [forensics](research/forensics/), [UAT](research/uat/), [papers](research/PAPERS.md), [credits](research/INFLUENCES.md), [benchmarks](research/benchmarks/), [evidence](research/evidence/) |
 | [tools](tools/) | [dashboard](tools/dashboard/) and [Windows packaging](tools/portable/) |
 | [docs](docs/) | upstream architecture docs plus [what changed from DSH](docs/CHANGES-FROM-DSH.md) |
 

@@ -19,6 +19,7 @@ Windows · Claude Desktop 19.9903.1 · Claude Code 2.1.345 · DeepSeek Harness 0
 - 困难基准套件，18 个用例，验证器已针对正确解和错误解检查过，尚未打分：[uat/hard-cases.mjs](uat/hard-cases.mjs)。
 - 网页工具包研究，包括本地 `web_fetch` 缺少 SSRF 防护这一发现（修复进行中）：[web-toolkit/RESEARCH.md](web-toolkit/RESEARCH.md)。
 - 发布前要做 A/B 测试的想法：[HERMES.md](HERMES.md)（Hermes Agent 的长时运行机制）和 [PAPERS.md](PAPERS.md)（九篇 harness 论文）。
+- 每个借来的想法的来源（Claude Code、Codex 和 ChatGPT、Hermes Agent、论文、MCP 服务器）：[INFLUENCES.md](INFLUENCES.md)。
 - [证据台账](LEDGER.md) · [能力研究](CAPABILITIES.md) · [设置对照](SETTINGS-PARITY.md)
 
 <a id="follow-one-request-through-the-system"></a>
