@@ -1,0 +1,10 @@
+# UAT overlay: the ranked repository map (packages/context/repo-map, after Aider's repo map), on top of evendeeper.patch.yml.
+# dsh-base mounts the repo-map row with enabled: false; this patch replaces its whole config to turn it on.
+# Tune maxChars (map budget), maxFiles (files scanned) and refreshOnChange here.
+- id: repo-map
+  name: '@deepseek-ai/dsh-repo-map'
+  config:
+    enabled: true
+    maxChars: 4000
+    maxFiles: 2000
+    refreshOnChange: true

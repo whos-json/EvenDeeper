@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Repository-Karte",
+    "description": "Gibt dem Modell eine sortierte Übersicht der Dateien des Arbeitsverzeichnisses und ihrer Deklarationen auf oberster Ebene."
+  }
+}

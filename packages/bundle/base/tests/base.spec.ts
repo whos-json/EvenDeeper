@@ -43,6 +43,8 @@ describe('dsh-base bundle', () => {
     expect(rows.find(row => row.id === 'web-fetch-http')).toBeDefined()
     expect(rows.find(row => row.id === 'web-search-open')).toMatchObject({ name: '@deepseek-ai/dsh-web-search-open' })
     expect(rows.find(row => row.id === 'tool-reddit')).toMatchObject({ name: '@deepseek-ai/dsh-tool-reddit' })
+    expect(rows.find(row => row.id === 'repo-map')).toMatchObject({ name: '@deepseek-ai/dsh-repo-map', config: { enabled: false } })
+    expect(manifest.dependencies).toHaveProperty('@deepseek-ai/dsh-repo-map')
     expect(rows.find(row => row.id === 'web-search-deepseek')).toMatchObject({
       name: '@deepseek-ai/dsh-web-search-deepseek', config: { apiKeyEnv: 'DEEPSEEK_API_KEY' },
     })
@@ -67,7 +69,8 @@ describe('dsh-base bundle', () => {
     )
     // Symmetric gating: each stack's executor and tool rows carry the same
     // platform fact, inverted between the bash and pwsh twins, so exactly one
-    // shell stack mounts per host. Evaluate with a platform-scoped context
+    // shell stack owns the shared `ctx.shell` per host; Windows adds the
+    // git-bash group's isolated stack. Evaluate with a platform-scoped context
     // (the `with` scope shadows the global `process`) so both outcomes pin on
     // every host.
     for (const [id, win32, linux] of [
@@ -75,6 +78,7 @@ describe('dsh-base bundle', () => {
       ['tool-bash', true, false],
       ['pwsh-sandbox', false, true],
       ['tool-pwsh', false, true],
+      ['git-bash', false, true],
     ] as const) {
       const row = rows.find(candidate => candidate.id === id)
       if (row === undefined) throw new Error(`base patch must mount ${id}`)
@@ -83,6 +87,11 @@ describe('dsh-base bundle', () => {
       expect(Boolean(evaluate({ process: { platform: 'win32' } }, expression)), `${id} on win32`).toBe(win32)
       expect(Boolean(evaluate({ process: { platform: 'linux' } }, expression)), `${id} on linux`).toBe(linux)
     }
+    expect(rows.find(candidate => candidate.id === 'git-bash')).toMatchObject({
+      name: 'cordis:group',
+      isolate: { shell: true },
+      config: [{ name: '@deepseek-ai/dsh-bash-sandbox' }, { name: '@deepseek-ai/dsh-tool-bash' }],
+    })
     // The platform layer folded into these rows: no separate patch file ships.
     expect(existsSync(resolve(root, 'windows.cordis.patch.yml'))).toBe(false)
   })

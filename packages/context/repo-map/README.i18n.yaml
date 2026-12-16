@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/context/repo-map/README.md
+/:
+  en: f219463168bfbd34
+  zh: a06d5c424b72d0e4
+/deepseek-ai-dsh-repo-map:
+  en: 11070293684cfbe9
+  zh: 2279bd9fa0fa7830
+/deepseek-ai-dsh-repo-map/summary:
+  en: 8aa6687f5e322a8b
+  zh: fa85ffb3f50c188e
+/deepseek-ai-dsh-repo-map/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-repo-map/use-this-package:
+  en: 4a22c74c776282a6
+  zh: 8dd938dbd8575804
+/deepseek-ai-dsh-repo-map/understand-the-implementation:
+  en: 42b15ac6321706aa
+  zh: c8011788e17a2cd6
+/deepseek-ai-dsh-repo-map/understand-the-implementation/design-concept:
+  en: 3f658acaa6ff2cc8
+  zh: b61693d32b90bafd
+/deepseek-ai-dsh-repo-map/understand-the-implementation/source-map:
+  en: 516695908efbceae
+  zh: ca1d3366e7f0da22
+/deepseek-ai-dsh-repo-map/further-exploration:
+  en: 80369e707157a9ce
+  zh: 8cb5c9dc17724c29
+/deepseek-ai-dsh-repo-map/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-repo-map/model-experience/repository-map:
+  en: ddddc6abba410a82
+  zh: eb6a705eaf0c5ab7
+/deepseek-ai-dsh-repo-map/model-experience/repository-map/what-the-model-sees:
+  en: d0ebd1fa8ffae967
+  zh: 0619c530c535005c
+/deepseek-ai-dsh-repo-map/model-experience/repository-map/what-the-model-sees/map-entry:
+  en: d1e1a9c1a786c72c
+  zh: d9fca0dee5861294
+/deepseek-ai-dsh-repo-map/model-experience/repository-map/token-effect:
+  en: 69e8c48517f89c3f
+  zh: 062588f5b2676054
+/deepseek-ai-dsh-repo-map/model-experience/repository-map/kv-cache-effect:
+  en: e8b76ba1f947b08f
+  zh: 937daba824695bca
+/deepseek-ai-dsh-repo-map/known-limitations-and-deferred-work:
+  en: 58a2cc89b8d4ddb2
+  zh: dc49e484a25c84f5
+/deepseek-ai-dsh-repo-map/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

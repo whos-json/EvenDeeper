@@ -296,6 +296,7 @@
     { "path": "./packages/context/session-reference" },
     { "path": "./packages/context/harness-dev-context" },
     { "path": "./packages/context/working-directory-context" },
+    { "path": "./packages/context/repo-map" },
     { "path": "./packages/interaction/user-questions" },
     { "path": "./packages/interaction/user-approval" },
     { "path": "./packages/interaction/permission-presets" },

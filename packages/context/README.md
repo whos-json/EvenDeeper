@@ -33,6 +33,7 @@ The context group provides plugins that add model-visible context to each reques
 | [`tmux-context/`](tmux-context/README.md) | The agent's tmux session, window, and pane location | — |
 | [`harness-dev-context/`](harness-dev-context/README.md) | The harness checkout and Web GUI URL as runtime context, keeping the system prompt stable across processes | — |
 | [`working-directory-context/`](working-directory-context/README.md) | The Session's working directory as required runtime context in every request | — |
+| [`repo-map/`](repo-map/README.md) | A ranked map of the working directory's files and top-level declarations as optional runtime context, after Aider's repo map | — |
 
 -----
 

@@ -33,6 +33,7 @@ context 组提供不定义任何工具、为每次请求添加模型可见上下
 | [`tmux-context/`](tmux-context/README.zh.md) | agent 所在的 tmux 会话、窗口与窗格位置 | — |
 | [`harness-dev-context/`](harness-dev-context/README.zh.md) | 以运行时上下文给出 harness checkout 与 Web GUI URL，使系统提示词跨进程保持稳定 | — |
 | [`working-directory-context/`](working-directory-context/README.zh.md) | 在每次请求中以必需的运行时上下文给出会话的工作目录 | — |
+| [`repo-map/`](repo-map/README.zh.md) | 以可选运行时上下文给出工作目录文件与顶层声明的排序地图，借鉴 Aider 的仓库地图 | — |
 
 -----
 
