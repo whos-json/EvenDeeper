@@ -458,6 +458,22 @@ export function parameterSchemaSpecToJsonSchema(spec: ParameterSchemaSpec): Para
   return schema
 }
 
+/**
+ * The model-facing note for top-level argument names a parameter object does not declare. The implicit root stays
+ * open so a stray field never fails a call; the note tells the model which fields were ignored and which exist.
+ * @param schema - compiled parameter object.
+ * @param args - validated call arguments.
+ * @returns one line naming the ignored and the accepted fields, or `undefined` when every field is declared.
+ */
+export function unknownArgumentsNote(schema: ParameterJsonSchema, args: unknown): string | undefined {
+  if (typeof args !== 'object' || args === null || Array.isArray(args)) return undefined
+  const ignored = Object.keys(args).filter(key => !Object.hasOwn(schema.properties, key))
+  if (ignored.length === 0) return undefined
+  const accepted = Object.keys(schema.properties)
+  return `Note: ignored unknown argument${ignored.length === 1 ? '' : 's'} ${ignored.map(key => `\`${key}\``).join(', ')}; `
+    + `this tool accepts ${accepted.length === 0 ? 'no arguments' : accepted.map(key => `\`${key}\``).join(', ')}.`
+}
+
 /** Invalid model-generated arguments for a typed tool. */
 export class ToolArgsError extends HarnessError {
   /** Individual violations in schema-walk order. */
@@ -551,7 +567,8 @@ export interface DefineToolOptions<S extends ParameterSchemaSpec, O extends Valu
 
 /**
  * Define a first-party tool with inferred arguments and strict execution
- * validation. Replay-only presenters validate softly and fall back to generic
+ * validation. Top-level fields the parameters do not declare are ignored, and a
+ * successful result ends with {@link unknownArgumentsNote}. Replay-only presenters validate softly and fall back to generic
  * rendering for obsolete logged arguments.
  * @param options - typed definition and optional finalizer and presenters.
  * @returns A registry-ready definition.
@@ -589,7 +606,9 @@ export function defineTool<const S extends ParameterSchemaSpec, const O extends 
     output: {
       schema: outputSchema,
       render(args: unknown, value: JsonValue): ContentBlock[] {
-        return userRender(args as InferArgs<S>, value as InferValue<NoInfer<O>>)
+        const content = userRender(args as InferArgs<S>, value as InferValue<NoInfer<O>>)
+        const note = unknownArgumentsNote(parameters, args)
+        return note === undefined ? content : [...content, { type: 'text', text: note }]
       },
       ...userPresentationMeta !== undefined ? {
         presentationMeta(args: unknown, value: JsonValue): JsonValue {

@@ -37,7 +37,7 @@ kind: "package-reference"
 
 `reminder` 为可选配置且默认关闭（`enabled: false`），因此 `dsh-base` 等组合在未显式启用前均保持关闭。当 `reminder.enabled` 为 `true` 时，`intervalSteps` 表示最新 Todo 写入或已交付提醒之后需要完成多少条 `assistant/message` 记录再注入提示（默认 `64`），`maxReminderChars` 按 JavaScript 字符串长度限制完整模型可见提醒（默认 `16384`）。Loader 会拒绝非整数或小于一的间隔，也会拒绝无法保留固定指引与截断提示的过小字符上限。
 
-`continueUntilDone` 为可选项，默认 false；见[停止时续跑](#continuation-at-stop-attempts)。另外三个 `reminder` 字段只在不存在未完成列表时生效：`emptyListIntervalSteps`（默认 `0`，关闭）设置在空列表提醒之前需要多少条没有未完成列表的 assistant 消息，`emptyListMaxPerTurn`（默认 `2`，至少 `1`）限制不存在未完成列表时每轮的提醒数，`promptNudge`（默认 `false`）在列出多个交付物的请求的第一次模型调用之前加入多交付物提醒。EvenDeeper 的 Standard、PTC 与 Claude 预设设置 `continueUntilDone: true`、`reminder.enabled: true`、`emptyListIntervalSteps: 2` 与 `promptNudge: true`。
+`continueUntilDone` 为可选项，默认 false；见[停止时续跑](#continuation-at-stop-attempts)。另外三个 `reminder` 字段只在不存在未完成列表时生效：`emptyListIntervalSteps`（默认 `0`，关闭）设置在空列表提醒之前需要多少条没有未完成列表的 assistant 消息，`emptyListMaxPerTurn`（默认 `2`，至少 `1`）限制不存在未完成列表时每轮的提醒数，`promptNudge`（默认 `false`）在列出多个交付物的请求的第一次模型调用之前加入多交付物提醒。EvenDeeper 的 Standard、PTC 与 Claude 预设设置 `continueUntilDone: true`、`reminder.enabled: true`、`emptyListIntervalSteps: 2` 与 `promptNudge: true`；Claude 预设另外设置 `reminder.intervalSteps: 10`，接近 Claude Code 的提醒节奏。
 
 ```yaml
 - name: '@deepseek-ai/dsh-tool-todo'
@@ -98,7 +98,7 @@ agent 每次更新都发送完整列表；新列表替换旧列表，因此没�
 <a id="continuation-at-stop-attempts"></a>
 ### 停止时续跑
 
-设置 `continueUntilDone: true` 时，若某个 agent 仍能看到 `todo_write` 且有未完成条目，它的 `agent/turn-stopping` 事件会把一条续跑消息注入同一轮次。没有减少未完成数量的停止尝试记为一次停滞。连续第四次停滞改为要求报告阻碍；第五次时插件拒绝下一次 pre-step，轮次随之结束。取消不会加入任何内容。续跑无法发现模型从未列出或过早标记完成的工作。
+设置 `continueUntilDone: true` 时，若某个 agent 仍能看到 `todo_write`、有未完成条目且本轮写过列表，它的 `agent/turn-stopping` 事件会把一条续跑消息注入同一轮次。从更早轮次带过来的列表，只有在 agent 再次写入后才会让本轮继续，因此不相关的新请求不会被引回旧工作。没有减少未完成数量的停止尝试记为一次停滞。连续第四次停滞改为要求报告阻碍；第五次时插件拒绝下一次 pre-step，轮次随之结束。取消不会加入任何内容。续跑无法发现模型从未列出或过早标记完成的工作。
 
 会话日志是调度权威。启用提醒时，插件会在 `ctx.sessionProjections` 上注册一个仅限宿主的 `todoReminder` 单元，用来折叠 `todo/write`、自身 `todo-reminder` 快照消息和 `assistant/message` 记录，而不暴露 wire 视图。因此，重新打开的 Session、经过压缩的对话以及从检查点恢复的 Session 都能保留当前由写入方记录的列表与提醒节奏，不会形成第二份权威 Todo 副本，也不新增会话事件。面向客户端的 `todos` 投影会在下一次 `turn/start` 时清空，提醒刻意不读取该投影，因为写入方记录的未完成列表在后续轮次仍可能需要校准。
 
@@ -148,7 +148,7 @@ agent 每次更新都发送完整列表；新列表替换旧列表，因此没�
 
 ### 会话投影
 
-当组合挂载 `ctx.sessionProjections`（[`@deepseek-ai/dsh-session-projection`](../../session/session-projection/README.zh.md)）时，本包在注入的子插件中注册 `todos` 单元：投影即有效计划——最新的整份 `todo/write` 列表，首次写入前为 `null`，下一轮次开始时清空，而 `turn/end` 保留刚完成的清单。该键在此处合并进 `SessionProjectionMap`；载体通过历史尾页与 `session/projection` 推送帧提供该值。当 `reminder.enabled` 为 `true` 时，[src/reminder.ts](src/reminder.ts) 还会注册仅限宿主的 `todoReminder` 单元（无 wire 视图），用于追踪自上次写入或提醒以来的未完成 Todo 条目与 assistant 消息。
+当组合挂载 `ctx.sessionProjections`（[`@deepseek-ai/dsh-session-projection`](../../session/session-projection/README.zh.md)）时，本包在注入的子插件中注册 `todos` 单元：投影即有效计划——最新的整份 `todo/write` 列表，首次写入前为 `null`。下一轮次开始时，仍有未完成条目的列表会被保留（与 Claude Code 的 TodoWrite 列表一致），已全部完成的列表则被清空；`turn/end` 保留刚完成的清单。仅限宿主的 `todoWrittenThisTurn` 单元记录当前轮次是否写过列表，供续跑使用。该键在此处合并进 `SessionProjectionMap`；载体通过历史尾页与 `session/projection` 推送帧提供该值。当 `reminder.enabled` 为 `true` 时，[src/reminder.ts](src/reminder.ts) 还会注册仅限宿主的 `todoReminder` 单元（无 wire 视图），用于追踪自上次写入或提醒以来的未完成 Todo 条目与 assistant 消息。
 
 ### 调用机制
 
@@ -177,7 +177,7 @@ agent 每次更新都发送完整列表；新列表替换旧列表，因此没�
 
 #### 模型看到什么
 
-模型会看到生成的 [`todo_write` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-todo)：一个对象，含一个必填的 `todos` 数组，元素为 `{ content, status }`，其中 `status` 为 `pending`、`in_progress` 或 `completed`。`todos` 描述说明每次调用都会替换整个列表；工具描述中的活跃状态条款跟随 `allowParallelInProgress`。
+模型会看到生成的 [`todo_write` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-todo)：一个对象，含一个必填的 `todos` 数组，元素为 `{ content, status, activeForm? }`，其中 `activeForm` 是 Claude Code 发送的可选进行时标签，`status` 为 `pending`、`in_progress` 或 `completed`。`todos` 描述说明每次调用都会替换整个列表；工具描述中的活跃状态条款跟随 `allowParallelInProgress`。
 
 #### Token 影响
 

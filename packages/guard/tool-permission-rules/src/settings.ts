@@ -19,18 +19,51 @@ export interface SettingsRules {
   readonly trustedProjects: string[]
 }
 
-/** Claude Code tool name (lower case) → EvenDeeper tools a rule on it governs. */
-const CLAUDE_TOOLS: Readonly<Record<string, readonly string[]>> = {
+/**
+ * Claude Code tool name (lower case) → the EvenDeeper tools that do its job. Shared by permission rules and
+ * claude-mode's custom-agent `tools:` lists; the hooks bridge keeps the reverse table and must agree with it.
+ */
+export const CLAUDE_TOOL_NAMES: Readonly<Record<string, readonly string[]>> = {
   bash: ['bash', 'pwsh'],
   powershell: ['pwsh'],
-  edit: ['edit', 'write', 'str_replace_editor'],
-  multiedit: ['edit'],
-  write: ['write'],
   read: ['read', 'read_image'],
+  edit: ['edit', 'apply_patch', 'str_replace_editor'],
+  multiedit: ['edit', 'apply_patch'],
+  write: ['write'],
+  notebookedit: ['edit'],
   grep: ['grep'],
   glob: ['glob'],
+  ls: ['glob'],
   webfetch: ['web_fetch'],
   websearch: ['web_search', 'web_research'],
+  todowrite: ['todo_write'],
+  skill: ['skill'],
+  agent: ['agent', 'subagent', 'subagent_fork'],
+  task: ['agent', 'subagent', 'subagent_fork'],
+  askuserquestion: ['ask_user_question'],
+  exitplanmode: ['exit_plan_mode'],
+  taskstop: ['job_kill'],
+  killshell: ['job_kill'],
+  taskoutput: ['job_output'],
+  bashoutput: ['job_output'],
+  sendmessage: ['send_message'],
+  listagents: ['list_agents'],
+  listmcpresourcestool: ['list_mcp_resources'],
+  readmcpresourcetool: ['read_mcp_resource'],
+}
+
+/** Every EvenDeeper tool that can create or change file contents. */
+const FILE_WRITERS = ['edit', 'write', 'apply_patch', 'str_replace_editor']
+
+/**
+ * Permission-rule overrides of {@link CLAUDE_TOOL_NAMES}: Claude Code applies `Edit(...)` rules to every
+ * built-in tool that edits files, and a `Write(...)` path rule also governs the tools that can create a file.
+ */
+const RULE_TOOLS: Readonly<Record<string, readonly string[]>> = {
+  ...CLAUDE_TOOL_NAMES,
+  edit: FILE_WRITERS,
+  multiedit: FILE_WRITERS,
+  write: FILE_WRITERS,
 }
 
 /**
@@ -42,7 +75,8 @@ export function fromClaudeRule(rule: string): string[] {
   const match = /^([A-Za-z_][\w-]*)(\(.*\))?$/s.exec(rule.trim())
   if (!match) return [rule]
   const [, name = '', spec = ''] = match
-  const tools = CLAUDE_TOOLS[name.toLowerCase()]
+  const key = name.toLowerCase()
+  const tools = Object.hasOwn(RULE_TOOLS, key) ? RULE_TOOLS[key] : undefined
   return tools ? tools.map(tool => `${tool}${spec}`) : [rule]
 }
 

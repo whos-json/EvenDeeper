@@ -70,7 +70,7 @@ function text(result: { content: { type: string; text?: string }[] }): string {
 }
 
 describe('dsh-tool-todo', () => {
-  it('registers a `todo_write` tool whose schema is an array of {content,status}', async () => {
+  it('registers a `todo_write` tool whose schema is an array of {content,status,activeForm?}', async () => {
     const ctx = await setup(true)
     const schema = ctx.tools.getAll().find(s => s.name === 'todo_write')
     expect(schema).toBeDefined()
@@ -79,7 +79,7 @@ describe('dsh-tool-todo', () => {
     const todos = props.todos as { type: string; items?: { properties?: Record<string, { type: string; enum?: string[] }> } }
     expect(todos.type).toBe('array')
     const itemProps = todos.items?.properties ?? {}
-    expect(Object.keys(itemProps).sort()).toEqual(['content', 'status'])
+    expect(Object.keys(itemProps).sort()).toEqual(['activeForm', 'content', 'status'])
     expect(itemProps.status?.enum).toEqual(['pending', 'in_progress', 'completed'])
   })
 
@@ -101,6 +101,33 @@ describe('dsh-tool-todo', () => {
 
     const event = agent.session.snapshotEvents().findLast(e => e.type === 'todo/write')!
     expect(event.data.todos).toEqual(todos)
+  })
+
+  it('accepts Claude Code items with activeForm, stores it trimmed, and drops a blank one', async () => {
+    const ctx = await setup(false)
+    const agent = await agentWithSession('active-form')
+    const result = await callTodo(ctx, { todos: [
+      { content: 'Run tests', status: 'in_progress', activeForm: '  Running tests ' },
+      { content: 'Fix lint', status: 'pending', activeForm: '   ' },
+      { content: 'Plan', status: 'completed' },
+    ] }, { agent })
+    expect(result.isError).toBe(false)
+    if (result.isError) throw new Error('expected todo_write success')
+    const stored = [
+      { content: 'Run tests', status: 'in_progress', activeForm: 'Running tests' },
+      { content: 'Fix lint', status: 'pending' },
+      { content: 'Plan', status: 'completed' },
+    ]
+    expect(result.value).toMatchObject({ todos: stored })
+    expect(agent.session.snapshotEvents().findLast(e => e.type === 'todo/write')!.data.todos).toEqual(stored)
+    expect(text(result)).not.toContain('Note:')
+    // One in_progress at a time still holds when parallel work is off.
+    const twoActive = await callTodo(ctx, { todos: [
+      { content: 'a', status: 'in_progress', activeForm: 'Doing a' },
+      { content: 'b', status: 'in_progress', activeForm: 'Doing b' },
+    ] }, { agent })
+    expect(twoActive.isError).toBe(true)
+    expect(text(twoActive)).toContain('at most one task may be in_progress')
   })
 
   it('stores the trimmed content (the dedupe/length key), not the raw input', async () => {

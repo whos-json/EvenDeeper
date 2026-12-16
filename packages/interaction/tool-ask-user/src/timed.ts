@@ -4,7 +4,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool, ToolArgsError, ToolContextUnavailableError, type ToolExecution } from '@deepseek-ai/dsh-tools'
-import { TIMED_WAIT_PARAMETER } from '@deepseek-ai/dsh-user-questions'
+import { defaultQuestionId, TIMED_WAIT_PARAMETER } from '@deepseek-ai/dsh-user-questions'
 import type {
   AskUserQuestionAnswer, AskUserQuestionRequestEvent,
 } from '@deepseek-ai/dsh-user-questions/types'
@@ -16,11 +16,17 @@ function validateTimeout(timeout: number): number {
   return timeout
 }
 
-function validateQuestionIds(questions: readonly { readonly id: string }[]): void {
+/**
+ * Reject a call whose questions, after defaulting omitted ids, share an id.
+ * @param questions - Model-supplied questions in tool-schema form.
+ * @throws ToolArgsError naming the repeated id.
+ */
+export function validateQuestionIds(questions: readonly ToolQuestion[]): void {
   const ids = new Set<string>()
-  for (const question of questions) {
-    if (ids.has(question.id)) throw new ToolArgsError([`question id ${JSON.stringify(question.id)} must be unique within this call`])
-    ids.add(question.id)
+  for (const [index, question] of questions.entries()) {
+    const id = questionId(question, index)
+    if (ids.has(id)) throw new ToolArgsError([`question id ${JSON.stringify(id)} must be unique within this call`])
+    ids.add(id)
   }
 }
 
@@ -45,12 +51,19 @@ const pendingNotice = 'No answer batch arrived before the timeout. This is pendi
   + 'identified as answer_to_pending_question with this callId and the original questions. '
   + 'Do not treat this as permission.'
 
+/** One question in tool-schema form; `multiSelect` is Claude Code's spelling and `multi_select` EvenDeeper's. */
 interface ToolQuestion {
-  readonly id: string
+  readonly id?: string
   readonly question: string
   readonly header?: string
   readonly options?: { readonly label: string; readonly description?: string }[]
+  readonly multiSelect?: boolean
   readonly multi_select?: boolean
+}
+
+/** A question's id: as given, else {@link defaultQuestionId} of its position. */
+function questionId(question: ToolQuestion, index: number): string {
+  return question.id ?? defaultQuestionId(index)
 }
 
 interface ToolAnswerResult {
@@ -67,18 +80,21 @@ interface ToolAnswerResult {
  * @param exec - Execution context that owns the agent and cancellation signal.
  * @returns The corresponding user-question service request.
  */
-function questionRequest(
+export function questionRequest(
   questions: readonly ToolQuestion[],
   exec: Pick<ToolExecution, 'agent' | 'signal'>,
 ): AskUserQuestionRequestEvent {
   return {
-    questions: questions.map(question => ({
-      id: question.id,
-      question: question.question,
-      ...question.header !== undefined ? { header: question.header } : {},
-      ...question.options !== undefined ? { options: question.options.map(option => ({ ...option })) } : {},
-      ...question.multi_select !== undefined ? { multiSelect: question.multi_select } : {},
-    })),
+    questions: questions.map((question, index) => {
+      const multiSelect = question.multiSelect ?? question.multi_select
+      return {
+        id: questionId(question, index),
+        question: question.question,
+        ...question.header !== undefined ? { header: question.header } : {},
+        ...question.options !== undefined ? { options: question.options.map(option => ({ ...option })) } : {},
+        ...multiSelect !== undefined ? { multiSelect } : {},
+      }
+    }),
     ...exec.agent !== undefined ? { agent: exec.agent } : {},
     signal: exec.signal,
   }
@@ -89,7 +105,7 @@ function questionRequest(
  * @param result - Answer returned by the user-question service.
  * @returns A detached model-facing answer payload.
  */
-function answerResult(result: AskUserQuestionAnswer): ToolAnswerResult {
+export function answerResult(result: AskUserQuestionAnswer): ToolAnswerResult {
   return {
     answers: result.answers.map(answer => ({
       id: answer.id,
@@ -120,7 +136,7 @@ export function registerTimedAskUser(ctx: Context, timeout = 120): void {
           type: 'object',
           additionalProperties: true,
           properties: {
-            id: { type: 'string', required: true, description: 'Stable id for this question; echoed in the answer.' },
+            id: { type: 'string', description: 'Optional stable id for this question, echoed in the answer; defaults to q1, q2, … by position.' },
             question: { type: 'string', required: true, description: 'The specific question to ask the user.' },
             header: {
               type: 'string',
@@ -138,10 +154,11 @@ export function registerTimedAskUser(ctx: Context, timeout = 120): void {
                 },
               },
             },
-            multi_select: {
+            multiSelect: {
               type: 'boolean',
               description: 'Whether the user may select more than one option. Defaults to false.',
             },
+            multi_select: { type: 'boolean', description: 'Same as multiSelect; multiSelect wins when both are given.' },
           },
         },
       },

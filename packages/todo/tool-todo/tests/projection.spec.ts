@@ -88,7 +88,23 @@ describe('todos projection provider', () => {
     expect(projections?.asOfSeq).toBe(session.seq - 1)
   })
 
-  it('clears the standing plan on the next turn/start (turn/end keeps it)', async () => {
+  it('carries a list with unfinished items over the next turn/start', async () => {
+    const bench = await harness(true)
+    const session = bench.session
+    seedMessage(session)
+    const list: TodoItem[] = [{ content: 'done', status: 'completed' }, { content: 'next', status: 'pending' }]
+    session.append('turn/start', { turn: 1 })
+    session.append('todo/write', { todos: list })
+    session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    session.append('turn/start', { turn: 2 })
+    expect((await bench.tailProjections())?.values.todos).toEqual(list)
+    session.append('todo/write', { todos: [{ content: 'next', status: 'completed' }] })
+    session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+    session.append('turn/start', { turn: 3 })
+    expect((await bench.tailProjections())?.values.todos).toBeNull()
+  })
+
+  it('clears a finished standing plan on the next turn/start (turn/end keeps it)', async () => {
     const bench = await harness(true)
     const session = bench.session
     seedMessage(session)

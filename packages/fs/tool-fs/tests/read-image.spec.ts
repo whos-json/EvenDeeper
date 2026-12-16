@@ -1030,7 +1030,17 @@ describe('read keeps its text-only contract', () => {
 
     const png = await call(ctx, 'read', { file_path: 'red.png' }, agentOn('vision-model'))
     expect(png.isError).toBe(true)
-    expect(text(png)).toContain('binary file')
+    expect(text(png)).toContain('binary file. read returns text only: view this image with the read_image tool when it is offered.')
+    await writeFile(join(dir, 'doc.pdf'), Buffer.from('%PDF-1.7\n\0binary'))
+    const pdf = await call(ctx, 'read', { file_path: 'doc.pdf' }, agentOn('vision-model'))
+    expect(pdf.isError).toBe(true)
+    expect(text(pdf)).toContain('PDF files are not supported by read')
+    await writeFile(join(dir, 'blob.bin'), Buffer.from('\0\0'))
+    expect(text(await call(ctx, 'read', { file_path: 'blob.bin' }, agentOn('vision-model')))).toMatch(/binary file"?$/)
+    await writeFile(join(dir, 'nb.ipynb'), '{"cells": []}')
+    const notebook = await call(ctx, 'read', { file_path: 'nb.ipynb' }, agentOn('text-model'))
+    expect(notebook.isError).toBe(false)
+    expect(notebook.content.at(-1)).toEqual({ type: 'text', text: '(Notebook shown as raw JSON: read does not render cells and outputs.)' })
 
     const txt = await call(ctx, 'read', { file_path: 'note.txt' }, agentOn('text-model'))
     expect(txt.isError).toBe(false)

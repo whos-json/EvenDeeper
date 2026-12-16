@@ -83,7 +83,11 @@ describe('Session message tool', () => {
     })
     expect(result).toMatchObject({
       isError: false,
-      content: [{ type: 'text', text: JSON.stringify({ message_id: message!.id }) }],
+      // The forged sender is ignored, and the result says so.
+      content: [
+        { type: 'text', text: JSON.stringify({ message_id: message!.id }) },
+        { type: 'text', text: 'Note: ignored unknown argument `sender`; this tool accepts `session_id`, `message`.' },
+      ],
     })
     expect(agentMessages(caller)).toEqual([])
   })

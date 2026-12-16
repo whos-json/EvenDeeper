@@ -460,8 +460,8 @@ describe('fold onto the downstream decision', () => {
       value: [{ type: 'text' as const, text: 'replaced' }],
     }))
     const adapter = new MockAdapter([
-      toolCallResponse('c1', 'probe', { q: 1 }),
-      toolCallResponse('c2', 'probe', { q: 1 }),
+      toolCallResponse('c1', 'probe', {}),
+      toolCallResponse('c2', 'probe', {}),
       textResponse('done'),
     ])
     ctx.llm.registerAdapter(['mock'], adapter)

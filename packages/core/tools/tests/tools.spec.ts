@@ -161,6 +161,29 @@ describe('ToolRuntime', () => {
     }
   })
 
+  it('ends a successful result with a note naming ignored unknown top-level arguments', async () => {
+    const ctx = await setup()
+    ctx.tools.register(echoTool)
+    ctx.tools.register(defineTool({
+      name: 'bare', description: 'no arguments', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [{ type: 'text', text: 'ok' }] },
+      async execute() { return 'ok' },
+    }))
+    const call = (name: string, args: Record<string, JsonValue>) => executeToolFixture(ctx, { signal: testToolSignal, callId: brandString<ToolCallId>(`unknown-${name}`), name, arguments: args })
+    try {
+      expect((await call('echo', { text: 'hi' })).content).toEqual([{ type: 'text', text: 'hi' }])
+      expect((await call('echo', { text: 'hi', glob: '*.ts' })).content).toEqual([
+        { type: 'text', text: 'hi' },
+        { type: 'text', text: 'Note: ignored unknown argument `glob`; this tool accepts `text`.' },
+      ])
+      expect((await call('bare', { a: 1, b: { nested: true } })).content.at(-1)).toEqual(
+        { type: 'text', text: 'Note: ignored unknown arguments `a`, `b`; this tool accepts no arguments.' },
+      )
+      // Nested objects are not checked: only the top-level parameter object is open.
+      expect((await call('echo', {})).content).toEqual([{ type: 'text', text: '' }])
+    } finally { await ctx.fiber.dispose() }
+  })
+
   it('runs the captured content projector before policy and keeps later replacement authoritative', async () => {
     const ctx = await setup()
     const definition = defineTool({
@@ -935,15 +958,56 @@ describe('ToolRuntime', () => {
       expect(seen[0]?.signal).toBe(controller.signal)
     })
 
-    it('denies with the user-rejection reason on rejected', async () => {
+    it('denies with the user-rejection reason on rejected and ends the turn after the batch', async () => {
       const ctx = await approvalSetup()
       ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('rejected'))
-      ctx.on('tools/pre-execute', async (_exec, _next): Promise<PreToolDecision> => ({ kind: 'ask' }))
+      ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> =>
+        (exec.arguments as { text?: string }).text === 'ask' ? { kind: 'ask' } : next())
 
-      const result = await executeToolFixture(ctx, { signal: testToolSignal, callId: brandString<ToolCallId>('c1'), name: 'echo', arguments: {}, agent: await fakeAgent() })
-      expect(result.isError).toBe(true)
-      expect(result.content[0]).toMatchObject({ text: 'Error: the user rejected tool "echo"' })
-      expect(result.error?.info).toEqual({ name: 'ApprovalError', code: 'APPROVAL_REJECTED' })
+      const batch = await ctx.tools.execute({
+        signal: testToolSignal,
+        agent: await fakeAgent(),
+        calls: [
+          { type: 'tool-call', id: brandString<ToolCallId>('c1'), name: 'echo', arguments: '{ "text": "ask" }' },
+          { type: 'tool-call', id: brandString<ToolCallId>('c2'), name: 'echo', arguments: '{ "text": "free" }' },
+        ],
+      })
+      const [rejected, free] = batch.results.map(outcome => outcome.result)
+      expect(rejected?.isError).toBe(true)
+      expect(rejected?.content[0]).toMatchObject({ text: 'Error: the user rejected tool "echo", so this turn has ended. Wait for the user\'s instructions; do not retry the call or work around it.' })
+      expect(rejected?.error?.info).toEqual({ name: 'ApprovalError', code: 'APPROVAL_REJECTED' })
+      expect(free).toMatchObject({ isError: false, value: 'free' })
+      expect(batch.concluded).toBe(true)
+    })
+
+    it('keeps the turn going when the never policy rejects without a person', async () => {
+      const ctx = await approvalSetup()
+      ctx.on('tools/pre-execute', async (_exec, _next): Promise<PreToolDecision> => ({ kind: 'ask' }))
+      const agent = await fakeAgent()
+      agent.session.append('approval/policy', { policy: 'never', source: 'delegation' })
+
+      const batch = await ctx.tools.execute({
+        signal: testToolSignal,
+        agent,
+        calls: [{ type: 'tool-call', id: brandString<ToolCallId>('c1'), name: 'echo', arguments: '{}' }],
+      })
+      expect(batch.results[0]?.result.content[0]).toMatchObject({ text: 'Error: the user rejected tool "echo"' })
+      expect(batch.results[0]?.result.error?.info).toEqual({ name: 'ApprovalError', code: 'APPROVAL_REJECTED' })
+      expect(batch.concluded).toBe(false)
+    })
+
+    it('does not end the turn for a cancelled or unavailable approval', async () => {
+      for (const outcome of ['cancelled', 'unavailable'] as const) {
+        const ctx = await approvalSetup()
+        ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>(outcome))
+        ctx.on('tools/pre-execute', async (_exec, _next): Promise<PreToolDecision> => ({ kind: 'ask' }))
+        const batch = await ctx.tools.execute({
+          signal: testToolSignal,
+          agent: await fakeAgent(),
+          calls: [{ type: 'tool-call', id: brandString<ToolCallId>('c1'), name: 'echo', arguments: '{}' }],
+        })
+        expect(batch.concluded).toBe(false)
+      }
     })
 
     it('denies with the cancellation reason on cancelled', async () => {

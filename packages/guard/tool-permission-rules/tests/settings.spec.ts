@@ -7,9 +7,14 @@ import { fromClaudeRule, readSettingsRules } from '../src/settings.ts'
 describe('Claude Code settings rules', () => {
   it('renames Claude Code tools and keeps specifiers', () => {
     expect(fromClaudeRule('Bash(git push:*)')).toEqual(['bash(git push:*)', 'pwsh(git push:*)'])
-    expect(fromClaudeRule('Edit(src/**)')).toEqual(['edit(src/**)', 'write(src/**)', 'str_replace_editor(src/**)'])
+    expect(fromClaudeRule('Edit(src/**)')).toEqual(['edit(src/**)', 'write(src/**)', 'apply_patch(src/**)', 'str_replace_editor(src/**)'])
+    expect(fromClaudeRule('Write(src/**)')).toEqual(['edit(src/**)', 'write(src/**)', 'apply_patch(src/**)', 'str_replace_editor(src/**)'])
+    expect(fromClaudeRule('Agent')).toEqual(['agent', 'subagent', 'subagent_fork'])
+    expect(fromClaudeRule('TodoWrite')).toEqual(['todo_write'])
     expect(fromClaudeRule('Read')).toEqual(['read', 'read_image'])
     expect(fromClaudeRule('mcp__x__y')).toEqual(['mcp__x__y'])
+    // Object prototype keys are not tool names.
+    expect(fromClaudeRule('constructor')).toEqual(['constructor'])
   })
 
   it('reads permissions, ignores a missing file and warns on a broken one', () => {

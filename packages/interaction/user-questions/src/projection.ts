@@ -42,12 +42,23 @@ const toolOptionSchema = z.object({
 }).loose()
 
 const toolQuestionSchema = z.object({
-  id: z.string(),
+  id: z.string().optional(),
   question: z.string(),
   header: z.string().optional(),
   options: z.array(toolOptionSchema).optional(),
+  multiSelect: z.boolean().optional(),
   multi_select: z.boolean().optional(),
 }).loose()
+
+/**
+ * The id `ask_user_question` gives a question whose arguments omit `id`: its one-based position, as `q1`, `q2`, ….
+ * The tool and every reader of logged arguments derive it the same way, so answers pair with their questions.
+ * @param index - zero-based position of the question in its call.
+ * @returns the question id.
+ */
+export function defaultQuestionId(index: number): string {
+  return `q${index + 1}`
+}
 
 const toolArgumentsSchema = z.object({
   questions: z.array(toolQuestionSchema).min(1),
@@ -146,20 +157,23 @@ export function questionsOf(argumentsText: string): readonly AskUserQuestionItem
   }
   const result = toolArgumentsSchema.safeParse(parsed)
   if (!result.success) return null
-  return result.data.questions.map(question => ({
-    id: question.id,
-    question: question.question,
-    ...(question.header === undefined ? {} : { header: question.header }),
-    ...(question.options === undefined
-      ? {}
-      : {
-        options: question.options.map(option => ({
-          label: option.label,
-          ...(option.description === undefined ? {} : { description: option.description }),
-        })),
-      }),
-    ...(question.multi_select === undefined ? {} : { multiSelect: question.multi_select }),
-  }))
+  return result.data.questions.map((question, index) => {
+    const multiSelect = question.multiSelect ?? question.multi_select
+    return {
+      id: question.id ?? defaultQuestionId(index),
+      question: question.question,
+      ...(question.header === undefined ? {} : { header: question.header }),
+      ...(question.options === undefined
+        ? {}
+        : {
+          options: question.options.map(option => ({
+            label: option.label,
+            ...(option.description === undefined ? {} : { description: option.description }),
+          })),
+        }),
+      ...(multiSelect === undefined ? {} : { multiSelect }),
+    }
+  })
 }
 
 function isPendingResult(content: readonly ContentBlock[]): boolean {

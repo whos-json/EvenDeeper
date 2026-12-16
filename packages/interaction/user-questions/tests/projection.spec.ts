@@ -280,6 +280,12 @@ describe('userQuestions projection fold', () => {
     expect(questionsOf('{"questions":[{"id":"x"}]}')).toBeNull()
     expect(questionsOf('[]')).toBeNull()
     expect(questionsOf('{"questions":[{"id":"x","question":"Q?"}]}')).toEqual([{ id: 'x', question: 'Q?' }])
+    // Claude Code shape: ids default by position and multiSelect wins over multi_select.
+    expect(questionsOf('{"questions":[{"question":"A?","multiSelect":true},{"id":"b","question":"B?","multi_select":true},{"question":"C?","multiSelect":false,"multi_select":true}]}')).toEqual([
+      { id: 'q1', question: 'A?', multiSelect: true },
+      { id: 'b', question: 'B?', multiSelect: true },
+      { id: 'q3', question: 'C?', multiSelect: false },
+    ])
   })
 
   it('does not inherit a parent Session question into a fork and exposes the whole view on the wire', () => {

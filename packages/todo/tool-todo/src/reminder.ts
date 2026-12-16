@@ -92,6 +92,7 @@ export const MIN_REMINDER_CHARS = [
 export const todoItemSchema = zod.object({
   content: zod.string(),
   status: zod.union([zod.literal('pending'), zod.literal('in_progress'), zod.literal('completed')]),
+  activeForm: zod.string().exactOptional(),
 })
 
 const todoReminderStateSchema = zod.object({

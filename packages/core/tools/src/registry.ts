@@ -91,6 +91,7 @@ export interface ToolCallResult {
 export interface ToolBatchResult {
   readonly results: readonly ToolCallResult[]
   readonly additionalContexts: readonly UserMessage[]
+  /** Whether the batch ends the turn: a result carried `concludesTurn`, or a person rejected a call in an approval prompt. */
   readonly concluded: boolean
 }
 

@@ -141,7 +141,7 @@ describe('recovery and stall through the agent loop', () => {
     const [first, second] = toolResults(agent)
     expect(first!.data.message.isError).toBeFalsy()
     expect(second!.data.message.isError).toBe(true)
-    expect(second!.data.error).toMatchObject({ code: RepeatToolGuard.TOOL_REPEAT_FAILED })
+    expect(second!.data.error).toMatchObject({ code: 'TOOL_REPEAT_FAILED' })
   })
 
   it('leaves recovery and stall off by default', async () => {

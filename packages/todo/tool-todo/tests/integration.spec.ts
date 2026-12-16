@@ -128,3 +128,22 @@ it('blocks rather than claiming success when the model repeatedly stops without 
   await waitForIdle(ctx, agent)
   expect(findEvent(agent.session.snapshotEvents(), 'turn/end').data.reason.kind).toBe('blocked')
 })
+
+it('keeps an unfinished list across turns without steering an unrelated next request back to it', async () => {
+  const adapter = new MockAdapter([
+    toolCallResponse('c1', 'todo_write', { todos: [{ content: 'verify save', status: 'pending' }] }),
+    ...Array.from({ length: 5 }, () => textResponse('Cannot proceed')),
+    textResponse('The config lives in cordis.yml'),
+  ])
+  const ctx = await harness(adapter, true)
+  const agent = await ctx.agentLoop.create(brandString<SessionId>('carry-over'), { provider: 'mock', model: 'mock' })
+  agent.followup(createUserMessage({ content: [{ type: 'text', text: 'fix save' }], source: { kind: 'user' } }))
+  await waitForIdle(ctx, agent)
+  const firstTurnRequests = adapter.requests.length
+  agent.followup(createUserMessage({ content: [{ type: 'text', text: 'where is the config?' }], source: { kind: 'user' } }))
+  await waitForIdle(ctx, agent)
+  expect(adapter.requests).toHaveLength(firstTurnRequests + 1)
+  expect(findEvent(agent.session.snapshotEvents(), 'turn/end', 'last').data.reason.kind).toBe('completed')
+  expect(ctx.sessionProjections.getProjections(agent.session)?.values.todos)
+    .toEqual([{ content: 'verify save', status: 'pending' }])
+})

@@ -26,6 +26,10 @@ export interface PermissionRule {
 export type ToolArgumentKind =
   | { readonly kind: 'shell'; readonly syntax: ShellSyntax; readonly argument: string }
   | { readonly kind: 'path'; readonly argument: string }
+  /** A Codex-style patch whose `*** Add File:`, `*** Update File:`, `*** Delete File:` and `*** Move to:` headers name the paths. */
+  | { readonly kind: 'patch'; readonly argument: string }
+  /** An enumerated argument, such as an agent type; a specifier matches its exact value, case-insensitively. */
+  | { readonly kind: 'value'; readonly argument: string }
 
 /** One call reduced to what rules match against. */
 export interface RuleSubject {
@@ -33,8 +37,49 @@ export interface RuleSubject {
   readonly tool: string
   /** Shell screening and grammar when the tool is a configured shell tool with a string command argument. */
   readonly shell?: ShellScreening & { readonly syntax: ShellSyntax }
-  /** Candidate path strings (as given, and relative to the session directory) when the tool is a configured path tool. */
-  readonly paths?: readonly string[]
+  /**
+   * Files the call touches when the tool is a configured path or patch tool: one entry per file, each holding
+   * that file's candidate path strings (as given, and relative to the session directory).
+   */
+  readonly files?: readonly (readonly string[])[]
+  /** The trimmed, lowercased argument value when the tool is a configured value tool. */
+  readonly value?: string
+}
+
+/** Patch headers that name a file the patch creates, changes, deletes, or moves to. */
+const PATCH_FILE_HEADERS = ['*** Add File: ', '*** Update File: ', '*** Delete File: ', '*** Move to: ']
+
+/** Trim Unicode White_Space as the patch parser does; `String.prototype.trim` keeps U+0085, which the parser strips. */
+function trimWhiteSpace(value: string): string {
+  let start = 0
+  let end = value.length
+  while (start < end && /\p{White_Space}/u.test(value.charAt(start))) start++
+  while (end > start && /\p{White_Space}/u.test(value.charAt(end - 1))) end--
+  return value.slice(start, end)
+}
+
+/**
+ * Paths named by a patch's file headers. Every line is checked after trimming, so the list is a superset of
+ * what the patch parser accepts: a header-like line inside a hunk adds a path rather than hiding one.
+ */
+function patchPaths(patch: string): string[] {
+  return patch.split(/\r?\n/).flatMap((line) => {
+    const text = trimWhiteSpace(line)
+    const header = PATCH_FILE_HEADERS.find(prefix => text.startsWith(prefix))
+    const path = header === undefined ? '' : trimWhiteSpace(text.slice(header.length))
+    return path === '' ? [] : [path]
+  })
+}
+
+/** Candidate spellings of one path: normalized as given, and relative to the session directory when inside it. */
+function pathCandidates(value: string, cwd: string | undefined): string[] {
+  // Normalizing removes `..` hops so `src/../secrets/x` is matched as `secrets/x`.
+  const paths = [posix.normalize(value.replaceAll('\\', '/'))]
+  if (cwd !== undefined && isAbsolute(value)) {
+    const rel = relative(cwd, value).replaceAll('\\', '/')
+    if (rel !== '' && !rel.startsWith('../') && rel !== '..' && !isAbsolute(rel)) paths.push(rel)
+  }
+  return paths
 }
 
 /**
@@ -70,14 +115,16 @@ export function ruleSubject(toolName: string, args: unknown, kind: ToolArgumentK
     ? (args as Record<string, unknown>)[kind.argument]
     : undefined
   if (kind === undefined || typeof value !== 'string') return { tool }
-  if (kind.kind === 'shell') return { tool, shell: { ...screenShellCommand(value, kind.syntax), syntax: kind.syntax } }
-  // Normalizing removes `..` hops so `src/../secrets/x` is matched as `secrets/x`.
-  const paths = [posix.normalize(value.replaceAll('\\', '/'))]
-  if (cwd !== undefined && isAbsolute(value)) {
-    const rel = relative(cwd, value).replaceAll('\\', '/')
-    if (rel !== '' && !rel.startsWith('../') && rel !== '..' && !isAbsolute(rel)) paths.push(rel)
+  switch (kind.kind) {
+    case 'shell': return { tool, shell: { ...screenShellCommand(value, kind.syntax), syntax: kind.syntax } }
+    case 'path': return { tool, files: [pathCandidates(value, cwd)] }
+    case 'patch': return { tool, files: patchPaths(value).map(path => pathCandidates(path, cwd)) }
+    case 'value': return { tool, value: value.trim().toLowerCase() }
+    default: {
+      const unreachable: never = kind
+      return unreachable
+    }
   }
-  return { tool, paths }
 }
 
 /** Whether a shell simple command fits a command specifier (`prefix:*`, `*` wildcards, or exact text). */
@@ -158,13 +205,19 @@ export function ruleMatchesAny(rule: PermissionRule, subject: RuleSubject): bool
   if (rule.tool !== subject.tool) return false
   const { specifier } = rule
   if (specifier === undefined) return true
-  const { shell, paths } = subject
+  const { shell, files } = subject
   if (shell !== undefined) {
     return [...shell.segments, ...shell.nested]
       .flatMap(segment => [segment, ...restrictingVariants(segment, shell.syntax)])
       .some(segment => commandMatches(specifier, segment, shell.syntax))
   }
-  return paths !== undefined && pathMatches(specifier, paths)
+  if (subject.value !== undefined) return valueMatches(specifier, subject.value)
+  return files !== undefined && files.some(paths => pathMatches(specifier, paths))
+}
+
+/** Whether a value fits a value specifier: equal after trimming and lowercasing. */
+function valueMatches(specifier: string, value: string): boolean {
+  return specifier.trim().toLowerCase() === value
 }
 
 /** Outcome of checking a subject against allow rules. */
@@ -179,7 +232,7 @@ export type AllowMatch =
 /**
  * Check a subject against allow rules. A shell call is allowed only when it
  * has no unsafe construct and every top-level simple command matches some
- * allow rule on its own; a path call when a rule's glob fits its path.
+ * allow rule on its own; a path or patch call when every file it touches fits some rule's glob.
  * @param rules - the allow rules.
  * @param subject - the call's subject.
  * @returns whether the call is allowed, and why not when some rule matched.
@@ -189,7 +242,7 @@ export function matchAllow(rules: readonly PermissionRule[], subject: RuleSubjec
   if (own.length === 0) return { kind: 'none' }
   const specifiers = own.flatMap(rule => rule.specifier ?? [])
   if (specifiers.length < own.length) return { kind: 'allowed' }
-  const { shell, paths } = subject
+  const { shell, files } = subject
   if (shell !== undefined) {
     const { segments, unsafe, syntax } = shell
     const unmatched = segments.filter(segment => !specifiers.some(specifier => commandMatches(specifier, segment, syntax)))
@@ -198,6 +251,8 @@ export function matchAllow(rules: readonly PermissionRule[], subject: RuleSubjec
     if (unsafe.length > 0) return { kind: 'unsafe', constructs: unsafe }
     return { kind: 'allowed' }
   }
-  if (paths !== undefined && specifiers.some(specifier => pathMatches(specifier, paths))) return { kind: 'allowed' }
+  const { value } = subject
+  if (value !== undefined) return specifiers.some(specifier => valueMatches(specifier, value)) ? { kind: 'allowed' } : { kind: 'none' }
+  if (files !== undefined && files.length > 0 && files.every(paths => specifiers.some(specifier => pathMatches(specifier, paths)))) return { kind: 'allowed' }
   return { kind: 'none' }
 }

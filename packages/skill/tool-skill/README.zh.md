@@ -53,8 +53,8 @@ skill 发现、目录更新与显式 skill 调用均使用 Session 的当前工�
 ### 模型得到什么
 
 - **会话目录。** 对于注册了 `skill` 工具的作用域中的每个 Agent，只要存在模型可调用 skill 或发现不完整，该 agent 就会在首次请求前收到一条持久的用户角色消息，列出每个已确认 skill 的名称与有长度上限的描述；非空目录告诉模型在着手任务前先用工具加载 skill，且绝不能仅凭摘要推断指令。
-- **加载工具。** 模型以精确的 skill 名称调用 `skill`，并收到完整指令正文以及规范的 `<skill_content>` 块中的资源指引；该结果作为普通工具历史保留。
-- **用户显式调用。** 直接用户输入中的 `/name` token 若指名某个用户可调用 skill，会把该 skill 的指令注入该步骤，而无需模型自行加载。
+- **加载工具。** 模型以精确的 skill 名称（`name`，或 Claude Code 的 `skill`；`plugin:` 前缀会被去掉）及可选的 `args` 调用 `skill`，`args` 替换正文中的 `$ARGUMENTS`，否则追加为 `ARGUMENTS:` 行，并收到完整指令正文以及规范的 `<skill_content>` 块中的资源指引；该结果作为普通工具历史保留。
+- **用户显式调用。** 直接用户输入中的 `/name` token 若指名某个用户可调用 skill，会把该 skill 的指令注入该步骤，而无需模型自行加载。该 token 位于文本块开头时，块的其余部分即为参数：会替换 `$ARGUMENTS`（完整文本）、`$ARGUMENTS[N]`（从 0 起计）与 `$1`…`$n`（从 1 起计），不含占位符的正文会以 `ARGUMENTS: <args>` 追加非空参数。Claude Code skill 或命令（来自 `.claude/skills` 或 `.claude/commands` 根目录）的正文还会被展开：每个 `` !`cmd` `` 都经常规 shell 工具管线运行（`bash`，没有 `bash` 工具时为 `pwsh`），包括审批与防护，并被其输出替换；每个 `@path` 经 `read` 工具读取，并以 `<file path="...">...</file>` 形式包含，读取失败时保持原样。代码片段与围栏代码块保持不变。
 - **实时目录更新。** 后续成员关系、描述、模型可调用性或完整性变化会追加替换目录；删除全部 skill 时会追加空目录，停用较早的名称。
 
 ### 可观察的成功与失败
@@ -87,7 +87,7 @@ skill 发现、目录更新与显式 skill 调用均使用 Session 的当前工�
 
 ### 调用边界
 
-`/name` 手势监听器只扫描已认领的用户消息：若某个以空白为界、指名工作区目录中用户可调用 skill 的 token 出现，则把同一份 `<skill_content>` 渲染作为 `user` 角色的指令上下文注入，追加在该步骤所有其他注入之后。未知名称与用户不可调用的名称保持为普通行文。这是 `disable-model-invocation` skill 唯一的入口，目录与 `skill` 工具永不暴露这类 skill。
+`/name` 手势监听器只扫描已认领的用户消息：若某个以空白为界、指名工作区目录中用户可调用 skill 的 token 出现，则把同一份 `<skill_content>` 渲染作为 `user` 角色的指令上下文注入，追加在该步骤所有其他注入之后。未知名称与用户不可调用的名称保持为普通行文。参数替换与 Claude Code 的 `` !`cmd` ``、`@path` 展开位于 [`src/invocation.ts`](src/invocation.ts)；展开调用作为发起调用的 Agent 的工具调用运行。这是 `disable-model-invocation` skill 唯一的入口，目录与 `skill` 工具永不暴露这类 skill。
 
 </details>
 
@@ -268,6 +268,7 @@ Load referenced resources only as needed.
 - **目录替换采用全量列表**——一个名称或描述发生变化，就会追加所有可见摘要；这样能显式停用陈旧名称，但 token 成本与目录大小成正比。
 - **目录跟随注册项，而不是模型能调用的工具**——作用域限制了 `skill` 或注册了另一个 `skill` 的 Agent 仍会收到本插件的目录，因此目录中的摘要可能指向该 Agent 无法调用的工具，或指向由另一个插件响应的工具。
 - **本机的 skill 可能隐藏所选宿主上的 skill**——按宿主过滤发生在注册表裁决重名之后，因此当选中的执行宿主是 agent 唯一的机器时，本机上胜出的同名 skill（例如在 preset 作用域中注册的 skill）会把两者都隐藏。在单层内，项目 skill 的优先级高于其他 skill 来源。
+- **不强制执行 Claude Code 的 `allowed-tools` 与 `model`**——文件系统提供方会把这两个 frontmatter 键记录为 metadata，但被调用的命令既不限制其工具，也不切换模型。
 - **正文不做版本化**——仅修改正文不会改变目录 digest，也不会通知模型；后续工具调用会读取提供方的当前内容，而先前工具结果仍是历史事实。
 
 <a id="dev-note"></a>

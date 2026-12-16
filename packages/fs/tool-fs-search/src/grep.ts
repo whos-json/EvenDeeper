@@ -65,12 +65,20 @@ export interface GrepArgs {
   pattern: string
   path?: string
   include?: string
+  /** Claude Code's name for `include`; both may be given and their globs combine. */
+  glob?: string
   type?: string
   output_mode?: GrepOutputMode
   '-i'?: boolean
+  /** Show line numbers in `content` output; default true. */
+  '-n'?: boolean
+  /** Print only the matched parts of each line, one per row; `content` output only. */
+  '-o'?: boolean
   '-A'?: number
   '-B'?: number
   '-C'?: number
+  /** Claude Code's name for `-C`; `-C` wins when both are given. */
+  context?: number
   multiline?: boolean
   head_limit?: number
   offset?: number
@@ -80,7 +88,8 @@ export interface GrepArgs {
 export interface GrepInput {
   pattern: string
   path?: string
-  include?: string
+  /** Ripgrep `--glob` filters from `include` and `glob`; a `!` prefix excludes. */
+  globs?: string[]
   /** Ripgrep file type filter (`rg --type`), e.g. `ts` or `py`. */
   type?: string
   /** Case-insensitive matching. */
@@ -91,6 +100,8 @@ export interface GrepInput {
   context?: number
   /** Let `.` and the pattern span line breaks. */
   multiline?: boolean
+  /** Report each matched part as its own entry (`-o`); sent only for `content` output. */
+  onlyMatching?: boolean
 }
 
 /** The canonical `grep` value a direct call produced, read back for over-cap staging. */
@@ -101,62 +112,77 @@ interface GrepValue {
 }
 
 /**
- * Reject an `include` that is not ONE positive glob filter: blank strings,
- * negated patterns (`!…`), and comma-separated lists. A comma inside a brace
- * group is fine — `*.{ts,tsx}` is one glob with alternation, not a list.
+ * Split a file filter into ripgrep globs as Claude Code's Grep does: on whitespace, then on commas outside a brace
+ * group, so `*.ts *.tsx`, `*.ts,*.tsx` and `*.{ts,tsx}` all filter to TypeScript files.
+ * @param filter - the `include` or `glob` argument.
+ * @returns the globs, in order; empty for a blank filter.
  */
-function validateInclude(include: string): void {
-  if (include.trim().length === 0) throw new ToolArgsError(['include must be a non-empty glob when given'])
-  if (include.startsWith('!')) throw new ToolArgsError(['include must be a positive glob filter; negated patterns ("!…") are not supported'])
-  let braceDepth = 0
-  for (const char of include) {
-    if (char === '{') braceDepth++
-    else if (char === '}') braceDepth = Math.max(0, braceDepth - 1)
-    else if (char === ',' && braceDepth === 0) {
-      throw new ToolArgsError(['include must be one glob, not a comma-separated list (use {a,b} alternation instead)'])
+export function splitGlobs(filter: string): string[] {
+  const globs: string[] = []
+  for (const word of filter.split(/\s+/)) {
+    let depth = 0
+    let current = ''
+    for (const char of word) {
+      if (char === '{') depth++
+      else if (char === '}') depth = Math.max(0, depth - 1)
+      if (char === ',' && depth === 0) {
+        globs.push(current)
+        current = ''
+      } else current += char
     }
+    globs.push(current)
   }
+  return globs.filter(glob => glob !== '')
 }
 
 /**
  * Validate value constraints the schema DSL can't express: a non-EMPTY
  * `pattern` (whitespace is a legitimate regex), a non-blank `path` when given,
- * and a single positive `include` glob ({@link GrepInput}). An exact empty
- * `include` is treated as omitted; whitespace-only values remain invalid.
+ * and `include` / `glob` filters split by {@link splitGlobs} ({@link GrepInput}).
+ * An exact empty filter is treated as omitted; a whitespace-only one remains
+ * invalid. `context` stands for `-C`, which wins when both are given.
  * Throws `ToolArgsError` (`INVALID_ARGS`) otherwise.
  *
  * @param args - the schema-validated `grep` arguments.
- * @returns the accepted input with an empty `include` omitted.
+ * @returns the accepted input with empty filters omitted.
  */
 export function parseGrepArgs(args: GrepArgs): GrepInput {
   if (args.pattern.length === 0) throw new ToolArgsError(['pattern must be a non-empty string'])
   if (args.path !== undefined && args.path.trim().length === 0) throw new ToolArgsError(['path must be a non-empty string when given'])
-  const include = args.include === '' ? undefined : args.include
-  if (include !== undefined) validateInclude(include)
+  const globs: string[] = []
+  for (const key of ['include', 'glob'] as const) {
+    const filter = args[key]
+    if (filter === undefined || filter === '') continue
+    const split = splitGlobs(filter)
+    if (split.length === 0) throw new ToolArgsError([`${key} must be a non-empty glob when given`])
+    globs.push(...split)
+  }
   if (args.type !== undefined && !/^[\w-]+$/.test(args.type)) throw new ToolArgsError(['type must be one ripgrep file type name such as "ts" or "py"'])
-  for (const key of ['-A', '-B', '-C', 'head_limit', 'offset'] as const) {
+  for (const key of ['-A', '-B', '-C', 'context', 'head_limit', 'offset'] as const) {
     const value = args[key]
     if (value !== undefined && (!Number.isInteger(value) || value < 0)) throw new ToolArgsError([`${key} must be a non-negative integer`])
   }
   const content = (args.output_mode ?? 'files_with_matches') === 'content'
+  const context = args['-C'] ?? args.context
   return {
     pattern: args.pattern,
     ...args.path !== undefined ? { path: args.path } : {},
-    ...include !== undefined ? { include } : {},
+    ...globs.length > 0 ? { globs } : {},
     ...args.type !== undefined ? { type: args.type } : {},
     ...args['-i'] === true ? { ignoreCase: true } : {},
     ...content && args['-A'] !== undefined ? { after: args['-A'] } : {},
     ...content && args['-B'] !== undefined ? { before: args['-B'] } : {},
-    ...content && args['-C'] !== undefined ? { context: args['-C'] } : {},
+    ...content && context !== undefined ? { context } : {},
     ...args.multiline === true ? { multiline: true } : {},
+    ...content && args['-o'] === true ? { onlyMatching: true } : {},
   }
 }
 
 /**
  * Build the fixed line-oriented `rg --json` argv for one `grep` call. Every
  * model-controlled value ({@link GrepInput.pattern}, {@link GrepInput.path},
- * {@link GrepInput.include}) is a plain argv element — no shell layer exists,
- * so no quoting applies; the pattern and include ride in `--flag=value` form
+ * {@link GrepInput.globs}) is a plain argv element — no shell layer exists,
+ * so no quoting applies; the pattern and globs ride in `--flag=value` form
  * and the target behind `--`, so a leading-dash value can never be parsed as
  * a flag.
  *
@@ -171,7 +197,7 @@ export function buildGrepCommand(input: GrepInput): string[] {
   if (input.before !== undefined) parts.push(`--before-context=${input.before}`)
   if (input.context !== undefined) parts.push(`--context=${input.context}`)
   if (input.type !== undefined) parts.push(`--type=${input.type}`)
-  if (input.include !== undefined) parts.push(`--glob=${input.include}`)
+  for (const glob of input.globs ?? []) parts.push(`--glob=${glob}`)
   if (input.path !== undefined) parts.push('--', input.path)
   return parts
 }
@@ -191,9 +217,11 @@ function malformedRecord(detail: string, cause?: unknown): SearchError {
  * not JSON, or a `match` record missing its path / line number / line content,
  * throws {@link SearchError} `SEARCH_FAILED`. A match whose line is not valid
  * UTF-8 (ripgrep sends base64 `bytes` instead of `text`) yields a placeholder
- * preview rather than failing the whole search.
+ * preview rather than failing the whole search. With `onlyMatching`, a match
+ * record yields one entry per non-empty submatch instead of its whole line,
+ * because `rg --json` ignores `--only-matching`.
  */
-function parseRecord(line: string): GrepMatch | undefined {
+function parseRecord(line: string, onlyMatching: boolean): GrepMatch[] | undefined {
   let parsed: unknown
   try {
     parsed = JSON.parse(line)
@@ -207,17 +235,24 @@ function parseRecord(line: string): GrepMatch | undefined {
   if (record.type !== 'match' && record.type !== 'context') return undefined
   const flag = record.type === 'context' ? { context: true } : {}
   if (typeof record.data !== 'object' || record.data === null) throw malformedRecord('a match record has no data')
-  const data = record.data as { path?: unknown; line_number?: unknown; lines?: unknown }
+  const data = record.data as { path?: unknown; line_number?: unknown; lines?: unknown; submatches?: unknown }
   const pathText = typeof data.path === 'object' && data.path !== null ? (data.path as { text?: unknown }).text : undefined
   if (typeof pathText !== 'string') throw malformedRecord('a match record has no path text')
   if (typeof data.line_number !== 'number') throw malformedRecord('a match record has no line number')
   if (typeof data.lines !== 'object' || data.lines === null) throw malformedRecord('a match record has no line content')
   const lines = data.lines as { text?: unknown; bytes?: unknown }
   if (typeof lines.text === 'string') {
-    return { path: pathText, lineNumber: data.line_number, line: lines.text.replace(/\r?\n$/, ''), ...flag }
+    const base = { path: pathText, lineNumber: data.line_number }
+    if (onlyMatching && record.type === 'match' && Array.isArray(data.submatches)) {
+      return data.submatches.flatMap((submatch: unknown) => {
+        const text = typeof submatch === 'object' && submatch !== null ? (submatch as { match?: { text?: unknown } }).match?.text : undefined
+        return typeof text === 'string' && text !== '' ? [{ ...base, line: text.replace(/\r?\n$/, '') }] : []
+      })
+    }
+    return [{ ...base, line: lines.text.replace(/\r?\n$/, ''), ...flag }]
   }
   if (typeof lines.bytes === 'string') {
-    return { path: pathText, lineNumber: data.line_number, line: '(line is not valid UTF-8)', ...flag }
+    return [{ path: pathText, lineNumber: data.line_number, line: '(line is not valid UTF-8)', ...flag }]
   }
   throw malformedRecord('a match record has neither line text nor bytes')
 }
@@ -227,14 +262,15 @@ function parseRecord(line: string): GrepMatch | undefined {
  * emits one file's matches contiguously). Only `match` and `context` records are consumed.
  *
  * @param stdout - the complete raw `rg --json` stdout.
+ * @param onlyMatching - report each matched part of a line as its own entry (`-o`).
  * @returns the flat matches; empty for output with no match records.
  */
-export function parseGrepMatches(stdout: string): GrepMatch[] {
+export function parseGrepMatches(stdout: string, onlyMatching = false): GrepMatch[] {
   const matches: GrepMatch[] = []
   for (const line of stdout.split('\n')) {
     if (line.length === 0) continue
-    const match = parseRecord(line)
-    if (match !== undefined) matches.push(match)
+    const parsed = parseRecord(line, onlyMatching)
+    if (parsed !== undefined) matches.push(...parsed)
   }
   return matches
 }
@@ -247,12 +283,14 @@ function matchNoun(count: number): string {
 /**
  * Group flat matches by file (first-seen order) into the model-facing body:
  * each file's display path, then one `Line N: <text>` row per match
- * (`Line N- <text>` for a context line, as ripgrep separates them).
+ * (`Line N- <text>` for a context line, as ripgrep separates them), or the bare
+ * text when line numbers are off.
  *
  * @param matches - the flat matches to render.
+ * @param lineNumbers - prefix each row with its line number (`-n`, default true).
  * @returns the grouped body text.
  */
-export function formatGrepMatches(matches: GrepMatch[]): string {
+export function formatGrepMatches(matches: GrepMatch[], lineNumbers = true): string {
   const byFile = new Map<string, GrepMatch[]>()
   for (const match of matches) {
     const group = byFile.get(match.path)
@@ -261,7 +299,7 @@ export function formatGrepMatches(matches: GrepMatch[]): string {
   }
   const sections: string[] = []
   for (const [path, group] of byFile) {
-    sections.push(`${path}\n${group.map(m => `Line ${m.lineNumber}${m.context === true ? '-' : ':'} ${m.line}`).join('\n')}`)
+    sections.push(`${path}\n${group.map(m => lineNumbers ? `Line ${m.lineNumber}${m.context === true ? '-' : ':'} ${m.line}` : m.line).join('\n')}`)
   }
   return sections.join('\n\n')
 }
@@ -274,13 +312,14 @@ export function formatGrepMatches(matches: GrepMatch[]): string {
  *
  * @param retained - the retention outcome over every parsed match.
  * @param spillRef - the saved complete-result reference, or `undefined` when unsaved.
+ * @param lineNumbers - prefix each row with its line number (`-n`, default true).
  * @returns the model-facing text.
  */
-export function formatGrepOutput(retained: RetainedItems<GrepMatch>, spillRef: SpillRef | undefined): string {
+export function formatGrepOutput(retained: RetainedItems<GrepMatch>, spillRef: SpillRef | undefined, lineNumbers = true): string {
   const header = retained.truncated
     ? `Found ${retained.kept} of ${retained.seen} matches`
     : `Found ${retained.seen} ${matchNoun(retained.seen)}`
-  const body = formatGrepMatches(retained.items)
+  const body = formatGrepMatches(retained.items, lineNumbers)
   if (!retained.truncated) return `${header}\n\n${body}`
   const recovery = spillRef !== undefined
     ? `Full grep result stored at: ${spillRef.locator}. ${spillRef.retrievalHint}`
@@ -341,10 +380,11 @@ export function formatGrepResult(args: GrepArgs, matches: GrepMatch[], caps: Gre
   const offset = args.offset ?? 0
   const limit = grepLimit(args, caps)
   if (args.output_mode === 'content') {
+    const lineNumbers = args['-n'] !== false
     const retained = retainGrepMatches(matches.slice(offset), limit, caps.maxLineBytes)
     if (retained.seen === 0) return emptyGrep(matches.length, offset)
-    if (!retained.truncated || grepSpillsOverCap(args)) return formatGrepOutput(retained, spillRef)
-    return `Found ${offset + retained.seen} lines\n\n${formatGrepMatches(retained.items)}\n\n${pageFooter(offset, retained.kept, retained.seen)}`
+    if (!retained.truncated || grepSpillsOverCap(args)) return formatGrepOutput(retained, spillRef, lineNumbers)
+    return `Found ${offset + retained.seen} lines\n\n${formatGrepMatches(retained.items, lineNumbers)}\n\n${pageFooter(offset, retained.kept, retained.seen)}`
   }
   const counts = fileCounts(matches)
   const entries = args.output_mode === 'count' ? [...counts].map(([path, count]) => `${path}:${count}`) : [...counts.keys()]
@@ -370,14 +410,15 @@ function grepMeta(args: GrepArgs, matches: GrepMatch[], caps: GrepToolCaps): Sea
 
 /**
  * Pending-call presentation: a search card titled by the pattern (and target /
- * include filter). An exact empty include contributes no filter suffix.
+ * include or glob filter). An exact empty filter contributes no suffix.
  *
- * @param args - the raw tool arguments; `pattern`, `path`, and `include` feed the title.
+ * @param args - the raw tool arguments; `pattern`, `path`, `include` and `glob` feed the title.
  * @returns the generic card view (`kind: 'search'`) shown while the call runs.
  */
 export function presentGrepCall(args: GrepArgs): GenericCallView {
   const where = args.path !== undefined ? ` in ${args.path}` : ''
-  const filter = args.include !== undefined && args.include !== '' ? ` (${args.include})` : ''
+  const filters = [args.include, args.glob].filter(filter => filter !== undefined && filter !== '')
+  const filter = filters.length > 0 ? ` (${filters.join(' ')})` : ''
   return { card: 'generic', title: `Grep ${args.pattern}${where}${filter}`, kind: 'search', rawInput: args.pattern }
 }
 
@@ -424,16 +465,20 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
     parameters: {
       pattern: { type: 'string', required: true, description: 'Regular expression to search for (ripgrep syntax).' },
       path: { type: 'string', description: 'File or directory to search. Defaults to the session workspace; a relative path resolves against it.' },
-      include: { type: 'string', description: 'One glob filter for which files to search (e.g. "*.ts", "*.{js,jsx}"). Not a list; negation is not supported.' },
+      include: { type: 'string', description: 'Glob filter for which files to search (e.g. "*.ts", "*.{js,jsx}"); several globs may be separated by spaces or commas, and a leading "!" excludes. Same as glob.' },
+      glob: { type: 'string', description: 'Same as include (rg --glob), e.g. "*.js" or "*.{ts,tsx}".' },
       type: { type: 'string', description: 'Ripgrep file type to search (rg --type), e.g. "ts", "py", "rust".' },
       output_mode: {
         type: 'string', enum: [...GREP_OUTPUT_MODES],
         description: '"files_with_matches" (default) lists matching file paths; "content" lists matching lines; "count" lists match counts per file.',
       },
       '-i': { type: 'boolean', description: 'Case-insensitive search.' },
+      '-n': { type: 'boolean', description: 'Show line numbers. Content mode only; defaults to true.' },
+      '-o': { type: 'boolean', description: 'Show only the matched part of each line, one match per row. Content mode only.' },
       '-A': { type: 'integer', description: 'Lines to show after each match. Content mode only.' },
       '-B': { type: 'integer', description: 'Lines to show before each match. Content mode only.' },
       '-C': { type: 'integer', description: 'Lines to show before and after each match. Content mode only.' },
+      context: { type: 'integer', description: 'Same as -C.' },
       multiline: { type: 'boolean', description: 'Let patterns span lines; `.` also matches newlines.' },
       head_limit: {
         type: 'integer',
@@ -486,7 +531,7 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
         : await searchExecHost(exec, exec.host, 'grep', argv, caps.rawOutputMaxBytes)
 
       const all: GrepMatch[] = []
-      for (const raw of parseGrepMatches(run.stdout)) {
+      for (const raw of parseGrepMatches(run.stdout, input.onlyMatching === true)) {
         const match: GrepMatch = {
           path: toWorkdirRelative(raw.path, run.workdir),
           lineNumber: raw.lineNumber,
@@ -518,7 +563,7 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
       ctx,
       exec,
       'grep-results.txt',
-      `Found ${matches.length} ${matchNoun(matches.length)}\n\n${formatGrepMatches(previewedAll)}`,
+      `Found ${matches.length} ${matchNoun(matches.length)}\n\n${formatGrepMatches(previewedAll, args['-n'] !== false)}`,
     )
     return {
       kind: 'accept',

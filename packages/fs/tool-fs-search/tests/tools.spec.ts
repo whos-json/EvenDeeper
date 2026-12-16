@@ -399,9 +399,9 @@ describe('command construction (plain argv)', () => {
     expect(buildGrepCommand({ pattern: 'foo.*bar' })).toEqual(['--json', '--regexp=foo.*bar'])
   })
 
-  it('grep: include in --glob= form, path behind --, both plain elements', () => {
-    expect(buildGrepCommand({ pattern: 'x', path: '-leading-dash', include: '*.{ts,tsx}' }))
-      .toEqual(['--json', '--regexp=x', '--glob=*.{ts,tsx}', '--', '-leading-dash'])
+  it('grep: globs in --glob= form, path behind --, both plain elements', () => {
+    expect(buildGrepCommand({ pattern: 'x', path: '-leading-dash', globs: ['*.{ts,tsx}', '!*.d.ts'] }))
+      .toEqual(['--json', '--regexp=x', '--glob=*.{ts,tsx}', '--glob=!*.d.ts', '--', '-leading-dash'])
   })
 
   it.each([
@@ -1332,13 +1332,40 @@ describe('grep results', () => {
       [{ pattern: '' }, 'pattern must be a non-empty string'],
       [{ pattern: 'x', path: '  ' }, 'path must be a non-empty string'],
       [{ pattern: 'x', include: '  ' }, 'include must be a non-empty glob'],
-      [{ pattern: 'x', include: '!*.ts' }, 'negated patterns'],
-      [{ pattern: 'x', include: '*.ts,*.js' }, 'comma-separated list'],
+      [{ pattern: 'x', glob: ' , ' }, 'glob must be a non-empty glob'],
+      [{ pattern: 'x', context: -1 }, 'context must be a non-negative integer'],
     ] as const) {
       const result = await call(ctx, 'grep', args)
       expect(text(result)).toContain(message)
       expect(result.error?.info).toEqual({ name: 'ToolArgsError', code: 'INVALID_ARGS' })
     }
+  })
+
+  it('accepts Claude Code\'s Grep arguments: glob lists, context, -n, -o, alongside the old names', async () => {
+    const { ctx, subprocess } = await setup()
+    const submatch = (text: string) => ({ match: { text }, start: 0, end: text.length })
+    const stdout = [
+      JSON.stringify({ type: 'match', data: { path: { text: 'a.ts' }, lines: { text: 'foo bar foo\n' }, line_number: 3, absolute_offset: 0, submatches: [submatch('foo'), submatch('foo')] } }),
+      JSON.stringify({ type: 'context', data: { path: { text: 'a.ts' }, lines: { text: 'next\n' }, line_number: 4, absolute_offset: 0, submatches: [] } }),
+    ].join('\n') + '\n'
+    subprocess.handler = () => runResult(stdout)
+    const argv = (index: number) => subprocess.spawns[index]?.argv.slice(2)
+
+    expect(text(await call(ctx, 'grep', { pattern: 'foo', glob: '*.ts *.tsx,*.{js,jsx}', include: '!*.d.ts', output_mode: 'content', context: 1 })))
+      .toBe('Found 2 matches\n\na.ts\nLine 3: foo bar foo\nLine 4- next')
+    expect(argv(0)).toEqual(['--json', '--regexp=foo', '--context=1', '--glob=!*.d.ts', '--glob=*.ts', '--glob=*.tsx', '--glob=*.{js,jsx}'])
+    // -C wins over context; context outside content mode is dropped like -C.
+    await call(ctx, 'grep', { pattern: 'foo', output_mode: 'content', '-C': 2, context: 1 })
+    expect(argv(1)).toEqual(['--json', '--regexp=foo', '--context=2'])
+    await call(ctx, 'grep', { pattern: 'foo', context: 1 })
+    expect(argv(2)).toEqual(['--json', '--regexp=foo'])
+    expect(text(await call(ctx, 'grep', { pattern: 'foo', output_mode: 'content', '-n': false })))
+      .toBe('Found 2 matches\n\na.ts\nfoo bar foo\nnext')
+    expect(text(await call(ctx, 'grep', { pattern: 'foo', output_mode: 'content', '-o': true })))
+      .toBe('Found 3 matches\n\na.ts\nLine 3: foo\nLine 3: foo\nLine 4- next')
+    // -o only shapes content output; files mode counts the file once.
+    expect(text(await call(ctx, 'grep', { pattern: 'foo', '-o': true }))).toBe('Found 1 file\n\na.ts')
+    expect(text(await call(ctx, 'grep', { pattern: 'foo', include: '*.ts' }))).not.toContain('Note:')
   })
 
   it('accepts a whitespace-only pattern (a legitimate regex) and brace alternation in include', async () => {

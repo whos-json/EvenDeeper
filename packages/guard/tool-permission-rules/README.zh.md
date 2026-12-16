@@ -48,6 +48,8 @@ kind: "package-reference"
 | `projectSettingsFiles` | `.claude/` 与 `.evendeeper/` 下的 `settings.json` 与 `settings.local.json` | 相对调用方会话项目根目录、追加其 `permissions` 规则的项目设置文件；其允许规则要求用户文件的 `trustedProjects` 列出该根目录；`[]` 表示关闭 |
 | `shellTools` | `bash`、`pwsh` | 工具名 → Shell 语法，用于 `command` 参数是 Shell 命令的工具 |
 | `pathTools` | `read`、`edit`、`write`、`str_replace_editor`、`glob`、`grep` | 工具名 → 路径说明符匹配的参数 |
+| `patchTools` | `apply_patch` → `input` | 工具名 → 承载补丁的参数；路径说明符匹配补丁 `Add`/`Update`/`Delete File` 与 `Move to` 头所列的每个文件，任一文件匹配即适用 deny 与 ask，全部文件匹配才适用 allow。设置文件中的 Claude `Edit(...)`、`MultiEdit(...)` 与 `Write(...)` 规则覆盖 `edit`、`write`、`apply_patch` 与 `str_replace_editor` |
+| `valueTools` | `agent` → `subagent_type` | 工具名 → 枚举参数，`agent(explore)` 这类说明符与其精确匹配，忽略大小写和首尾空白 |
 | `readOnly.when` | `never` | `plan-mode` 或 `always` 开启只读模式 |
 | `readOnly.allow` | 读取、搜索、检查命令 | 只读模式放行内容的规则 |
 | `secretMask.enabled` | `false` | 在模型看到之前遮蔽 shell 输出与 dotenv 读取中的密钥值 |
@@ -87,7 +89,7 @@ base bundle 为破坏性和外部命令提供 `bash` 与 `pwsh` 两种形式的�
 
 ### 只读模式
 
-设置 `readOnly.when: plan-mode` 时，guard 为调用方 Agent 读取 `ctx.planMode`，在计划模式激活期间执行只读模式。没有计划模式服务时不执行任何限制，因为没有 Agent 能进入计划模式。设置 `when: always` 时，插件作用域内的每次调用都是只读的。将插件挂载到探索型 agent preset 的作用域内，即可让该 Agent 只读。默认 `readOnly.allow` 放行 `read`、`read_image`、`glob`、`grep`、`lsp`、`web_fetch`、`web_search`、`web_research`、`job_list`、`job_output`、`skill`、`exit_plan_mode` 和 `ask_user_question`。它还放行列出的只读 `bash` 与 `pwsh` 检查命令，例如 `ls`、`cat`、`git status`、`git diff`、`Get-ChildItem` 和 `Select-String`，并施加与允许规则相同的 Shell 筛查。委派工具不在其中，因此只读 Agent 无法把写操作交给子 Agent。
+设置 `readOnly.when: plan-mode` 时，guard 为调用方 Agent 读取 `ctx.planMode`，在计划模式激活期间执行只读模式。没有计划模式服务时不执行任何限制，因为没有 Agent 能进入计划模式。设置 `when: always` 时，插件作用域内的每次调用都是只读的。将插件挂载到探索型 agent preset 的作用域内，即可让该 Agent 只读。默认 `readOnly.allow` 放行 `read`、`read_image`、`glob`、`grep`、`lsp`、`web_fetch`、`web_search`、`web_research`、`job_list`、`job_output`、`skill`、`exit_plan_mode` 和 `ask_user_question`，以及 Claude mode 的只读子智能体 `agent(explore)` 与 `agent(plan)`。它还放行列出的只读 `bash` 与 `pwsh` 检查命令，例如 `ls`、`cat`、`git status`、`git diff`、`Get-ChildItem` 和 `Select-String`，并施加与允许规则相同的 Shell 筛查。其他委派（包括其他类型的 `agent`）不在其中，因此只读 Agent 无法把写操作交给子 Agent。
 
 ### 密钥遮蔽
 

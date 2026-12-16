@@ -1,0 +1,21 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {"key":"event:todo/write","kind":"event","event":"todo/write","surface":false,"digest":"14826b815dfc9dc3c3b9c48ee339ae9279d40d2791504d3c0ac8ada16978d480"}
+  ],
+  "types": [],
+  "nodes": {
+    "0657d3ca5ac4e7bf": {"kind":"primitive","type":"number"},
+    "14826b815dfc9dc3": {"kind":"object","properties":[{"name":"data","type":"377bda3f56e3b441","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"af0750d32d97d47b","optional":false}],"indices":[]},
+    "1ebc6f9ff3aa9e3a": {"kind":"literal","value":"completed"},
+    "234142ee4f996f38": {"kind":"literal","value":"pending"},
+    "377bda3f56e3b441": {"kind":"object","properties":[{"name":"todos","type":"e7a9dc1595382c7f","optional":false}],"indices":[]},
+    "42e95ec132cd0157": {"kind":"object","properties":[{"name":"activeForm","type":"4cd48f3e5108bd6e","optional":true},{"name":"content","type":"4cd48f3e5108bd6e","optional":false},{"name":"status","type":"fd0d91a1f9dd2efb","optional":false}],"indices":[]},
+    "4cd48f3e5108bd6e": {"kind":"primitive","type":"string"},
+    "94c56aeb1564ad73": {"kind":"literal","value":"in_progress"},
+    "af0750d32d97d47b": {"kind":"literal","value":"todo/write"},
+    "dacf3d5f3e4ff619": {"kind":"literal","value":true},
+    "e7a9dc1595382c7f": {"kind":"array","element":"42e95ec132cd0157"},
+    "fd0d91a1f9dd2efb": {"kind":"union","types":["1ebc6f9ff3aa9e3a","234142ee4f996f38","94c56aeb1564ad73"]}
+  }
+}

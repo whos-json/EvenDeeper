@@ -36,7 +36,7 @@ type Slot = ScheduledToolDispatch & { exec: ToolRunContext }
 interface GroupOutcome {
   consumed: number
   aborted: boolean
-  /** Whether any committed result carried {@link ToolExecutionResult.concludesTurn}. */
+  /** Whether any committed result carried {@link ToolExecutionResult.concludesTurn} or was rejected by a person. */
   concluded: boolean
 }
 
@@ -144,7 +144,7 @@ async function runGroup(
       const result = await pipeline.complete(slot.exec, slot)
       // oxlint-disable-next-line typescript/no-non-null-assertion -- bounded index
       settlement.commit(call!.block, result, callSeqs[committed])
-      concluded ||= result.concludesTurn === true
+      concluded ||= result.concludesTurn === true || pipeline.endsTurnOnRejection(slot.exec)
       committed++
     }
   }

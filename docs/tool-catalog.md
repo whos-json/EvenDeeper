@@ -781,7 +781,7 @@ Ask the user a concise question when you need confirmation, a choice, or missing
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable id for this question; echoed in the answer."
+            "description": "Optional stable id for this question, echoed in the answer; defaults to q1, q2, … by position."
           },
           "question": {
             "type": "string",
@@ -812,13 +812,16 @@ Ask the user a concise question when you need confirmation, a choice, or missing
               ]
             }
           },
-          "multi_select": {
+          "multiSelect": {
             "type": "boolean",
             "description": "Whether the user may select more than one option. Defaults to false."
+          },
+          "multi_select": {
+            "type": "boolean",
+            "description": "Same as multiSelect; multiSelect wins when both are given."
           }
         },
         "required": [
-          "id",
           "question"
         ]
       }
@@ -933,6 +936,10 @@ Execute a bash command (`bash -c`) and return its stdout/stderr. On Windows this
       "type": "number",
       "description": "Timeout in milliseconds. The executor applies its configured default and cap; on expiry the command moves to the background as a job instead of being killed."
     },
+    "timeout": {
+      "type": "number",
+      "description": "Timeout in milliseconds (Claude Code's `timeout`; same as timeoutMs, which wins when both are given). Default 120000 and cap 600000 unless the executor is configured otherwise; on expiry the command moves to the background as a job instead of being killed."
+    },
     "workdir": {
       "type": "string",
       "description": "Working directory for this command. Defaults to the session workspace; a relative path is resolved against it."
@@ -943,7 +950,6 @@ Execute a bash command (`bash -c`) and return its stdout/stderr. On Windows this
     }
   },
   "required": [
-    "description",
     "command"
   ]
 }
@@ -1146,6 +1152,10 @@ Execute a PowerShell command (`pwsh -Command`) and return its stdout/stderr. Eac
       "type": "number",
       "description": "Timeout in milliseconds. The executor applies its configured default and cap; on expiry the command moves to the background as a job instead of being killed."
     },
+    "timeout": {
+      "type": "number",
+      "description": "Timeout in milliseconds (Claude Code's `timeout`; same as timeoutMs, which wins when both are given). Default 120000 and cap 600000 unless the executor is configured otherwise; on expiry the command moves to the background as a job instead of being killed."
+    },
     "workdir": {
       "type": "string",
       "description": "Working directory for this command. Defaults to the session workspace; a relative path is resolved against it."
@@ -1156,7 +1166,6 @@ Execute a PowerShell command (`pwsh -Command`) and return its stdout/stderr. Eac
     }
   },
   "required": [
-    "description",
     "command"
   ]
 }
@@ -1561,7 +1570,11 @@ Search file contents with a ripgrep regular expression. By default returns the p
     },
     "include": {
       "type": "string",
-      "description": "One glob filter for which files to search (e.g. \"*.ts\", \"*.{js,jsx}\"). Not a list; negation is not supported."
+      "description": "Glob filter for which files to search (e.g. \"*.ts\", \"*.{js,jsx}\"); several globs may be separated by spaces or commas, and a leading \"!\" excludes. Same as glob."
+    },
+    "glob": {
+      "type": "string",
+      "description": "Same as include (rg --glob), e.g. \"*.js\" or \"*.{ts,tsx}\"."
     },
     "type": {
       "type": "string",
@@ -1580,6 +1593,14 @@ Search file contents with a ripgrep regular expression. By default returns the p
       "type": "boolean",
       "description": "Case-insensitive search."
     },
+    "-n": {
+      "type": "boolean",
+      "description": "Show line numbers. Content mode only; defaults to true."
+    },
+    "-o": {
+      "type": "boolean",
+      "description": "Show only the matched part of each line, one match per row. Content mode only."
+    },
     "-A": {
       "type": "integer",
       "description": "Lines to show after each match. Content mode only."
@@ -1591,6 +1612,10 @@ Search file contents with a ripgrep regular expression. By default returns the p
     "-C": {
       "type": "integer",
       "description": "Lines to show before and after each match. Content mode only."
+    },
+    "context": {
+      "type": "integer",
+      "description": "Same as -C."
     },
     "multiline": {
       "type": "boolean",
@@ -2209,11 +2234,16 @@ Load the full instructions for a skill. Call it before acting on a task that nam
     "name": {
       "type": "string",
       "description": "The exact skill name from the available skills list."
+    },
+    "skill": {
+      "type": "string",
+      "description": "Same as name; a `plugin:skill` name loads `skill`."
+    },
+    "args": {
+      "type": "string",
+      "description": "Optional arguments for the skill."
     }
-  },
-  "required": [
-    "name"
-  ]
+  }
 }
 ```
 
@@ -2980,6 +3010,10 @@ Record and update a task list to plan multi-step work and show progress; skip it
               "in_progress",
               "completed"
             ]
+          },
+          "activeForm": {
+            "type": "string",
+            "description": "Optional present-continuous form shown while the task is in progress, e.g. \"Running tests\"."
           }
         },
         "required": [
@@ -3237,11 +3271,26 @@ Search the web for current information. Returns an optional summary answer and a
       "items": {
         "type": "string"
       }
+    },
+    "query": {
+      "type": "string",
+      "description": "One search query; use it or queries."
+    },
+    "allowed_domains": {
+      "type": "array",
+      "description": "Only keep results from these domains and their subdomains.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "blocked_domains": {
+      "type": "array",
+      "description": "Drop results from these domains and their subdomains. Not with allowed_domains.",
+      "items": {
+        "type": "string"
+      }
     }
-  },
-  "required": [
-    "queries"
-  ]
+  }
 }
 ```
 

@@ -109,7 +109,7 @@ export interface Config {
    */
   allowParallelInProgress: boolean
   /**
-   * When true, an attempted stop with unfinished todos injects a reminder and continues the same turn; a stall
+   * When true, an attempted stop with unfinished todos written during the turn injects a reminder and continues the same turn; a stall
    * (no decrease in open items) asks for a blocker report on the fourth attempt and allows the stop on the fifth.
    * Defaults to false.
    */
@@ -176,7 +176,7 @@ function describe(allowParallel: boolean): string {
 
 /**
  * Validate the value constraints the ParameterSchemaSpec can't express and build the canonical {@link
- * TodoItem}[]: trimmed non-empty unique content, and at most one `in_progress` item unless the
+ * TodoItem}[]: trimmed non-empty unique content, a trimmed `activeForm` kept only when non-empty, and at most one `in_progress` item unless the
  * deployment allows parallel work. The registry has already enforced the status enum and rejected
  * unknown item keys (`additionalProperties: false` — the logged snapshot must equal what the model
  * believes it wrote, so a nested/extended item shape fails loud at the schema boundary instead of
@@ -185,7 +185,7 @@ function describe(allowParallel: boolean): string {
  * @param allowParallel - whether several items may be `in_progress` at once.
  * @returns the canonical list.
  */
-function toTodoList(raw: { content: string; status: string }[], allowParallel: boolean): TodoItem[] {
+function toTodoList(raw: { content: string; status: string; activeForm?: string }[], allowParallel: boolean): TodoItem[] {
   const todos: TodoItem[] = []
   const seen = new Set<string>()
   let active = 0
@@ -199,7 +199,8 @@ function toTodoList(raw: { content: string; status: string }[], allowParallel: b
     }
     seen.add(content)
     if (item.status === 'in_progress') active++
-    todos.push({ content, status: item.status as TodoItem['status'] })
+    const activeForm = item.activeForm?.trim()
+    todos.push({ content, status: item.status as TodoItem['status'], ...activeForm ? { activeForm } : {} })
   }
   if (!allowParallel && active > 1) {
     throw new ToolArgsError([`at most one task may be in_progress (got ${active})`])
@@ -222,28 +223,37 @@ const todosProjectionSchema: ZodType<TodoItem[] | null> = zod.union([
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const allowParallel = config.allowParallelInProgress
-  // Standing-plan fold: latest whole todo/write list, cleared by the next
-  // turn/start (turn/end keeps the finished checklist visible); null before the
-  // first write or after a later turn begins; every other event returns the
-  // same state reference.
+  // Standing-plan fold: latest whole todo/write list. The next turn/start clears a finished list (turn/end keeps
+  // it visible) and carries a list with unfinished items over, as Claude Code's TodoWrite state persists; null
+  // before the first write or after a finished list's turn ends; every other event returns the same state reference.
   const checklist = await ctx.sessionProjections.register<'todos', TodoItem[] | null>({
     key: 'todos',
     stateSchema: todosProjectionSchema,
     init: () => null,
     apply: (state, event) => {
       if (event.type === 'todo/write') return event.data.todos
-      if (event.type === 'turn/start') return null
+      if (event.type === 'turn/start') return state?.some(item => item.status !== 'completed') === true ? state : null
       return state
     },
     wire: { viewSchema: todosProjectionSchema, view: state => state, summary: false },
-    stateVersion: 2,
+    stateVersion: 3,
   })
   if (config.continueUntilDone) {
     // A stop attempt is distinct from an ordinary tool step. Only interrupt
     // the former, and never enqueue another turn after cancellation.
     const attempts = new WeakMap<object, { turn: number; remaining: number; stalls: number }>()
+    // A list carried over from an earlier turn only holds this turn open once the agent writes it again, so a new
+    // unrelated request is not steered back to old work.
+    const writtenThisTurn = await ctx.sessionProjections.register({
+      key: 'todoWrittenThisTurn',
+      stateVersion: 1,
+      stateSchema: zod.boolean(),
+      init: () => false,
+      apply: (state, event) => event.type === 'todo/write' ? true : event.type === 'turn/start' ? false : state,
+    })
     ctx.on('agent/turn-stopping', ({ agent, turn, signal }) => {
       if (signal.aborted || !ctx.tools.get(TODO_WRITE_TOOL_NAME, agent)) return
+      if (!writtenThisTurn.stateOf(agent.session)) return
       const open = checklist.stateOf(agent.session)?.filter(item => item.status !== 'completed')
       if (!open?.length) return
       const last = attempts.get(agent)
@@ -284,6 +294,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
               enum: [...STATUSES],
               description: 'pending (not started) | in_progress (now) | completed (done).',
             },
+            activeForm: { type: 'string', description: 'Optional present-continuous form shown while the task is in progress, e.g. "Running tests".' },
           },
         },
       },
@@ -302,6 +313,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
               properties: {
                 content: { type: 'string', required: true },
                 status: { type: 'string', required: true, enum: [...STATUSES] },
+                activeForm: { type: 'string' },
               },
             },
           },
@@ -332,7 +344,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       exec.agent.session.append('todo/write', { todos })
       const count = (status: TodoItem['status']): number => todos.filter(t => t.status === status).length
       return Promise.resolve({
-        todos: todos.map(todo => ({ content: todo.content, status: todo.status })),
+        todos: todos.map(todo => ({ content: todo.content, status: todo.status, ...todo.activeForm === undefined ? {} : { activeForm: todo.activeForm } })),
         counts: {
           pending: count('pending'),
           inProgress: count('in_progress'),

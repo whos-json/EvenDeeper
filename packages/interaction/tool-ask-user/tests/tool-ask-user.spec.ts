@@ -216,8 +216,10 @@ describe('ask_user_question tool', () => {
       question: { type: 'string' },
       header: { type: 'string' },
       options: { type: 'array' },
+      multiSelect: { type: 'boolean' },
       multi_select: { type: 'boolean' },
     })
+    expect((parameters.properties.questions.items as { required?: string[] }).required).toEqual(['question'])
     expect(parameters.properties.questions.items.properties.options.items.properties).toMatchObject({
       label: { type: 'string' },
       description: { type: 'string' },
@@ -227,6 +229,36 @@ describe('ask_user_question tool', () => {
     expect(parameters.properties.questions.items.properties.options.items.properties).not.toHaveProperty('preview')
     expect(schema?.description).toContain('An answer item with empty selected and no custom means the user skipped that question: '
       + 'continue without it, do not ask it again, and do not treat the skip as permission.')
+  })
+
+  it.each([{ mode: 'legacy' as const }, { mode: 'timed' as const, timeout: -1 }])('accepts a Claude-shaped call without ids and with multiSelect (%j)', async (config) => {
+    const ctx = await setup(config)
+    const seen: AskUserQuestionRequest[] = []
+    registerQuestionAnswerer(ctx, {
+      async ask(request) {
+        seen.push(request)
+        return { answers: [{ id: 'q1', selected: ['tests', 'docs'] }, { id: 'pick', selected: ['a'] }, { id: 'q3', selected: [] }] }
+      },
+    })
+    const call = (callId: string, questions: unknown[]) => executeToolFixture(ctx, {
+      signal: testToolSignal, callId: brandString<ToolCallId>(callId), name: 'ask_user_question', arguments: { questions },
+    })
+    const result = await call(`claude-${config.mode}`, [
+      { question: 'Which checks?', header: 'Checks', multiSelect: true, options: [{ label: 'tests' }, { label: 'docs' }] },
+      { id: 'pick', question: 'Pick one', multi_select: true, multiSelect: false, options: [{ label: 'a' }, { label: 'b' }] },
+      { question: 'Anything else?', multi_select: true },
+    ])
+    expect(result.isError).toBe(false)
+    expect(seen[0]?.questions).toEqual([
+      { id: 'q1', question: 'Which checks?', header: 'Checks', multiSelect: true, options: [{ label: 'tests' }, { label: 'docs' }] },
+      { id: 'pick', question: 'Pick one', multiSelect: false, options: [{ label: 'a' }, { label: 'b' }] },
+      { id: 'q3', question: 'Anything else?', multiSelect: true },
+    ])
+    // A given id that equals another question's default id is ambiguous.
+    const clash = await call(`clash-${config.mode}`, [{ id: 'q2', question: 'First' }, { question: 'Second' }])
+    expect(clash.isError).toBe(true)
+    expect(JSON.stringify(clash.content)).toContain('question id \\"q2\\" must be unique within this call')
+    expect(seen).toHaveLength(1)
   })
 
   it('lets Cordis select the exact legacy blocking tool instead of the timed tool', async () => {

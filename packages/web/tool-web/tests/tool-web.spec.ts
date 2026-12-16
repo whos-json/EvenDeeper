@@ -1000,6 +1000,60 @@ describe('tool-web execution through the real registry', () => {
   })
 })
 
+describe('web_search Claude Code arguments', () => {
+  const sources = [
+    { url: 'https://docs.example.com/a', title: 'Docs' },
+    { url: 'https://example.com/b', title: 'Root' },
+    { url: 'https://notexample.com/c', title: 'Lookalike' },
+    { url: 'https://other.test/d', title: 'Other' },
+    { url: 'not a url', title: 'Broken' },
+  ]
+  async function mount(seen: string[]) {
+    const provider: WebSearchProvider = {
+      id: 'stub-search',
+      available: () => available,
+      search: (request) => { seen.push(request.query); return Promise.resolve({ content: 'provider answer', sources, truncated: false }) },
+    }
+    return mountTools({ webConfig: { searchProvider: 'stub-search' }, search: provider })
+  }
+  const body = (out: { content: { type: string; text?: string }[] }): string => out.content.map(b => b.type === 'text' ? b.text : '').join('')
+
+  it('accepts a single query, alone or with queries, and keeps queries working', async () => {
+    const seen: string[] = []
+    const { fiber, call } = await mount(seen)
+    expect((await call('web_search', { query: 'one' })).isError).toBe(false)
+    expect((await call('web_search', { query: 'two', queries: ['three', 'two'] })).isError).toBe(false)
+    expect((await call('web_search', { queries: ['four'] })).isError).toBe(false)
+    expect(seen).toEqual(['one', 'two', 'three', 'four'])
+    const none = await call('web_search', {})
+    expect(none.isError).toBe(true)
+    expect(body(none)).toContain('query or queries must contain at least one query')
+    await fiber.dispose()
+  })
+
+  it('filters sources by allowed_domains or blocked_domains, subdomains included, and drops the provider answer', async () => {
+    const { fiber, call } = await mount([])
+    const allowed = body(await call('web_search', { query: 'q', allowed_domains: ['https://Example.com/path', 'other.test.'] }))
+    expect(allowed).toContain('https://docs.example.com/a')
+    expect(allowed).toContain('https://example.com/b')
+    expect(allowed).toContain('https://other.test/d')
+    expect(allowed).not.toContain('notexample.com')
+    expect(allowed).not.toContain('not a url')
+    expect(allowed).not.toContain('provider answer')
+    const blocked = body(await call('web_search', { query: 'q', blocked_domains: ['example.com'] }))
+    expect(blocked).not.toContain('https://example.com/b')
+    expect(blocked).not.toContain('https://docs.example.com/a')
+    expect(blocked).toContain('https://notexample.com/c')
+    expect(blocked).toContain('not a url')
+    expect(body(await call('web_search', { query: 'q' }))).toContain('provider answer')
+    const both = await call('web_search', { query: 'q', allowed_domains: ['a.test'], blocked_domains: ['b.test'] })
+    expect(both.isError).toBe(true)
+    expect(body(both)).toContain('not both')
+    expect(body(await call('web_search', { query: 'q', allowed_domains: [' '] }))).toContain('non-empty hostname')
+    await fiber.dispose()
+  })
+})
+
 describe('searchMaxResults is plugin config', () => {
   it('forwards the default cap to the seam when unconfigured', async () => {
     const seen: { maxResults?: number | undefined } = {}

@@ -34,7 +34,7 @@ export type {
   AskUserQuestionOption, PendingUserQuestion, SettledUserQuestion, UserQuestionProjectionView,
   UserQuestionState,
 } from './types.ts'
-export { isTimedAskUserQuestionSchema, TIMED_WAIT_PARAMETER } from './projection.ts'
+export { defaultQuestionId, isTimedAskUserQuestionSchema, TIMED_WAIT_PARAMETER } from './projection.ts'
 
 /** Request for a human answer. */
 export interface AskUserQuestionRequest extends AskUserQuestionRequestEvent {}

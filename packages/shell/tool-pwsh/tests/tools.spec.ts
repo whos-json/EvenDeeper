@@ -355,7 +355,7 @@ describe('registration', () => {
       const schema = ctx.tools.getAll().find(tool => tool.name === 'pwsh')!
       expect(Object.keys(schema.parameters.properties as Record<string, unknown>).slice(0, 2))
         .toEqual(['description', 'command'])
-      expect(schema.parameters).toHaveProperty('required', ['description', 'command'])
+      expect(schema.parameters).toHaveProperty('required', ['command'])
       expect(schema.description).toContain('Provide `description` before `command` in the arguments.')
     } finally {
       await ctx.fiber.dispose()
@@ -371,10 +371,11 @@ describe('registration', () => {
       command: { type: 'string' },
       description: { type: 'string' },
       timeoutMs: { type: 'number' },
+      timeout: { type: 'number' },
       workdir: { type: 'string' },
       run_in_background: { type: 'boolean' },
     })
-    expect(schema?.parameters.required).toEqual(['description', 'command'])
+    expect(schema?.parameters.required).toEqual(['command'])
     const prompt = renderPrompt(await ctx.systemPrompt.assemble())
     expect(prompt).toContain('Non-zero exits are reported as `[exit code: N]` markers')
     expect(prompt).toContain('without a signal marker')
@@ -384,7 +385,7 @@ describe('registration', () => {
     const { ctx } = await setup()
     const schema = ctx.tools.getAll().find(s => s.name === 'pwsh')!
     expect(Object.keys(schema.parameters.properties as Record<string, unknown>))
-      .toEqual(['description', 'command', 'timeoutMs', 'workdir'])
+      .toEqual(['description', 'command', 'timeoutMs', 'timeout', 'workdir'])
     expect(JSON.stringify(schema.parameters)).not.toContain('job_output')
   })
 
@@ -424,13 +425,26 @@ describe('argument validation', () => {
     expect(text(await call(ctx, 'pwsh', { command: 'Write-Output hi', description: ' ' }))).toContain('expected a non-empty string')
     expect(text(await call(ctx, 'pwsh', { command: 'Write-Output hi', description: 'd', timeoutMs: -1 })))
       .toContain('invalid timeoutMs: expected a positive number')
+    expect(text(await call(ctx, 'pwsh', { command: 'Write-Output hi', timeout: 0, timeoutMs: 100 })))
+      .toContain('invalid timeout: expected a positive number')
     for (const args of [
       { command: '  ', description: 'd' },
       { command: 'Write-Output hi', description: ' ' },
       { command: 'Write-Output hi', description: 'd', timeoutMs: -1 },
+      { command: 'Write-Output hi', timeout: -1 },
     ]) {
       expect(await call(ctx, 'pwsh', args)).toMatchObject({ isError: true, error: { info: { name: 'ToolArgsError', code: 'INVALID_ARGS' } } })
     }
+  })
+
+  it('takes Claude Code\'s timeout (ms) as timeoutMs, timeoutMs winning, and runs without a description', async () => {
+    const { ctx, bash } = await setup()
+    expect((await call(ctx, 'pwsh', { command: 'Write-Output a', timeout: 300_000 })).isError).toBe(false)
+    expect((await call(ctx, 'pwsh', { command: 'Write-Output b', timeout: 300_000, timeoutMs: 5_000 })).isError).toBe(false)
+    expect((await call(ctx, 'pwsh', { command: 'Write-Output c', timeoutMs: 7_000 })).isError).toBe(false)
+    expect((await call(ctx, 'pwsh', { command: 'Write-Output d' })).isError).toBe(false)
+    expect(bash.requests.map(request => request.timeoutMs)).toEqual([300_000, 5_000, 7_000, undefined])
+    expect(ctx.tools.get('pwsh')?.presentCall?.({ command: 'Get-Date' })).toEqual({ card: 'terminal', title: 'Get-Date' })
   })
 })
 
@@ -924,7 +938,7 @@ describe('background execution through the job runtime', () => {
     const { ctx } = await setup({ enableRunInBackground: false })
     const schema = ctx.tools.getAll().find(s => s.name === 'pwsh')!
     expect(Object.keys(schema.parameters.properties as Record<string, unknown>))
-      .toEqual(['description', 'command', 'timeoutMs', 'workdir'])
+      .toEqual(['description', 'command', 'timeoutMs', 'timeout', 'workdir'])
     expect(schema.description).not.toContain('run_in_background')
 
     // Schema omission is advertising; execution must also enforce the opt-out.

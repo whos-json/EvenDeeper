@@ -60,7 +60,7 @@ kind: "package-reference"
 
 ### 使用 web_search
 
-用包含 1 至 `searchMaxQueries` 个非空字符串的 `queries` 数组调用 `web_search`。完全相同的查询只执行一次；多个查询并发执行，来源按轮询顺序合并后再应用组合后的 `searchMaxResults` 上限。结果是可选的提供方答案，后接 `Sources:`，每行一个来源——`- [<title-or-url>](<url>)`，可选附来源摘要（没有时为 snippet）与日期——以及一句固定的引用 URL 指引。摘要中的空白会合并为单个空格，并受 `searchSummaryMaxChars` 限制；搜索卡片仍显示 snippet。
+用包含 1 至 `searchMaxQueries` 个非空字符串的 `queries` 数组调用 `web_search`。也可使用 Claude Code 的单个 `query`（两者都给出时先运行它）。Claude Code 的 `allowed_domains` 或 `blocked_domains`（不能同时给出）在提供方返回后按主机名（含子域名）保留或丢弃来源；带过滤的调用会省略提供方答案。完全相同的查询只执行一次；多个查询并发执行，来源按轮询顺序合并后再应用组合后的 `searchMaxResults` 上限。结果是可选的提供方答案，后接 `Sources:`，每行一个来源——`- [<title-or-url>](<url>)`，可选附来源摘要（没有时为 snippet）与日期——以及一句固定的引用 URL 指引。摘要中的空白会合并为单个空格，并受 `searchSummaryMaxChars` 限制；搜索卡片仍显示 snippet。
 
 ```text
 web_search({ queries: ['deepseek harness documentation'] })

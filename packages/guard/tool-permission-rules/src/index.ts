@@ -34,7 +34,7 @@ import type { SettingsRuleSet } from './settings.ts'
 export { ToolPermissionRulesError, TOOL_PERMISSION_RULES_ERROR_NAME, type ToolPermissionRulesErrorCode } from './error.ts'
 export { parseRule, matchAllow, ruleMatchesAny, ruleSubject, type PermissionRule, type RuleSubject, type ToolArgumentKind, type AllowMatch } from './rules.ts'
 export { screenShellCommand, type ShellScreening, type ShellSyntax } from './shell.ts'
-export { DEFAULT_PROJECT_SETTINGS_FILES } from './settings.ts'
+export { CLAUDE_TOOL_NAMES, DEFAULT_PROJECT_SETTINGS_FILES } from './settings.ts'
 export { dotenvSecrets, isEnvFile, maskSecrets, MASKED_PLACEHOLDER, SECRET_MASK_NOTE } from './secrets.ts'
 export { classifyRequest, deletionTargets, isNamed, type DeleteRequest } from './ambiguous-delete.ts'
 
@@ -78,6 +78,16 @@ export interface Config {
   shellTools?: Record<string, ShellSyntax>
   /** Tool name → argument holding the path that path specifiers such as `Edit(src/**)` match. */
   pathTools?: Record<string, string>
+  /**
+   * Tool name → argument holding a Codex-style patch. Path specifiers match every file its headers name: a deny
+   * or ask rule applies when any file fits, an allow rule admits the call only when every file fits.
+   */
+  patchTools?: Record<string, string>
+  /**
+   * Tool name → enumerated argument, such as an agent type, that a specifier such as `agent(explore)` matches
+   * exactly, case-insensitively.
+   */
+  valueTools?: Record<string, string>
   /** Read-only mode: while it applies, only calls an allow rule here admits run; every other call is refused. */
   readOnly?: {
     /** `plan-mode` applies while the calling agent's plan mode is active; `always` applies to every call in scope. */
@@ -108,10 +118,13 @@ export interface Config {
   confirmAmbiguousDeletes?: boolean
 }
 
-/** Calls read-only mode admits by default: reads, searches, read-only inspection commands, and the plan exit. */
+/**
+ * Calls read-only mode admits by default: reads, searches, read-only inspection commands, the plan exit,
+ * and Claude mode's read-only `explore` and `plan` subagents.
+ */
 export const DEFAULT_READ_ONLY_ALLOW: readonly string[] = [
   'read', 'read_image', 'glob', 'grep', 'lsp', 'web_fetch', 'web_search', 'web_research', 'job_list', 'job_output', 'skill',
-  'exit_plan_mode', 'ask_user_question',
+  'exit_plan_mode', 'ask_user_question', 'agent(explore)', 'agent(plan)',
   ...['ls', 'cat', 'head', 'tail', 'wc', 'pwd', 'echo', 'which', 'type', 'file', 'stat', 'du', 'df', 'grep', 'diff', 'cmp', 'basename', 'dirname', 'realpath',
     'git status', 'git log', 'git diff', 'git show', 'git blame', 'git ls-files', 'git rev-parse', 'git branch --show-current', 'git remote -v']
     .map(command => `bash(${command}:*)`),
@@ -130,6 +143,8 @@ export const Config: z<Config> = z.object({
   projectSettingsFiles: z.array(z.string()).default([...DEFAULT_PROJECT_SETTINGS_FILES]),
   shellTools: z.dict(z.union([z.const('bash'), z.const('pwsh')])).default({ bash: 'bash', pwsh: 'pwsh' }),
   pathTools: z.dict(z.string()).default({ read: 'file_path', edit: 'file_path', write: 'file_path', str_replace_editor: 'path', glob: 'path', grep: 'path' }),
+  patchTools: z.dict(z.string()).default({ apply_patch: 'input' }),
+  valueTools: z.dict(z.string()).default({ agent: 'subagent_type' }),
   readOnly: z.object({
     when: z.union([z.const('never'), z.const('plan-mode'), z.const('always')]).default('never'),
     allow: z.array(z.string()).default([...DEFAULT_READ_ONLY_ALLOW]),
@@ -188,12 +203,18 @@ export function apply(ctx: Context, config: Config): void {
   const unmatched = config.unmatched ?? 'pass'
   const shellTools = new Map(Object.entries(config.shellTools ?? {}).map(([tool, syntax]) => [tool.toLowerCase(), syntax]))
   const pathTools = new Map(Object.entries(config.pathTools ?? {}).map(([tool, argument]) => [tool.toLowerCase(), argument]))
+  const patchTools = new Map(Object.entries(config.patchTools ?? {}).map(([tool, argument]) => [tool.toLowerCase(), argument]))
+  const valueTools = new Map(Object.entries(config.valueTools ?? {}).map(([tool, argument]) => [tool.toLowerCase(), argument]))
 
   const argumentKind = (tool: string): ToolArgumentKind | undefined => {
     const syntax = shellTools.get(tool)
     if (syntax !== undefined) return { kind: 'shell', syntax, argument: 'command' }
     const argument = pathTools.get(tool)
-    return argument === undefined ? undefined : { kind: 'path', argument }
+    if (argument !== undefined) return { kind: 'path', argument }
+    const patch = patchTools.get(tool)
+    if (patch !== undefined) return { kind: 'patch', argument: patch }
+    const value = valueTools.get(tool)
+    return value === undefined ? undefined : { kind: 'value', argument: value }
   }
 
   /** One call's subject and the rules in force for it: configured, user settings, then project settings. */

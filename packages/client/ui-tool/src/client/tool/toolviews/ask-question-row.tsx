@@ -100,21 +100,22 @@ function questionEntries(argsRaw: string): AskUserQuestionItem[] | null {
   if (!isRecord(parsed) || !Array.isArray(parsed.questions) || parsed.questions.length === 0) return null
   const questions: AskUserQuestionItem[] = []
   const ids = new Set<string>()
-  for (const question of parsed.questions) {
-    if (!isRecord(question)
-      || typeof question.id !== 'string'
-      || typeof question.question !== 'string'
-      || ids.has(question.id)) return null
-    ids.add(question.id)
+  for (const [index, question] of parsed.questions.entries()) {
+    if (!isRecord(question)) return null
+    // An omitted id is the tool's positional default (dsh-user-questions `defaultQuestionId`).
+    const id = question.id === undefined ? `q${index + 1}` : question.id
+    if (typeof id !== 'string' || typeof question.question !== 'string' || ids.has(id)) return null
+    ids.add(id)
     const options = optionEntries(question.options)
+    const multiSelect = question.multiSelect ?? question.multi_select
     questions.push({
-      id: question.id,
+      id,
       question: question.question,
       ...(typeof question.header === 'string' ? { header: question.header } : {}),
       ...(typeof question.detail === 'string' ? { detail: question.detail } : {}),
       ...(options === undefined ? {} : { options }),
-      // The tool schema spells the multi-select flag in snake case.
-      ...(typeof question.multi_select === 'boolean' ? { multiSelect: question.multi_select } : {}),
+      // The tool schema accepts Claude Code's `multiSelect` and EvenDeeper's `multi_select`; the former wins.
+      ...(typeof multiSelect === 'boolean' ? { multiSelect } : {}),
     })
   }
   return questions

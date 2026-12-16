@@ -53,8 +53,8 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 ### What the model gets
 
 - **A session catalog.** For every Agent in the scope where the `skill` tool is registered, when either model-invocable skills exist or discovery is incomplete, the agent receives a durable user-role message before its first request, listing each confirmed skill's name and a capped description; a non-empty catalog tells the model to load a skill with the tool before acting on it, and never to infer instructions from the summary alone.
-- **A loader tool.** The model calls `skill` with the exact skill name and receives the full instruction body plus resource guidance in a canonical `<skill_content>` block; the result is retained as ordinary tool history.
-- **Explicit user invocation.** A `/name` token in direct user input that names a user-invocable skill injects that skill's instructions into the step, without the model having to load it.
+- **A loader tool.** The model calls `skill` with the exact skill name (`name`, or Claude Code's `skill`; a `plugin:` prefix is dropped) and optional `args`, which replace `$ARGUMENTS` in the body or are appended as an `ARGUMENTS:` line, and receives the full instruction body plus resource guidance in a canonical `<skill_content>` block; the result is retained as ordinary tool history.
+- **Explicit user invocation.** A `/name` token in direct user input that names a user-invocable skill injects that skill's instructions into the step, without the model having to load it. When the token opens its text block, the rest of the block is the arguments: `$ARGUMENTS` (the whole text), `$ARGUMENTS[N]` (0-based), and `$1`…`$n` (1-based) are substituted, and a body without placeholders gets non-empty arguments appended as `ARGUMENTS: <args>`. A Claude Code skill or command (from a `.claude/skills` or `.claude/commands` root) also has its body expanded: each `` !`cmd` `` runs through the normal shell tool pipeline (`bash`, or `pwsh` when no `bash` tool exists), approvals and guards included, and is replaced by its output, and each `@path` is read through the `read` tool and included as `<file path="...">...</file>`, or left as written when the read fails. Code spans and fenced blocks are left untouched.
 - **Live catalog updates.** Later membership, description, model-invocability, or completeness changes append a replacement catalog; removing every skill appends an empty catalog that retires older names.
 
 ### Observable success and failures
@@ -87,7 +87,7 @@ At each eligible `agent/pre-step` in the scopes that inherit its registration, t
 
 ### Invocation boundary
 
-The `/name` gesture listener scans only claimed user messages: a whitespace-bounded token naming a user-invocable skill in the workspace catalog injects the same `<skill_content>` rendering as a `user`-role instructions context appended after every other injection. Unknown names and user-disabled skills stay ordinary prose. This is the only entry point for `disable-model-invocation` skills, which the catalog and the `skill` tool never expose.
+The `/name` gesture listener scans only claimed user messages: a whitespace-bounded token naming a user-invocable skill in the workspace catalog injects the same `<skill_content>` rendering as a `user`-role instructions context appended after every other injection. Unknown names and user-disabled skills stay ordinary prose. Argument substitution and the Claude Code `` !`cmd` `` and `@path` expansion live in [`src/invocation.ts`](src/invocation.ts); expansion calls run as tool calls of the invoking Agent. This is the only entry point for `disable-model-invocation` skills, which the catalog and the `skill` tool never expose.
 
 </details>
 
@@ -268,6 +268,7 @@ These limits define when the catalog or the loader is a poor fit. They are curre
 - **Catalog replacement is whole-list** — one changed name or description appends every visible summary; this keeps stale-name retirement explicit but costs tokens proportional to the catalog.
 - **The catalog follows the registration, not the tool the model can call** — an Agent whose scope restricts `skill`, or registers a different `skill`, still receives this plugin's catalog, so its summaries can point at a tool the Agent cannot call or that another plugin answers.
 - **A skill of this machine can hide one of the selected host** — the host filter runs after the registry resolves duplicate names, so while a selected execution host is the agent's only machine, a winning same-name skill of this machine, such as one registered in a preset scope, hides both. Project skills outrank the other skill sources within one layer.
+- **Claude Code `allowed-tools` and `model` are not enforced** — the filesystem provider records both frontmatter keys as metadata, but an invoked command neither restricts its tools nor switches the model.
 - **Bodies are not versioned** — body-only edits do not change the catalog digest or notify the model; a later tool call reads the current provider content while earlier tool results remain historical facts.
 
 <a id="dev-note"></a>

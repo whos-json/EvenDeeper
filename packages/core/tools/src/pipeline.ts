@@ -150,6 +150,9 @@ export class ToolExecutionPipeline {
   /** Executions whose tool body declared the current turn complete. */
   private concludingExecutions = new WeakSet<ToolExecution>()
 
+  /** Executions a person rejected through an interactive approval prompt. */
+  private userRejections = new WeakSet<ToolExecution>()
+
   /** Original caller cancellation, kept outside the wrapper-mutable execution object. */
   private cancellationStates = new WeakMap<ToolRunContext, ToolCancellationState>()
 
@@ -345,6 +348,18 @@ export class ToolExecutionPipeline {
     } catch (error: unknown) {
       return { kind: 'final-result', exec, result: toolErrorResult(error) }
     }
+  }
+
+  /**
+   * Whether this execution ends the current agent turn although it failed: a
+   * person rejected it in an interactive approval prompt, so the agent waits
+   * for them instead of trying something else. A `never` approval policy
+   * rejects without a person and does not end the turn.
+   * @param exec - an execution returned by this pipeline's prepare stage.
+   * @returns whether the batch owning this execution concludes the turn.
+   */
+  endsTurnOnRejection(exec: ToolExecution): boolean {
+    return this.userRejections.has(exec)
   }
 
   /** Whether the original caller signal is currently aborted. */
@@ -562,7 +577,8 @@ export class ToolExecutionPipeline {
    * session to audit to and no UI to route to. Otherwise the outcome maps
    * one-to-one — `allowed-once` proceeds; the three non-grants deny with
    * distinct reasons so the model can tell a human "no" from an absent
-   * approval channel. Every denial carries `ApprovalError` with
+   * approval channel. A `rejected` outcome outside the `never` policy also
+   * marks the execution for {@link endsTurnOnRejection}. Every denial carries `ApprovalError` with
    * `APPROVAL_REJECTED`, `APPROVAL_CANCELLED`, or `APPROVAL_UNAVAILABLE`.
    */
   private async serviceAsk(
@@ -592,9 +608,18 @@ export class ToolExecutionPipeline {
     })
     switch (outcome) {
       case 'allowed-once': return { decision: { kind: 'allow' }, approvalCancelled: false }
-      case 'rejected': return {
-        decision: approvalDenial(`the user rejected tool "${exec.name}"`, APPROVAL_REJECTED),
-        approvalCancelled: false,
+      case 'rejected': {
+        if (approval.effectivePolicy(exec.agent.session) === 'never') {
+          return { decision: approvalDenial(`the user rejected tool "${exec.name}"`, APPROVAL_REJECTED), approvalCancelled: false }
+        }
+        this.userRejections.add(exec)
+        return {
+          decision: approvalDenial(
+            `the user rejected tool "${exec.name}", so this turn has ended. Wait for the user's instructions; do not retry the call or work around it.`,
+            APPROVAL_REJECTED,
+          ),
+          approvalCancelled: false,
+        }
       }
       case 'cancelled': return {
         decision: approvalDenial(`approval for tool "${exec.name}" was cancelled`, APPROVAL_CANCELLED),

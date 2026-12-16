@@ -914,6 +914,26 @@ describe('dsh-tool-skill', () => {
     expect(JSON.stringify(result.content)).not.toContain('First body.')
   })
 
+  it('loads a skill named by Claude Code\'s `skill` field, a plugin-qualified name, and passes args', async () => {
+    const home = await tempDir('tool-claude-shape')
+    const root = join(home, '.dsh/skills')
+    await writeSkill(root, 'claude-skill', 'Claude-shaped description', 'Run with $ARGUMENTS now.')
+    await writeSkill(root, 'plain-skill', 'Plain description', 'Plain body.')
+    const ctx = await setup(home)
+    const call = (callId: string, args: Record<string, string>) => executeToolFixture(ctx, {
+      signal: testToolSignal, callId: brandString<ToolCallId>(callId), name: 'skill', arguments: args,
+    })
+    const text = async (callId: string, args: Record<string, string>): Promise<string> => JSON.stringify((await call(callId, args)).content)
+    expect(await text('alias', { skill: 'claude-skill', args: ' --fast ' })).toContain('Run with --fast now.')
+    expect(await text('plugin', { skill: 'my-plugin:plain-skill', args: 'x y' })).toContain('Plain body.\\n\\nARGUMENTS: x y')
+    expect(await text('name-wins', { name: 'plain-skill', skill: 'claude-skill' })).toContain('Plain body.')
+    expect(await text('old-name', { name: 'plain-skill' })).not.toContain('ARGUMENTS')
+    const missing = await call('missing', { args: 'x' })
+    expect(missing.isError).toBe(true)
+    expect(JSON.stringify(missing.content)).toContain('name (or skill) is required')
+    expect(JSON.stringify((await call('bad', { skill: 'a:Bad Name' })).content)).toContain('invalid skill name \\"Bad Name\\"')
+  })
+
   it('resolves the layered registry as the calling agent sees it', async () => {
     const home = await tempDir('tool-scoped-layer')
     const ctx = await setup(home)
@@ -1349,7 +1369,38 @@ describe('user-explicit invocation injection', () => {
     if (block?.type !== 'text') throw new Error('expected text injection')
     expect(block.text).toContain('<skill_content name="hidden-demo">')
     expect(block.text).toContain('Say the magic word: PINEAPPLE.')
-    expect(block.text).not.toContain('what does this do')
+    // The body has no $ARGUMENTS placeholder, so the gesture's arguments follow it, as Claude Code appends them.
+    expect(block.text).toContain('Say the magic word: PINEAPPLE.\n\nARGUMENTS: what does this do')
+  })
+
+  it('substitutes arguments and expands a Claude Code command through the tool pipeline', async () => {
+    const home = await tempDir('claude-command')
+    await mkdir(join(home, '.git'), { recursive: true })
+    await mkdir(join(home, '.claude/commands/ops'), { recursive: true })
+    await writeFile(join(home, '.claude/commands/ops/deploy.md'),
+      '---\ndescription: Deploy\n---\nDeploy $1 to $2 (all: $ARGUMENTS).\nStatus: !`git status`\nNotes: @notes.md\n`@literal.md` stays.\n')
+    const ctx = await setup(home)
+    const calls: { name: string; args: unknown }[] = []
+    for (const name of ['bash', 'read']) {
+      ctx.tools.register(defineContentToolFixture({
+        name, description: name,
+        parameters: { command: { type: 'string' }, description: { type: 'string' }, file_path: { type: 'string' } },
+        execute(args) {
+          calls.push({ name, args })
+          return Promise.resolve([{ type: 'text', text: name === 'bash' ? 'clean tree' : 'note text' }])
+        },
+      }))
+    }
+    const decision = await proposeStep(ctx, await agentForCwd(ctx, home), [gesture('/ops:deploy web "prod eu"')])
+    if (decision.kind !== 'enter') throw new Error('expected enter')
+    const block = decision.messages.at(-1)!.content[0]
+    if (block?.type !== 'text') throw new Error('expected text injection')
+    expect(block.text).toContain('Deploy web to prod eu (all: web "prod eu").')
+    expect(block.text).toContain('Status: clean tree')
+    expect(block.text).toContain('Notes: <file path="notes.md">\nnote text\n</file>')
+    expect(block.text).toContain('`@literal.md` stays.')
+    expect(calls.map(call => call.name)).toEqual(['bash', 'read'])
+    expect(calls[0]!.args).toMatchObject({ command: 'git status' })
   })
 
   it('injects an ordinary skill the same way (one uniform user-explicit path)', async () => {

@@ -7,6 +7,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { ToolArgsError, defineTool } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView, ReadResultView, ToolExecution, ToolResult } from '@deepseek-ai/dsh-tools'
+import { FsError } from '@deepseek-ai/dsh-fs'
 import type { FsInfo, FsTarget } from '@deepseek-ai/dsh-fs'
 import { buildWindow, formatReadOutput, langFromPath, readMetaFromMeta } from './read-render.ts'
 import { requireRegularReadTarget, resolveRegularReadTarget } from './read-target.ts'
@@ -50,15 +51,39 @@ function parsePositiveInteger(value: number, name: string): number {
 /**
  * Validate value constraints the schema DSL can't express. `maxLimit` is the deployment's line cap.
  * @param args - the schema-validated raw tool arguments; `offset`/`limit` must be positive integers when given.
- * @param maxLimit - the configured line cap: both the default `limit` and the largest one accepted.
+ * @param maxLimit - the configured line cap: both the default `limit` and the largest one used; a larger `limit` is clamped to it.
  * @returns the validated input with `offset` defaulted to 1 and `limit` to `maxLimit`.
  */
 export function parseReadArgs(args: { file_path: string; offset?: number; limit?: number }, maxLimit: number): ReadInput {
   if (args.file_path.trim().length === 0) throw new ToolArgsError(['file_path must be a non-empty string'])
   const offset = args.offset === undefined ? 1 : parsePositiveInteger(args.offset, 'offset')
-  const limit = args.limit === undefined ? maxLimit : parsePositiveInteger(args.limit, 'limit')
-  if (limit > maxLimit) throw new ToolArgsError([`limit must be less than or equal to ${maxLimit}`])
+  // The paging footer names the next offset, so a clamped window loses nothing.
+  const limit = args.limit === undefined ? maxLimit : Math.min(parsePositiveInteger(args.limit, 'limit'), maxLimit)
   return { filePath: args.file_path, offset, limit }
+}
+
+/** Image files `read` cannot show as text; `read_image` can. */
+const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp)$/i
+
+/** The note a notebook read carries: its JSON is shown as text, not as cells with outputs. */
+export const NOTEBOOK_NOTE = '(Notebook shown as raw JSON: read does not render cells and outputs.)'
+
+/**
+ * Explain a text-decoding failure on a file type `read` does not support: images point to `read_image`, PDFs are
+ * reported as unsupported. Other failures pass through unchanged.
+ * @param error - the caught value from loading or windowing the file.
+ * @param filePath - the path as the model gave it.
+ * @returns the error to throw.
+ */
+function unsupportedFileError(error: unknown, filePath: string): unknown {
+  if (!(error instanceof FsError) || error.code !== 'FS_NOT_TEXT') return error
+  if (IMAGE_FILE.test(filePath)) {
+    return new FsError(`${error.message}. read returns text only: view this image with the read_image tool when it is offered.`, error.code, { cause: error })
+  }
+  if (/\.pdf$/i.test(filePath)) {
+    return new FsError(`${error.message}. PDF files are not supported by read; extract the text with a shell tool such as pdftotext if one is installed.`, error.code, { cause: error })
+  }
+  return error
 }
 
 async function loadReadChunks(
@@ -139,7 +164,7 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps, selection: CallF
             totalLines: value.totalLines,
             ...truncatedByBytes ? { truncatedByBytes: true } : {},
           }),
-        }]
+        }, ...value.path.toLowerCase().endsWith('.ipynb') ? [{ type: 'text' as const, text: NOTEBOOK_NOTE }] : []]
       },
       // Project the structured window into persisted `meta` so a UI's read card
       // survives replay: the raw canonical output object is not on the wire, only
@@ -161,12 +186,19 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps, selection: CallF
     async execute(args, exec) {
       const input = parseReadArgs(args, caps.limit)
       const files = await selection.files(exec)
-      const { target, info, chunks } = await loadReadChunks(ctx, files, exec, input.filePath, caps.streamMinSize)
-      const window = await buildWindow(
-        chunks,
-        { offset: input.offset, limit: input.limit, maxLineLength: caps.maxLineLength, maxBytes: caps.maxBytes },
-        target.displayPath,
-      )
+      let loaded: Awaited<ReturnType<typeof loadReadChunks>>
+      let window: Awaited<ReturnType<typeof buildWindow>>
+      try {
+        loaded = await loadReadChunks(ctx, files, exec, input.filePath, caps.streamMinSize)
+        window = await buildWindow(
+          loaded.chunks,
+          { offset: input.offset, limit: input.limit, maxLineLength: caps.maxLineLength, maxBytes: caps.maxBytes },
+          loaded.target.displayPath,
+        )
+      } catch (error) {
+        throw unsupportedFileError(error, input.filePath)
+      }
+      const { target, info } = loaded
 
       const outcome = {
         path: files.fs.processPath(target),

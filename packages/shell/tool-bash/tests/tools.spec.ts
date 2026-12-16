@@ -309,6 +309,15 @@ describe('bash tool', () => {
     expect(text(result)).toBe('(no output)\n[timed out after 100ms]\n[killed by signal: SIGTERM]')
   })
 
+  it('accepts Claude Code\'s timeout (ms) without a description, and lets timeoutMs win when both are given', async () => {
+    const ctx = await setup()
+    const claude = await call(ctx, 'bash', { command: 'sleep 60', timeout: 100 })
+    expect(text(claude)).toContain('[timed out after 100ms]')
+    const both = await call(ctx, 'bash', { command: 'sleep 60', timeout: 60_000, timeoutMs: 100 })
+    expect(text(both)).toContain('[timed out after 100ms]')
+    expect(text(await call(ctx, 'bash', { command: 'echo ok' }))).toBe('ok\n')
+  })
+
   it('reports a timeout even when the command traps the signal and exits 0', async () => {
     // The signal-independent timeout marker: a trapped SIGTERM that exits 0
     // after our timer fired must NOT look like a clean success. (bash may
@@ -375,9 +384,9 @@ describe('bash tool', () => {
   it.each([
     [{}, /missing required property "command"/],
     [{ command: 42, description: 'd' }, /"command" must be a string/],
-    [{ command: 'x' }, /missing required property "description"/],
     [{ command: 'x', description: 7 }, /"description" must be a string/],
     [{ command: 'x', description: 'd', timeoutMs: 'soon' }, /"timeoutMs" must be a number/],
+    [{ command: 'x', timeout: '5s' }, /"timeout" must be a number/],
     [{ command: 'x', description: 'd', workdir: 7 }, /"workdir" must be a string/],
   ])('rejects schema-invalid args %j', async (args, pattern) => {
     const ctx = await setup()
@@ -398,6 +407,8 @@ describe('bash tool', () => {
     [{ command: '  ', description: 'd' }, /invalid command/],
     [{ command: 'x', description: '   ' }, /invalid description/],
     [{ command: 'x', description: 'd', timeoutMs: -1 }, /invalid timeoutMs/],
+    [{ command: 'x', timeout: 0 }, /invalid timeout:/],
+    [{ command: 'x', timeout: -5, timeoutMs: 1000 }, /invalid timeout:/],
   ])('rejects value-invalid args %j', async (args, pattern) => {
     const ctx = await setup()
     const result = await call(ctx, 'bash', args)
@@ -423,7 +434,7 @@ describe('bash tool', () => {
       const schema = ctx.tools.getAll().find(tool => tool.name === 'bash')!
       expect(Object.keys(schema.parameters.properties as Record<string, unknown>).slice(0, 2))
         .toEqual(['description', 'command'])
-      expect(schema.parameters).toHaveProperty('required', ['description', 'command'])
+      expect(schema.parameters).toHaveProperty('required', ['command'])
       expect(schema.description).toContain('Provide `description` before `command` in the arguments.')
     } finally {
       await ctx.fiber.dispose()
@@ -437,7 +448,7 @@ describe('bash tool', () => {
     const bashSchema = schemas.find(schema => schema.name === 'bash')!
     expect(bashSchema.parameters).toMatchObject({
       type: 'object',
-      required: ['description', 'command'],
+      required: ['command'],
     })
     expect(Object.keys(bashSchema.parameters.properties as Record<string, unknown>))
       .toContain('run_in_background')
@@ -452,7 +463,7 @@ describe('bash tool', () => {
     expect(schemas.map(schema => schema.name)).toEqual(['bash'])
     const bashSchema = schemas[0]!
     expect(Object.keys(bashSchema.parameters.properties as Record<string, unknown>))
-      .toEqual(['description', 'command', 'timeoutMs', 'workdir'])
+      .toEqual(['description', 'command', 'timeoutMs', 'timeout', 'workdir'])
     expect(JSON.stringify(bashSchema.parameters)).not.toContain('job_output')
     expect(JSON.stringify(bashSchema.parameters)).toContain('kills the command on expiry')
     expect(ctx.tools.get('bash')?.host).toBe('bound')
@@ -731,7 +742,7 @@ describe('background execution through the job runtime', () => {
 
     const schema = ctx.tools.getAll().find(s => s.name === 'bash')!
     expect(Object.keys(schema.parameters.properties as Record<string, unknown>))
-      .toEqual(['description', 'command', 'timeoutMs', 'workdir'])
+      .toEqual(['description', 'command', 'timeoutMs', 'timeout', 'workdir'])
     expect(schema.description).not.toContain('run_in_background')
     // The registry-held definition agrees (schema and capability never disagree).
     const parameters = ctx.tools.get('bash')!.parameters as { properties: Record<string, unknown> }
@@ -1334,11 +1345,13 @@ describe('tool-owned UI presentation (presentCall / presentResult)', () => {
     })).toBeUndefined()
   })
 
-  it('presentCall validates softly: malformed args (missing required description) return undefined, never throw', async () => {
+  it('presentCall validates softly: malformed args (missing required command) return undefined, never throw', async () => {
     const ctx = await setup()
     // `defineTool` soft-validates replayed logged args before presentation. Invalid shapes return
     // undefined for generic UI rendering rather than throwing; `presentCall` accepts `unknown`.
-    expect(ctx.tools.get('bash')?.presentCall?.({ command: 'ls' })).toBeUndefined()
+    expect(ctx.tools.get('bash')?.presentCall?.({ description: 'List files' })).toBeUndefined()
+    // A call without a description presents the command alone.
+    expect(ctx.tools.get('bash')?.presentCall?.({ command: 'ls' })).toEqual({ card: 'terminal', title: 'ls' })
   })
 })
 
@@ -1536,7 +1549,12 @@ describe('the model-facing bash tool builds its request from named args only (no
     // The call really went down the background path (the recorder sees the real
     // request the consumer built, so the absent env/stdin below is a real
     // negative, not a recorder that drops everything).
-    expect(text(result)).toBe(`started background job ${currentId(ctx)}`)
+    expect(result.content[0]).toEqual({ type: 'text', text: `started background job ${currentId(ctx)}` })
+    // The ignored keys are named back to the model.
+    expect(result.content[1]).toEqual({
+      type: 'text',
+      text: 'Note: ignored unknown arguments `env`, `stdin`, `stdoutMaxBytes`; this tool accepts `description`, `command`, `timeoutMs`, `timeout`, `workdir`, `run_in_background`.',
+    })
     expect(bash.requests).toHaveLength(1)
     const request = bash.requests[0]!
     expect(request.command).toBe('sleep 1')

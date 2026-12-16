@@ -689,3 +689,19 @@ effort: **S** ≤ half a day, **M** 1–2 days, **L** 3+ days, each including te
 - **Run-time behaviour:** nothing was run, including BOM handling, the Glob sort direction against a live Claude Code, and the exact layout of Claude Code's Grep content output.
 - **Plan mode:** whether the `tool-permission-rules` read-only row is active inside the Claude preset.
 - **Claude Code schemas not on the docs pages:** TodoWrite `activeForm` and the AskUserQuestion field names. They are marked unverified above; check them against a captured Claude Code request before implementing the P0 aliases.
+
+## Status
+
+2026-12-16. P0 items 1–7 are fixed, and so are the small parts of P1 #10 and #11. details are in [TUNING.md](../TUNING.md) P-T1…P-T9.
+
+- **#1 todo_write:** done. `activeForm` is stored, and the Claude preset allows one `in_progress` item.
+- **#2 ask_user_question:** done. `id` is optional (defaults `q1`, `q2`…), `multiSelect` is read, and the web row renders it.
+- **#3 skill:** done. `skill`, `args` and `plugin:` names work.
+- **#4 web_search:** done. `query`, `allowed_domains` and `blocked_domains` work. filtering happens after the provider returns results.
+- **#5 bash/pwsh:** done. `timeout` is accepted, `description` is optional, and the Git Bash default is 120 s.
+- **#6 grep:** done. `glob` (lists and `!`), `context`, `-n` and `-o` work.
+- **#7 permissions:** `Edit`/`MultiEdit`/`Write` rules cover every file an `apply_patch` names. apply_patch is still enabled in the Claude preset.
+- **#8 unknown arguments:** changed course. roots stay open, and a successful result ends with a note that names the ignored fields and the accepted ones. error results get no note.
+- **#10 read (partial):** `limit` is clamped, binary images point to `read_image`, PDFs say they are unsupported, and notebooks carry a raw-JSON note. the `cat -n` format is only a proposal, and notebook rendering is not done.
+- **#11 name table (partial):** permissions and claude-mode share `CLAUDE_TOOL_NAMES`, and hooks mirrors it by hand. `pwsh`→PowerShell and `agent`→Agent/Task are fixed. hook `tool_input` field names are not translated.
+- **still open:** P1 #9 and #12–#17, and all of P2.

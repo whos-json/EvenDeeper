@@ -60,7 +60,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 ### Using web_search
 
-Call `web_search` with a `queries` array of one to `searchMaxQueries` non-empty strings. Exact duplicate queries run once; multiple queries run concurrently and their sources merge round-robin before the combined `searchMaxResults` cap applies. The result is an optional provider answer followed by `Sources:` with one line per source — `- [<title-or-url>](<url>)`, optionally with the source summary, else its snippet, and date — and a standing instruction to cite the URLs. A summary has its whitespace collapsed to single spaces and is capped at `searchSummaryMaxChars`; the search card keeps showing the snippet.
+Call `web_search` with a `queries` array of one to `searchMaxQueries` non-empty strings, or Claude Code's single `query` (run first when both are given). Claude Code's `allowed_domains` or `blocked_domains` (not both) keep or drop sources by hostname, subdomains included, after the provider returns them; a filtered call omits the provider answer. Exact duplicate queries run once; multiple queries run concurrently and their sources merge round-robin before the combined `searchMaxResults` cap applies. The result is an optional provider answer followed by `Sources:` with one line per source — `- [<title-or-url>](<url>)`, optionally with the source summary, else its snippet, and date — and a standing instruction to cite the URLs. A summary has its whitespace collapsed to single spaces and is capped at `searchSummaryMaxChars`; the search card keeps showing the snippet.
 
 ```text
 web_search({ queries: ['deepseek harness documentation'] })

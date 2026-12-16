@@ -188,7 +188,7 @@ describe('thrash reminders and escalation through the agent loop', () => {
     expect(adapter.requests).toHaveLength(4)
     const last = toolResults(agent).at(-1)!
     expect(last.data.message.isError).toBe(true)
-    expect(last.data.error).toEqual({ name: 'ToolLoopStuckError', code: RepeatToolGuard.TOOL_LOOP_STUCK })
+    expect(last.data.error).toEqual({ name: 'ToolLoopStuckError', code: 'TOOL_LOOP_STUCK' })
   })
 
   it('starts the next turn with tools available again', async () => {

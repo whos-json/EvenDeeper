@@ -6,12 +6,13 @@
 
 import type {} from '@deepseek-ai/dsh-working-directory'
 import type {} from '@deepseek-ai/dsh-tool-exec-host'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
+import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
 import { SessionSeq, type UserMessage } from '@deepseek-ai/dsh-session'
 import {
   escapeText,
@@ -25,6 +26,9 @@ import {
   type SkillSummary,
   type SkillViewOptions,
 } from '@deepseek-ai/dsh-skill'
+import { CLAUDE_EXPANSION_SOURCES, expandClaudeBody, substituteArguments, type ToolRunner } from './invocation.ts'
+
+export { CLAUDE_EXPANSION_SOURCES, expandClaudeBody, splitArguments, substituteArguments, type ToolRunner } from './invocation.ts'
 
 export const name = 'tool-skill'
 export const inject = ['agents', 'tools', 'skills', 'workingDirectory']
@@ -79,6 +83,30 @@ export const Config: z<Config> = z.object({
 })
 
 /**
+ * The skill a `skill` call names: `name`, else Claude Code's `skill`, with a `plugin:` qualifier dropped
+ * (`anthropic-skills:pdf` → `pdf`) because skill names never contain `:`.
+ * @param args - the call's name fields.
+ * @returns the bare skill name, or `undefined` when neither field is given.
+ */
+export function requestedSkillName(args: { readonly name?: string; readonly skill?: string }): string | undefined {
+  const raw = args.name ?? args.skill
+  return raw === undefined ? undefined : raw.slice(raw.lastIndexOf(':') + 1)
+}
+
+/**
+ * Skill content with the call's arguments: each `$ARGUMENTS` placeholder is replaced, otherwise the arguments
+ * follow the content on an `ARGUMENTS:` line. Blank or absent arguments leave the content unchanged.
+ * @param content - the skill body.
+ * @param args - the call's `args` field.
+ * @returns the content the model receives.
+ */
+export function withSkillArguments(content: string, args: string | undefined): string {
+  const value = args?.trim() ?? ''
+  if (value === '') return content
+  return content.includes('$ARGUMENTS') ? content.replaceAll('$ARGUMENTS', () => value) : `${content}\n\nARGUMENTS: ${value}`
+}
+
+/**
  * Register the model-facing skill loader and its visibility-matched
  * durable session catalog. The catalog is emitted only when the calling agent
  * resolves this plugin's exact tool registration; a restriction or scoped
@@ -124,7 +152,9 @@ export function apply(ctx: Context, config: Config = {}): void {
     host: 'independent',
     description: 'Load the full instructions for a skill. Call it before acting on a task that names or clearly matches a skill in the session skill catalog.',
     parameters: {
-      name: { type: 'string', required: true, description: 'The exact skill name from the available skills list.' },
+      name: { type: 'string', description: 'The exact skill name from the available skills list.' },
+      skill: { type: 'string', description: 'Same as name; a `plugin:skill` name loads `skill`.' },
+      args: { type: 'string', description: 'Optional arguments for the skill.' },
     },
     output: {
       schema: {
@@ -168,33 +198,36 @@ export function apply(ctx: Context, config: Config = {}): void {
       render: (_args, value) => [{ type: 'text', text: renderSkillContent(value) }],
     },
     async execute(args, exec) {
-      if (!isSkillName(args.name)) {
-        throw new ToolArgsError([`invalid skill name "${args.name}"`])
+      const name = requestedSkillName(args)
+      if (name === undefined) throw new ToolArgsError(['name (or skill) is required'])
+      if (!isSkillName(name)) {
+        throw new ToolArgsError([`invalid skill name "${name}"`])
       }
       const lookup = exec.agent === undefined ? { signal: exec.signal } : await lookupFor(exec.agent, exec.signal)
-      const summary = (await ctx.skills.list(lookup)).find(skill => skill.name === args.name && usable(lookup, skill))
-      if (!summary || excludedSkills.has(args.name)) {
-        throw new SkillError(`skill "${args.name}" is unknown or no longer available`, 'SKILL_NOT_FOUND')
+      const summary = (await ctx.skills.list(lookup)).find(skill => skill.name === name && usable(lookup, skill))
+      if (!summary || excludedSkills.has(name)) {
+        throw new SkillError(`skill "${name}" is unknown or no longer available`, 'SKILL_NOT_FOUND')
       }
       if (!isModelInvocable(summary)) {
-        throw new SkillError(`skill "${args.name}" is not available for model invocation`, 'SKILL_NOT_MODEL_INVOCABLE')
+        throw new SkillError(`skill "${name}" is not available for model invocation`, 'SKILL_NOT_MODEL_INVOCABLE')
       }
-      const skill = await ctx.skills.get(args.name, lookup)
+      const skill = await ctx.skills.get(name, lookup)
       if (!skill || !usable(lookup, skill)) {
-        throw new SkillError(`skill "${args.name}" is unknown or no longer available`, 'SKILL_NOT_FOUND')
+        throw new SkillError(`skill "${name}" is unknown or no longer available`, 'SKILL_NOT_FOUND')
       }
       if (!isModelInvocable(skill)) {
-        throw new SkillError(`skill "${args.name}" is not available for model invocation`, 'SKILL_NOT_MODEL_INVOCABLE')
+        throw new SkillError(`skill "${name}" is not available for model invocation`, 'SKILL_NOT_MODEL_INVOCABLE')
       }
       return {
         name: skill.name,
         provider: skill.provider,
         ...located(skill.resourceBase),
-        content: skill.content,
+        content: withSkillArguments(skill.content, args.args),
       }
     },
     presentCall(args) {
-      return { card: 'generic', title: `Load skill ${args.name}`, kind: 'read', rawInput: args.name }
+      const name = requestedSkillName(args) ?? ''
+      return { card: 'generic', title: `Load skill ${name}`, kind: 'read', rawInput: name }
     },
   })
   ctx.tools.register(skillTool)
@@ -212,19 +245,32 @@ export function apply(ctx: Context, config: Config = {}): void {
   // stays ordinary prose (the command registry is a different closed
   // namespace, resolved client-side before a line ever becomes a prompt).
   // This is the only entry point for `disable-model-invocation` skills; the
-  // catalog and the `skill` tool below never see them.
+  // catalog and the `skill` tool below never see them. Text after a gesture
+  // that opens its text block is the invocation's arguments, substituted into
+  // `$ARGUMENTS` placeholders; a Claude Code skill or command body also has its
+  // `!`command`` and `@file` references expanded through the tool pipeline.
   ctx.on('agent/pre-step', async (
     { agent, messages, signal },
     next,
   ): Promise<PreStepDecision> => {
     const decision = await next()
     if (decision.kind === 'reject') return decision
-    const names = invokedSkillNames(messages).filter(name => !excludedSkills.has(name))
-    if (names.length === 0) return decision
+    const invocations = invokedSkills(messages).filter(invocation => !excludedSkills.has(invocation.name))
+    if (invocations.length === 0) return decision
     signal.throwIfAborted()
     const lookup = await lookupFor(agent, signal)
     const injections: UserMessage[] = []
-    for (const name of names) {
+    const run: ToolRunner = async (toolName, args) => {
+      const batch = await ctx.agents.withInitiator(agent, () => ctx.tools.execute({
+        calls: [{ type: 'tool-call', id: ToolCallId(`skill-expand-${randomUUID()}`), name: toolName, arguments: JSON.stringify(args) }],
+        agent,
+        signal,
+      }))
+      const outcome = batch.results[0]
+      if (outcome === undefined) return { text: `${toolName} returned no result`, isError: true }
+      return { text: extractTextContent(outcome.result.content), isError: outcome.result.isError === true }
+    }
+    for (const { name, args } of invocations) {
       const skill = await ctx.skills.get(name, lookup)
       signal.throwIfAborted()
       // Unknown names and user-disabled skills stay plain prose: the
@@ -232,9 +278,14 @@ export function apply(ctx: Context, config: Config = {}): void {
       // on the loaded definition — the single lookup that produces what is
       // actually injected.
       if (skill === undefined || !isUserInvocable(skill) || !usable(lookup, skill)) continue
+      let content = substituteArguments(skill.content, args)
+      if (CLAUDE_EXPANSION_SOURCES.has(skill.source)) {
+        content = await expandClaudeBody(content, run, ctx.tools.get('bash', agent) === undefined ? 'pwsh' : 'bash')
+        signal.throwIfAborted()
+      }
       const source: SkillInvocationSource = { kind: 'skill-invocation', name, form: 'instructions' }
       injections.push(createUserMessage({
-        content: [{ type: 'text', text: renderSkillContent({ ...skill, ...located(skill.resourceBase) }) }],
+        content: [{ type: 'text', text: renderSkillContent({ ...skill, content, ...located(skill.resourceBase) }) }],
         source,
       }))
     }
@@ -455,26 +506,30 @@ function assertPositiveInteger(name: string, value: number, minimum = 1): void {
  * `/` or any non-boundary character breaks the match, which keeps file paths
  * (`/usr/bin`) and fractions (`5/8`) out.
  */
-const SKILL_GESTURE = /(^|\s)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?=\s|$)/g
+const SKILL_GESTURE = /(^|\s)\/([a-z0-9]+(?:[-_][a-z0-9]+)*(?::[a-z0-9]+(?:[-_][a-z0-9]+)*)*)(?=\s|$)/g
 
 /**
- * `/name` gesture tokens from the claimed user messages, deduplicated in
+ * `/name` gesture tokens from the claimed user messages, deduplicated by name in
  * first-seen order. Every text block of direct user input is scanned; no
- * other source can forge a gesture.
+ * other source can forge a gesture. A gesture that opens its text block takes
+ * the rest of the block, trimmed, as its arguments, as Claude Code passes the
+ * text after a command; any other gesture has none.
  * @param messages - the step's claimed batch.
- * @returns candidate skill names, unvalidated against the registry.
+ * @returns candidate skill names, unvalidated against the registry, with their arguments.
  */
-function invokedSkillNames(messages: readonly UserMessage[]): string[] {
-  const names: string[] = []
+function invokedSkills(messages: readonly UserMessage[]): { name: string; args: string }[] {
+  const invocations: { name: string; args: string }[] = []
   for (const message of messages) {
     if ((message.source as { kind?: unknown }).kind !== 'user') continue
     for (const block of message.content) {
       if (block.type !== 'text') continue
       for (const match of block.text.matchAll(SKILL_GESTURE)) {
         const name = match[2]
-        if (name !== undefined && !names.includes(name)) names.push(name)
+        if (name === undefined || invocations.some(invocation => invocation.name === name)) continue
+        const opens = block.text.slice(0, match.index + match[1]!.length).trim() === ''
+        invocations.push({ name, args: opens ? block.text.slice(match.index + match[0].length).trim() : '' })
       }
     }
   }
-  return names
+  return invocations
 }

@@ -785,7 +785,7 @@ dsh-web-app bundle 以禁用行挂载本包；Web Session controller 负责激�
         "properties": {
           "id": {
             "type": "string",
-            "description": "Stable id for this question; echoed in the answer."
+            "description": "Optional stable id for this question, echoed in the answer; defaults to q1, q2, … by position."
           },
           "question": {
             "type": "string",
@@ -816,13 +816,16 @@ dsh-web-app bundle 以禁用行挂载本包；Web Session controller 负责激�
               ]
             }
           },
-          "multi_select": {
+          "multiSelect": {
             "type": "boolean",
             "description": "Whether the user may select more than one option. Defaults to false."
+          },
+          "multi_select": {
+            "type": "boolean",
+            "description": "Same as multiSelect; multiSelect wins when both are given."
           }
         },
         "required": [
-          "id",
           "question"
         ]
       }
@@ -937,6 +940,10 @@ PTC 根注册表只向模型公开 run_code，并在生成的 TypeScript SDK 中
       "type": "number",
       "description": "Timeout in milliseconds. The executor applies its configured default and cap; on expiry the command moves to the background as a job instead of being killed."
     },
+    "timeout": {
+      "type": "number",
+      "description": "Timeout in milliseconds (Claude Code's `timeout`; same as timeoutMs, which wins when both are given). Default 120000 and cap 600000 unless the executor is configured otherwise; on expiry the command moves to the background as a job instead of being killed."
+    },
     "workdir": {
       "type": "string",
       "description": "Working directory for this command. Defaults to the session workspace; a relative path is resolved against it."
@@ -947,7 +954,6 @@ PTC 根注册表只向模型公开 run_code，并在生成的 TypeScript SDK 中
     }
   },
   "required": [
-    "description",
     "command"
   ]
 }
@@ -1150,6 +1156,10 @@ Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；
       "type": "number",
       "description": "Timeout in milliseconds. The executor applies its configured default and cap; on expiry the command moves to the background as a job instead of being killed."
     },
+    "timeout": {
+      "type": "number",
+      "description": "Timeout in milliseconds (Claude Code's `timeout`; same as timeoutMs, which wins when both are given). Default 120000 and cap 600000 unless the executor is configured otherwise; on expiry the command moves to the background as a job instead of being killed."
+    },
     "workdir": {
       "type": "string",
       "description": "Working directory for this command. Defaults to the session workspace; a relative path is resolved against it."
@@ -1160,7 +1170,6 @@ Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；
     }
   },
   "required": [
-    "description",
     "command"
   ]
 }
@@ -1567,7 +1576,11 @@ Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时�
     },
     "include": {
       "type": "string",
-      "description": "One glob filter for which files to search (e.g. \"*.ts\", \"*.{js,jsx}\"). Not a list; negation is not supported."
+      "description": "Glob filter for which files to search (e.g. \"*.ts\", \"*.{js,jsx}\"); several globs may be separated by spaces or commas, and a leading \"!\" excludes. Same as glob."
+    },
+    "glob": {
+      "type": "string",
+      "description": "Same as include (rg --glob), e.g. \"*.js\" or \"*.{ts,tsx}\"."
     },
     "type": {
       "type": "string",
@@ -1586,6 +1599,14 @@ Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时�
       "type": "boolean",
       "description": "Case-insensitive search."
     },
+    "-n": {
+      "type": "boolean",
+      "description": "Show line numbers. Content mode only; defaults to true."
+    },
+    "-o": {
+      "type": "boolean",
+      "description": "Show only the matched part of each line, one match per row. Content mode only."
+    },
     "-A": {
       "type": "integer",
       "description": "Lines to show after each match. Content mode only."
@@ -1597,6 +1618,10 @@ Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时�
     "-C": {
       "type": "integer",
       "description": "Lines to show before and after each match. Content mode only."
+    },
+    "context": {
+      "type": "integer",
+      "description": "Same as -C."
     },
     "multiline": {
       "type": "boolean",
@@ -2215,11 +2240,16 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
     "name": {
       "type": "string",
       "description": "The exact skill name from the available skills list."
+    },
+    "skill": {
+      "type": "string",
+      "description": "Same as name; a `plugin:skill` name loads `skill`."
+    },
+    "args": {
+      "type": "string",
+      "description": "Optional arguments for the skill."
     }
-  },
-  "required": [
-    "name"
-  ]
+  }
 }
 ```
 
@@ -2986,6 +3016,10 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
               "in_progress",
               "completed"
             ]
+          },
+          "activeForm": {
+            "type": "string",
+            "description": "Optional present-continuous form shown while the task is in progress, e.g. \"Running tests\"."
           }
         },
         "required": [
@@ -3244,11 +3278,26 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
       "items": {
         "type": "string"
       }
+    },
+    "query": {
+      "type": "string",
+      "description": "One search query; use it or queries."
+    },
+    "allowed_domains": {
+      "type": "array",
+      "description": "Only keep results from these domains and their subdomains.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "blocked_domains": {
+      "type": "array",
+      "description": "Drop results from these domains and their subdomains. Not with allowed_domains.",
+      "items": {
+        "type": "string"
+      }
     }
-  },
-  "required": [
-    "queries"
-  ]
+  }
 }
 ```
 

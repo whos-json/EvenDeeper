@@ -38,14 +38,23 @@ const SUMMARY_ELLIPSIS = '…'
 
 /** Model-facing `web_search` arguments. */
 interface WebSearchArgs {
-  queries: string[]
+  queries?: string[]
+  /** Claude Code's single query; searched before any `queries`. */
+  query?: string
+  allowed_domains?: string[]
+  blocked_domains?: string[]
+}
+
+/** The queries one call names: `query` first, then `queries`. */
+function requestedQueries(args: WebSearchArgs): string[] {
+  return [...args.query === undefined ? [] : [args.query], ...args.queries ?? []]
 }
 
 /**
- * Validate value constraints the schema DSL can't express: `queries` is
- * non-empty, contains only non-blank strings, and fits the deployment's
- * query-count bound. Exact duplicate strings are collapsed after the bound
- * check. Throws `ToolArgsError` otherwise.
+ * Validate value constraints the schema DSL can't express: the queries
+ * (`query` and `queries` together) are non-empty, contain only non-blank
+ * strings, and fit the deployment's query-count bound. Exact duplicate strings
+ * are collapsed after the bound check. Throws `ToolArgsError` otherwise.
  *
  * @param args - the schema-validated `web_search` arguments.
  * @param maxQueries - the deployment's upper bound on queries in one call.
@@ -55,14 +64,46 @@ export function parseSearchArgs(
   args: WebSearchArgs,
   maxQueries: number,
 ): string[] {
-  const queries = args.queries
-  if (queries.length === 0) throw new ToolArgsError(['queries must contain at least one query'])
+  const queries = requestedQueries(args)
+  if (queries.length === 0) throw new ToolArgsError(['query or queries must contain at least one query'])
   if (queries.length > maxQueries) {
     const noun = maxQueries === 1 ? 'query' : 'queries'
     throw new ToolArgsError([`queries must contain at most ${maxQueries} ${noun}`])
   }
   if (queries.some(query => query.trim().length === 0)) throw new ToolArgsError(['each query must be a non-empty string'])
   return [...new Set(queries)]
+}
+
+/** A domain list entry as a bare lower-case hostname: no scheme, path, port or trailing dot. */
+function normalizeDomain(domain: string): string {
+  return domain.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/:?#].*$/s, '').replace(/\.+$/, '')
+}
+
+/**
+ * Build the source filter of `allowed_domains` / `blocked_domains`: a domain also covers its subdomains.
+ * shortcut: results are filtered after the provider search, so an allow list can leave few or no sources; pass the domains to providers that support site filters if that matters.
+ * @param args - the schema-validated `web_search` arguments.
+ * @returns a predicate on source URLs, or `undefined` when neither list is given.
+ * @throws ToolArgsError when both lists are given or an entry is blank.
+ */
+export function parseDomainFilter(args: WebSearchArgs): ((url: string) => boolean) | undefined {
+  const { allowed_domains: allowed, blocked_domains: blocked } = args
+  if (allowed !== undefined && blocked !== undefined) throw new ToolArgsError(['pass allowed_domains or blocked_domains, not both'])
+  const list = allowed ?? blocked
+  if (list === undefined) return undefined
+  const domains = list.map(normalizeDomain)
+  if (domains.some(domain => domain === '')) throw new ToolArgsError(['each domain must be a non-empty hostname'])
+  const listed = (url: string): boolean => {
+    let host: string
+    try {
+      host = new URL(url).hostname.toLowerCase().replace(/\.+$/, '')
+    } catch (error) {
+      // `error` needs no handling: a source without a parseable URL matches no domain.
+      return false
+    }
+    return domains.some(domain => host === domain || host.endsWith(`.${domain}`))
+  }
+  return allowed === undefined ? url => !listed(url) : listed
 }
 
 /** Display label for a source: its title, else its hostname. */
@@ -116,7 +157,7 @@ export function formatSearchOutput(result: WebSearchResult): string {
  * @returns the generic card view (`kind: 'search'`) shown while the call runs.
  */
 export function presentSearchCall(args: WebSearchArgs): GenericCallView {
-  const title = args.queries.join(', ')
+  const title = requestedQueries(args).join(', ')
   return { card: 'generic', title, kind: 'search', rawInput: title }
 }
 
@@ -244,7 +285,7 @@ export function presentSearchResult(args: WebSearchArgs, result: ToolResult): We
   return {
     card: 'web',
     kind: 'search',
-    title: args.queries.join(', '),
+    title: requestedQueries(args).join(', '),
     sources: meta.sources,
     truncated: meta.truncated,
     ...meta.answer !== undefined ? { answer: meta.answer } : {},
@@ -377,10 +418,12 @@ export function applyWebSearchTool(
     parameters: {
       queries: {
         type: 'array',
-        required: true,
         items: { type: 'string' },
         description: `1–${maxQueries} search queries; their results are merged.`,
       },
+      query: { type: 'string', description: 'One search query; use it or queries.' },
+      allowed_domains: { type: 'array', items: { type: 'string' }, description: 'Only keep results from these domains and their subdomains.' },
+      blocked_domains: { type: 'array', items: { type: 'string' }, description: 'Drop results from these domains and their subdomains. Not with allowed_domains.' },
     },
     output: {
       schema: {
@@ -416,14 +459,17 @@ export function applyWebSearchTool(
       // Availability follows the calling Agent's model route, so a call without an Agent has none.
       if (exec.agent === undefined) throw new ToolContextUnavailableError('web_search requires a calling agent')
       const queries = parseSearchArgs(args, maxQueries)
+      const keep = parseDomainFilter(args)
       // The latest request context names the route that served the model request which called this tool.
       const llmProvider = exec.agent.session.requestContext()?.provider
       const result = await runSearchQueries(ctx, queries, maxResults, llmProvider, exec.signal).catch((error: unknown) => {
         throw withSetupGuidance(error)
       })
+      // A provider answer may draw on any source, so a domain filter drops it with the filtered sources.
+      const sources = keep === undefined ? result.sources : result.sources.filter(source => keep(source.url))
       return {
-        ...result.content !== undefined ? { content: result.content } : {},
-        sources: result.sources.map(source => modelSource(source, summaryMaxChars)),
+        ...result.content !== undefined && keep === undefined ? { content: result.content } : {},
+        sources: sources.map(source => modelSource(source, summaryMaxChars)),
         truncated: result.truncated,
       }
     },

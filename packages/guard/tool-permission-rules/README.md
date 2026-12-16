@@ -48,6 +48,8 @@ Mount the plugin with the rules a deployment needs. Every field is optional; an 
 | `projectSettingsFiles` | `.claude/` and `.evendeeper/` `settings.json` and `settings.local.json` | Project settings files, relative to the calling Session's project root, whose `permissions` rules are added; their allow rules need the root in the user file's `trustedProjects`; `[]` turns them off |
 | `shellTools` | `bash`, `pwsh` | Tool name → shell grammar for tools whose `command` argument is a shell command |
 | `pathTools` | `read`, `edit`, `write`, `str_replace_editor`, `glob`, `grep` | Tool name → argument that path specifiers match |
+| `patchTools` | `apply_patch` → `input` | Tool name → argument holding a patch; path specifiers match every file its `Add`/`Update`/`Delete File` and `Move to` headers name, deny and ask apply when any file matches, allow only when every file does. Claude `Edit(...)`, `MultiEdit(...)` and `Write(...)` rules from settings files cover `edit`, `write`, `apply_patch` and `str_replace_editor` |
+| `valueTools` | `agent` → `subagent_type` | Tool name → enumerated argument that a specifier such as `agent(explore)` matches exactly, ignoring case and surrounding spaces |
 | `readOnly.when` | `never` | `plan-mode` or `always` turns on read-only mode |
 | `readOnly.allow` | reads, searches, inspection commands | Rules naming what read-only mode admits |
 | `secretMask.enabled` | `false` | Masks secret values in shell output and dotenv reads before the model sees them |
@@ -87,7 +89,7 @@ A shell call is admitted by allow rules only when every top-level simple command
 
 ### Read-only mode
 
-With `readOnly.when: plan-mode`, the guard reads `ctx.planMode` for the calling Agent and enforces read-only mode while plan mode is active. Without the plan-mode service nothing is enforced, because no Agent can be in plan mode. With `when: always`, every call in the plugin's scope is read-only. Mount the plugin in an exploration agent preset's scope to make that agent read-only. The default `readOnly.allow` admits `read`, `read_image`, `glob`, `grep`, `lsp`, `web_fetch`, `web_search`, `web_research`, `job_list`, `job_output`, `skill`, `exit_plan_mode`, and `ask_user_question`. It also admits listed read-only `bash` and `pwsh` inspection commands such as `ls`, `cat`, `git status`, `git diff`, `Get-ChildItem`, and `Select-String`, under the same shell screening as allow rules. Delegation tools are excluded, so a read-only Agent cannot hand writes to a child.
+With `readOnly.when: plan-mode`, the guard reads `ctx.planMode` for the calling Agent and enforces read-only mode while plan mode is active. Without the plan-mode service nothing is enforced, because no Agent can be in plan mode. With `when: always`, every call in the plugin's scope is read-only. Mount the plugin in an exploration agent preset's scope to make that agent read-only. The default `readOnly.allow` admits `read`, `read_image`, `glob`, `grep`, `lsp`, `web_fetch`, `web_search`, `web_research`, `job_list`, `job_output`, `skill`, `exit_plan_mode`, and `ask_user_question`, and Claude mode's read-only subagents `agent(explore)` and `agent(plan)`. It also admits listed read-only `bash` and `pwsh` inspection commands such as `ls`, `cat`, `git status`, `git diff`, `Get-ChildItem`, and `Select-String`, under the same shell screening as allow rules. Other delegation, including `agent` with any other type, is excluded, so a read-only Agent cannot hand writes to a child.
 
 ### Secret masking
 

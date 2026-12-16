@@ -149,8 +149,8 @@ describe('tool-call timeout policy over the migrated web tools', () => {
     const searchParams = byName.get('web_search')!.parameters as { properties: Record<string, unknown>; required?: string[] }
     expect(Object.keys(fetchParams.properties)).toEqual(['url', 'start_index', 'max_length', 'format'])
     expect('timeout_ms' in fetchParams.properties).toBe(false)
-    expect(Object.keys(searchParams.properties)).toEqual(['queries'])
-    expect(searchParams.required).toEqual(['queries'])
+    expect(Object.keys(searchParams.properties)).toEqual(['queries', 'query', 'allowed_domains', 'blocked_domains'])
+    expect(searchParams.required).toBeUndefined()
   })
 })
 

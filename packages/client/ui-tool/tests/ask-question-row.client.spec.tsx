@@ -435,6 +435,25 @@ describe('AskQuestionRow', () => {
     })
   })
 
+  it('pairs a Claude-shaped call without ids by positional id and reads multiSelect', () => {
+    const args = JSON.stringify({ questions: [
+      { question: 'Which checks?', multiSelect: true, multi_select: false, options: [{ label: 'tests' }, { label: 'docs' }] },
+      { question: 'Anything else?' },
+    ] })
+    const reviewPanel = vi.fn(() => true)
+    const batch = [{ id: 'q1', selected: ['tests', 'docs'] }, { id: 'q2', selected: [] }]
+    render(<AskQuestionRow {...rowProps(resultNode(args, answers(batch)), { settled: { c1: batch }, reviewPanel })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: PILL.review }))
+    expect(reviewPanel).toHaveBeenCalledWith('c1', {
+      questions: [
+        { id: 'q1', question: 'Which checks?', multiSelect: true, options: [{ label: 'tests' }, { label: 'docs' }] },
+        { id: 'q2', question: 'Anything else?' },
+      ],
+      answers: batch,
+    })
+  })
+
   it('an answered legacy call reads exactly as before timed questions existed: transcript, no pill', () => {
     // The projection never lists a call the blocking legacy tool made, so the
     // row has nothing to reopen and no panel to read the answers back in.

@@ -42,6 +42,7 @@ async function mount(config: Config, before?: (ctx: Context) => void): Promise<C
   ctx.tools.register(tool('bash', 'command'))
   ctx.tools.register(tool('edit', 'file_path'))
   ctx.tools.register(tool('read', 'file_path'))
+  ctx.tools.register(tool('apply_patch', 'input'))
   return ctx
 }
 
@@ -63,6 +64,32 @@ describe('tool-permission-rules plugin', () => {
     expect(await run(ctx, 'bash', { command: 'make' })).toEqual({ text: 'ran:bash' })
     expect(await run(ctx, 'edit', { file_path: 'src/a.ts' })).toEqual({ text: 'ran:edit' })
     expect(await run(ctx, 'edit', { file_path: './.env' })).toMatchObject({ code: 'PERMISSION_RULE_DENIED' })
+  })
+
+  it('applies Edit and Write path rules to every file an apply_patch call names', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'perm-patch-'))
+    writeFileSync(join(home, 'settings.json'), JSON.stringify({ permissions: { deny: ['Edit(secrets/**)', 'Write(**/*.pem)'], ask: ['Edit(infra/**)'], allow: ['Edit(src/**)'] } }))
+    const cwd = process.platform === 'win32' ? 'C:\\repo' : '/repo'
+    const ctx = await mount({ settingsPath: join(home, 'settings.json'), projectSettingsFiles: [], unmatched: 'ask' }, (ctx) => {
+      ctx.provide('workingDirectory', { get: () => cwd })
+    })
+    const agent = { session: {} } as Agent
+    const patch = (...headers: string[]): { input: string } => ({ input: ['*** Begin Patch', ...headers.flatMap(h => [h, '+x']), '*** End Patch'].join('\n') })
+    const denied = { code: 'PERMISSION_RULE_DENIED' }
+    expect(await run(ctx, 'apply_patch', patch('*** Update File: secrets/k.env'), agent)).toMatchObject(denied)
+    expect(await run(ctx, 'apply_patch', patch('*** Add File: src/a.ts', '*** Delete File: secrets/k'), agent)).toMatchObject(denied)
+    expect(await run(ctx, 'apply_patch', patch('*** Update File: src/a.ts', '*** Move to: secrets/a.ts'), agent)).toMatchObject(denied)
+    expect(await run(ctx, 'apply_patch', patch('*** Add File: src/../secrets/b'), agent)).toMatchObject(denied)
+    expect(await run(ctx, 'apply_patch', patch(`*** Add File: ${join(cwd, 'secrets', 'c')}`), agent)).toMatchObject(denied)
+    expect(await run(ctx, 'apply_patch', patch('*** Add File: certs/site.pem'), agent)).toMatchObject(denied)
+    // The patch parser trims Unicode White_Space, including U+0085, around a header.
+    expect(await run(ctx, 'apply_patch', patch('\u0085*** Update File: secrets/k \u0085'), agent)).toMatchObject(denied)
+    expect(await run(ctx, 'apply_patch', { input: '*** Begin Patch\r\n*** Delete File: secrets/k\r\n*** End Patch' }, agent)).toMatchObject(denied)
+    expect((await run(ctx, 'apply_patch', patch('*** Update File: infra/main.tf'), agent)).text).toContain('Permission rule "apply_patch(infra/**)" requires approval')
+    expect(await run(ctx, 'apply_patch', patch('*** Add File: src/a.ts', '*** Update File: src/b.ts'), agent)).toEqual({ text: 'ran:apply_patch' })
+    // Allow admits a patch only when every file fits; one file outside it falls to `unmatched`.
+    expect((await run(ctx, 'apply_patch', patch('*** Add File: src/a.ts', '*** Add File: lib/b.ts'), agent)).text).toContain('No allow rule matches')
+    expect((await run(ctx, 'apply_patch', { input: 'no headers' }, agent)).text).toContain('No allow rule matches')
   })
 
   it('asks for unmatched calls when configured', async () => {
@@ -96,6 +123,28 @@ describe('tool-permission-rules plugin', () => {
     expect((await run(ctx, 'edit', { file_path: 'a' }, planning)).text).toContain('present the plan with exit_plan_mode')
     expect(await run(ctx, 'edit', { file_path: 'a' }, acting)).toEqual({ text: 'ran:edit' })
     expect(await run(ctx, 'read', { file_path: 'a' }, planning)).toEqual({ text: 'ran:read' })
+  })
+
+  it('admits only read-only explore and plan subagents in plan mode', async () => {
+    const ctx = await mount({ readOnly: { when: 'plan-mode' } })
+    ctx.tools.register(tool('agent', 'subagent_type'))
+    const planning = { id: 'p' as SessionId } as Agent
+    const acting = { id: 'a' as SessionId } as Agent
+    const planMode: Pick<PlanModeController, 'get'> = { get: agent => ({ active: agent === planning }) }
+    ctx.provide('planMode', planMode)
+    expect(await run(ctx, 'agent', { subagent_type: 'explore' }, planning)).toEqual({ text: 'ran:agent' })
+    expect(await run(ctx, 'agent', { subagent_type: ' Plan ' }, planning)).toEqual({ text: 'ran:agent' })
+    expect(await run(ctx, 'agent', { subagent_type: 'worker' }, planning)).toMatchObject({ code: 'READ_ONLY_MODE_DENIED' })
+    expect(await run(ctx, 'agent', { subagent_type: 'explorer' }, planning)).toMatchObject({ code: 'READ_ONLY_MODE_DENIED' })
+    expect(await run(ctx, 'agent', {}, planning)).toMatchObject({ code: 'READ_ONLY_MODE_DENIED' })
+    expect(await run(ctx, 'agent', { subagent_type: 'worker' }, acting)).toEqual({ text: 'ran:agent' })
+  })
+
+  it('matches value specifiers exactly and case-insensitively in deny rules', async () => {
+    const ctx = await mount({ deny: ['agent(Worker)'] })
+    ctx.tools.register(tool('agent', 'subagent_type'))
+    expect(await run(ctx, 'agent', { subagent_type: 'worker' })).toMatchObject({ code: 'PERMISSION_RULE_DENIED' })
+    expect(await run(ctx, 'agent', { subagent_type: 'workers' })).toEqual({ text: 'ran:agent' })
   })
 
   it('fails at load on a malformed rule', async () => {

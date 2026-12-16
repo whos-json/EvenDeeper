@@ -48,7 +48,7 @@ kind: "package-reference"
 | 工具 | 参数 | 行为 |
 |---|---|---|
 | `glob` | `pattern`、`path?` | 查找路径匹配 glob 模式的文件，包含隐藏与忽略文件但排除 VCS 元数据；不含 `/` 的模式匹配任意深度的基名，因此 `*` 匹配整棵树；完整结果保持按修改时间排序 |
-| `grep` | `pattern`、`path?`、`include?`、`type?`、`output_mode?`、`-i?`、`-A?`、`-B?`、`-C?`、`multiline?`、`head_limit?`、`offset?` | 用 ripgrep 正则搜索文件内容。`output_mode` 为 `files_with_matches`（默认）时列出匹配路径，为 `content` 时按文件分组返回 `Line N: <preview>` 匹配（`-A`/`-B`/`-C` 的上下文行显示为 `Line N- <preview>`），为 `count` 时列出 `path:N` 行；`head_limit`（默认 `grepMaxMatches`，`0` 表示不限）与 `offset` 对条目分页，只有默认的 content 分页会 spill；`type` 是一个 ripgrep 文件类型；省略 `include` 或传入空字符串时不限制文件类型；否则 `include` 是一个正向 glob 过滤器，仅含空白的值、逗号分隔列表与否定值会被前置拒绝 |
+| `grep` | `pattern`、`path?`、`include?`、`glob?`、`type?`、`output_mode?`、`-i?`、`-n?`、`-o?`、`-A?`、`-B?`、`-C?`、`context?`、`multiline?`、`head_limit?`、`offset?` | 用 ripgrep 正则搜索文件内容。`output_mode` 为 `files_with_matches`（默认）时列出匹配路径，为 `content` 时按文件分组返回 `Line N: <preview>` 匹配（`-A`/`-B`/`-C`/`context` 的上下文行显示为 `Line N- <preview>`；`-n: false` 去掉 `Line N:` 前缀，`-o` 逐个列出匹配部分而非整行），为 `count` 时列出 `path:N` 行；`head_limit`（默认 `grepMaxMatches`，`0` 表示不限）与 `offset` 对条目分页，只有默认的 content 分页会 spill；`type` 是一个 ripgrep 文件类型；`glob` 是 Claude Code 对 `include` 的命名，两者可同时给出；每个值按空白及花括号外的逗号拆分为 ripgrep `--glob` 过滤器，前导 `!` 表示排除，省略或空字符串不加过滤，仅含空白的值会被前置拒绝 |
 
 常规预算不进入面向模型的 schema：需要周边上下文的模型用 `read` 读取匹配文件，需要后续结果的模型遵循返回的 spill locator 检索提示。
 

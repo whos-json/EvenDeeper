@@ -81,8 +81,11 @@ export const Config: z<Config> = z.object({
 /** Parsed tool args; execute validates value constraints absent from ParameterSchemaSpec. */
 interface PwshToolArgs {
   command: string
-  description: string
+  /** Display label; optional, as in Claude Code. */
+  description?: string
   timeoutMs?: number
+  /** Claude Code's name for `timeoutMs`, in milliseconds; `timeoutMs` wins when both are given. */
+  timeout?: number
   workdir?: string
   run_in_background?: boolean
   sandbox_permissions?: string
@@ -138,11 +141,13 @@ function validatePwshArgs(args: PwshToolArgs, advertised: AdvertisedArgs): void 
   if (args.command.trim().length === 0) {
     throw new ToolArgsError(['invalid command: expected a non-empty string'])
   }
-  if (args.description.trim().length === 0) {
+  if (args.description !== undefined && args.description.trim().length === 0) {
     throw new ToolArgsError(['invalid description: expected a non-empty string'])
   }
-  if (args.timeoutMs !== undefined && (!Number.isFinite(args.timeoutMs) || args.timeoutMs <= 0)) {
-    throw new ToolArgsError([`invalid timeoutMs: expected a positive number, got ${JSON.stringify(args.timeoutMs)}`])
+  for (const [name, value] of [['timeout', args.timeout], ['timeoutMs', args.timeoutMs]] as const) {
+    if (value !== undefined && (!Number.isFinite(value) || value <= 0)) {
+      throw new ToolArgsError([`invalid ${name}: expected a positive number, got ${JSON.stringify(value)}`])
+    }
   }
   rejectUnadvertisedArgs(args, advertised)
   validateEscalationArgs(args.sandbox_permissions, args.justification)
@@ -439,7 +444,6 @@ export function apply(ctx: Context, config: Config = {}): void {
       parameters: {
         description: {
           type: 'string',
-          required: true,
           description: 'Clear, concise description of what this command does in active voice, '
             + '5-10 words (shown in the UI). Examples: "ls" → "List files in current directory"; '
             + '"git status" → "Show working tree status"; "Get-Process" → "List running processes".',
@@ -450,6 +454,12 @@ export function apply(ctx: Context, config: Config = {}): void {
           description: promote
             ? 'Timeout in milliseconds. The executor applies its configured default and cap; on expiry the command moves to the background as a job instead of being killed.'
             : 'Timeout in milliseconds. The executor applies its configured default and cap, and kills the command on expiry.',
+        },
+        timeout: {
+          type: 'number',
+          description: promote
+            ? 'Timeout in milliseconds (Claude Code\'s `timeout`; same as timeoutMs, which wins when both are given). Default 120000 and cap 600000 unless the executor is configured otherwise; on expiry the command moves to the background as a job instead of being killed.'
+            : 'Timeout in milliseconds (Claude Code\'s `timeout`; same as timeoutMs, which wins when both are given). Default 120000 and cap 600000 unless the executor is configured otherwise; the command is killed on expiry.',
         },
         workdir: { type: 'string', description: 'Working directory for this command. Defaults to the session workspace; a relative path is resolved against it.' },
         ...background ? {
@@ -550,8 +560,10 @@ export function apply(ctx: Context, config: Config = {}): void {
         presentationMeta: (_args, value) => ({ cwd: value.cwd }),
       },
       /* jscpd:ignore-start -- the execute path mirrors dsh-tool-bash's by design (see the pwsh-tool-and-executor Agent Note). */
-      async execute(args: PwshToolArgs, exec) {
-        validatePwshArgs(args, { escalation: escalationModes.length > 0, background: backgroundEnabled })
+      async execute(raw: PwshToolArgs, exec) {
+        validatePwshArgs(raw, { escalation: escalationModes.length > 0, background: backgroundEnabled })
+        // Claude Code's `timeout` stands for `timeoutMs`, which wins when both are given.
+        const args = raw.timeoutMs === undefined && raw.timeout !== undefined ? { ...raw, timeoutMs: raw.timeout } : raw
         // Description is display metadata; workdir defaults to the caller's session.
         const standingPolicy = resolveSandboxPolicy(exec)
         const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
@@ -614,13 +626,13 @@ export function apply(ctx: Context, config: Config = {}): void {
             title: args.command,
             kind: 'execute',
             rawInput: args.command,
-            content: [{ type: 'text', text: args.description }],
+            ...args.description !== undefined ? { content: [{ type: 'text', text: args.description }] } : {},
           }
         }
         return {
           card: 'terminal',
           title: args.command,
-          description: args.description,
+          ...args.description !== undefined ? { description: args.description } : {},
           ...args.workdir !== undefined ? { cwd: args.workdir } : {},
         }
       },

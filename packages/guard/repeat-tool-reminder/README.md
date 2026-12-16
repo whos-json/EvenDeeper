@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package helps a model escape loops in which it calls the same tool with identical arguments without making progress. At configured repeat counts, it asks the model to inspect the previous result and change approach or finish; by default it never blocks a call. Repeats are tracked per agent and cleared by a new user message. The `dsh` base bundle reminds at 3, 5, and 8 repeats. Opt-in settings also detect edit thrash and refuse tool calls for the rest of a turn when a loop outlives its reminder, refuse a verbatim retry of a command that just failed, hint after missing-artifact errors, and remind a turn that keeps exploring without changes.
+This package helps a model escape loops of identical tool calls that make no progress. At configured repeat counts, it asks the model to check the last result and change approach or finish; by default it blocks nothing. Repeats are tracked per agent and cleared by a new user message. The `dsh` base bundle reminds at 3, 5, 8 repeats. Opt-in settings also detect edit thrash, refuse calls for the rest of a turn when a loop outlives its reminder, refuse a verbatim retry of a failed command, hint after missing-artifact errors, and remind a turn that explores without changes.
 
 ## Table of Contents
 

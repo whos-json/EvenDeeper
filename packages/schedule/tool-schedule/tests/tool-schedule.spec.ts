@@ -80,7 +80,9 @@ async function execute(test: Setup, name: string, args: unknown, agent: Agent = 
 async function call(test: Setup, name: string, args: unknown) {
   const result = await execute(test, name, args)
   expect(result.isError).toBe(false)
-  expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(result.value) }])
+  // An undeclared argument adds the runtime's ignored-argument note after the JSON block.
+  expect(result.content[0]).toEqual({ type: 'text', text: JSON.stringify(result.value) })
+  expect(result.content.slice(1).every(block => block.type === 'text' && block.text.startsWith('Note: ignored unknown argument'))).toBe(true)
   return result.value
 }
 
@@ -434,6 +436,8 @@ describe('Schedule model tools', () => {
     expect(await call(test, 'schedule_list', { active: false })).toMatchObject({ items: [paused], total: 1 })
     // An undeclared argument does not select a narrower list.
     expect(await call(test, 'schedule_list', { sessionId: 'original' })).toMatchObject({ total: 4 })
+    expect((await execute(test, 'schedule_list', { sessionId: 'original' })).content.at(-1))
+      .toEqual({ type: 'text', text: 'Note: ignored unknown argument `sessionId`; this tool accepts `active`, `limit`, `offset`.' })
   })
 
   it.each([{ limit: 0 }, { limit: MAX_LIST_LIMIT + 1 }, { offset: -1 }])('rejects the page bounds %j', async (bounds) => {

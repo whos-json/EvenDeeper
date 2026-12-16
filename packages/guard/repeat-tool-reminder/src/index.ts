@@ -30,10 +30,10 @@ export const name = 'repeat-tool-reminder'
 export const inject = ['tools']
 
 /** Error code on tool calls refused after escalation. */
-export const TOOL_LOOP_STUCK = 'TOOL_LOOP_STUCK'
+const TOOL_LOOP_STUCK = 'TOOL_LOOP_STUCK'
 
 /** Error code on a refused verbatim retry of a command that just failed. */
-export const TOOL_REPEAT_FAILED = 'TOOL_REPEAT_FAILED'
+const TOOL_REPEAT_FAILED = 'TOOL_REPEAT_FAILED'
 
 /**
  * Plugin config, validated by the same-named schemastery schema plus the
@@ -291,7 +291,7 @@ interface TurnState {
 /** Validate one integer threshold `>= 1` fail-loud. */
 function validateCount(field: string, value: number): number {
   if (!Number.isInteger(value) || value < 1) {
-    throw new Error(`repeat-tool-reminder: invalid ${field} ${value} — must be an integer >= 1`)
+    throw /* plain-error: plugin load-time config validation fails loud without a machine code. */ new Error(`repeat-tool-reminder: invalid ${field} ${value} — must be an integer >= 1`)
   }
   return value
 }
