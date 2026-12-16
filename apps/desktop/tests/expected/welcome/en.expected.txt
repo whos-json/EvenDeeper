@@ -1,6 +1,6 @@
-DeepSeek Harness
-DeepSeek Harness
-Welcome to DeepSeek Harness
-Build potential. Explore intelligence.
+EvenDeeper
+EvenDeeper
+Welcome to EvenDeeper
+Bring your projects, tools and conversations together.
 Sign in
 Add API Key

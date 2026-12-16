@@ -124,6 +124,9 @@ export function apply(ctx: Context): void {
             const { change } = binding.eventSource.getSnapshot()
             if (change.kind !== 'append') return
             for (const { event } of change.entries) {
+              if (event.type === 'turn/end' && event.data.reason.kind === 'completed' && typeof window !== 'undefined') {
+                window.dispatchEvent(new Event('evendeeper:completed'))
+              }
               if (event.type !== 'turn/end' || event.data.reason.kind !== 'error') continue
               const { code } = event.data.reason.error
               if (quotaNoticeHolds.size > 0 || (code !== 'QUOTA' && code !== 'ACCOUNT_QUOTA')) continue

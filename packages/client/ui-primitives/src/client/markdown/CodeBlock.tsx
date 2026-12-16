@@ -226,7 +226,8 @@ export function CodeBlock({
     [diffRows, streaming, highlighting, streamedBody, trimmed, lang, loaded],
   )
   const [copied, setCopied] = useState(false)
-  const [localWrapped, setWrapped] = useState(true)
+  const [localWrapped, setWrapped] = useState(() =>
+    typeof document === 'undefined' || !document.documentElement.hasAttribute('data-even-nowrap'))
   const wrapped = wrap ?? localWrapped
 
   const onCopy = useCallback(() => {

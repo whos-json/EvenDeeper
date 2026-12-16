@@ -1,0 +1,16 @@
+{
+  "directory": ".",
+  "results": [
+    {
+      "width": 390,
+      "errors": [
+        "Horizontal overflow"
+      ]
+    },
+    {
+      "width": 1440,
+      "errors": []
+    }
+  ],
+  "passed": false
+}

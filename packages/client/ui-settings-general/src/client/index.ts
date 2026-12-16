@@ -41,6 +41,8 @@ import { DesktopChannelSource, type DesktopChannelSnapshot } from './desktop-cha
 import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
 import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
+import { installBehavior } from './behavior.ts'
+import { BehaviorRows, type BehaviorFace } from './BehaviorRows.tsx'
 import { GeneralSection, type GeneralSectionInjected } from './GeneralSection.tsx'
 import { SettingsSectionView } from './SettingsSectionView.tsx'
 import { GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, DataGroup, UpdatesGroup } from './GeneralGroup.tsx'
@@ -86,6 +88,14 @@ export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settin
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
+  if (typeof window !== 'undefined') {
+    const preferences = installBehavior(window)
+    ctx.effect(() => preferences.dispose, 'EvenDeeper local preferences')
+    ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
+      name: 'settings.general.group.display.item', id: 'even-behavior', order: 1, locale: NS,
+      inject: (): BehaviorFace => ({ hooks: { behavior: preferences.store }, changeBehavior: preferences.set }),
+    }, BehaviorRows))
+  }
   ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
     name: 'settings.general.group.display.item', id: 'developer-tools', order: 15, locale: NS,
     inject: (): DeveloperToolsRowInjected => ({

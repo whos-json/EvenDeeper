@@ -50,10 +50,11 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
         }}
       >
         <span className={css.label}>
-          {label}
+          {duration && <span className={css.withoutTime}>{t('message.turnProcess.worked')}</span>}
+          <span className={duration ? css.withTime : undefined}>{label}
           {duration?.map((part, index) => (
             <span key={index} className={part.numeric ? css.durationNumber : undefined}>{part.text}</span>
-          ))}
+          ))}</span>
         </span>
         {canCollapse && <IconChevronDownOutlineRegular className={css.chevron} />}
       </button>

@@ -1,0 +1,14 @@
+{
+  "directory": ".",
+  "results": [
+    {
+      "width": 390,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "errors": []
+    }
+  ],
+  "passed": true
+}

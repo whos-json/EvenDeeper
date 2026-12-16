@@ -1,5 +1,5 @@
 /**
- * OpenTelemetry Service Provider for the DeepSeek Harness telemetry capability.
+ * OpenTelemetry Service Provider for the EvenDeeper telemetry capability.
  *
  * Authorizes feedback-bounded capture and assembles contiguous delivery
  * batches for the Session-log reporter. This plugin owns resource identity,

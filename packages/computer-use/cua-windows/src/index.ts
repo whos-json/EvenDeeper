@@ -33,6 +33,8 @@ export const inject = ['computerUse', 'tools', 'systemPrompt', 'subprocess', 'ag
 
 /** Windows native waiting policy, alongside shared CUA resource limits. */
 export interface Config extends CuaConfig {
+  /** Leave the native provider unregistered on hosts dedicated to isolated testing. */
+  backgroundOnly?: boolean
   /** Per-action quiet interval, wait budget and input events checked before desktop dispatch. */
   inputGap: ReturnType<typeof InputGapConfig>
   /** Window watch duration after a successful read or dispatch, in milliseconds. 'off' retains pre-dispatch input protection. */
@@ -48,6 +50,7 @@ export interface Config extends CuaConfig {
 /** Validate platform configuration before locating and launching the helper. */
 export const Config = Schema.object({
   ...CuaConfigFields,
+  backgroundOnly: Schema.boolean().default(false),
   inputGap: InputGapConfig,
   timeoutMs: CuaConfigFields.timeoutMs.default(60_000),
   connectTimeoutMs: CuaConfigFields.connectTimeoutMs.default(600_000),
@@ -73,6 +76,7 @@ export const Config = Schema.object({
  * @returns Completion after preparation and reversible registrations.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
+  if (config.backgroundOnly || process.env.EVENDEEPER_BACKGROUND_ONLY === '1') return
   const host = windowsHost()
   if (config.helperPath !== undefined && !isAbsolute(config.helperPath)) throw new Error('Windows CUA helperPath must be absolute')
   const controller = new AbortController()

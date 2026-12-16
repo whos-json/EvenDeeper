@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EvenDeeper · Progress</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f6fc;color:#16223f;font:14px "Segoe UI",sans-serif;margin:0}header{background:white;border-bottom:1px solid #e4e8f2}nav,main{width:min(1060px,92%);margin:auto}nav,.row{display:flex;align-items:center;gap:15px}nav{height:74px}img{width:56px}strong{font-size:22px;letter-spacing:-1px}a{color:#4351c5;text-decoration:none;font-weight:600}.r{margin-left:auto}main{padding:30px 0}h1{font-size:32px;letter-spacing:-1px;margin:0 0 4px}h2{font-size:17px;margin:0 0 16px}small,p,time{color:#63708b;font-size:13px;margin:0}section{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;margin-top:20px}article{min-width:0;background:white;border:1px solid #e2e7f1;border-radius:18px;padding:23px}.hero{background:repeating-radial-gradient(ellipse at 95% 150%,transparent 0 14px,#9bb8ff40 15px,transparent 16px),linear-gradient(115deg,#202663,#3743b8);color:white}.hero p{color:#e4eaff;line-height:1.6}.hero b,.stat{display:block;font-size:30px;margin:11px 0;letter-spacing:-1px}label{font:bold 11px monospace;letter-spacing:1.3px}.tag{padding:5px 10px;background:#eef1fa;color:#53617d;font:600 12px "Segoe UI";border-radius:20px;white-space:nowrap}.ok{color:#087356;background:#dff8ee}.warn{background:#fff1d8;color:#945203}.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}.stats article{padding:22px 17px}.item{display:flex;align-items:center;gap:10px;border-top:1px solid #eef0f7;padding:13px 0}.item:last-child{padding-bottom:0}.item small{display:block;margin-top:4px}.item span,time{margin-left:auto}time{white-space:nowrap;font:12px monospace}progress{width:100%;accent-color:#5261e9;height:10px;margin-bottom:15px}code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button{background:white;color:#3b49c8;border:1px solid #dce1f2;border-radius:9px;padding:8px 14px;cursor:pointer}footer{margin-top:16px;color:#61708b;font-size:12px}@media(max-width:780px){section{grid-template-columns:1fr}nav a{display:none}h1{font-size:24px}article{padding:18px}}
+</style>
+<header><nav><img src="/fish.png" alt=""><strong>EvenDeeper</strong><a class="r" href="/project">Project notes</a><a href="/research">Research log ↗</a><span id="live" class="tag">Connecting</span></nav></header>
+<main><div class="row"><div><h1>Build progress</h1><p id="sync">Reading workspace…</p></div><button class="r" onclick="update()">Refresh ↻</button></div>
+<section><article class="hero"><label>CURRENT ACTIVITY</label><b id="activity">Connecting</b><p id="summary"></p></article>
+<div class="stats"><article><p>Checks passed</p><b id="total" class="stat">—</b><small>Latest per suite</small></article><article><p>Changed files</p><b id="files" class="stat">—</b><small id="branch"></small></article></div></section>
+<section><article><div class="row"><h2>Verification</h2><p class="r" id="progress"></p></div><progress max="5" id="bar"></progress><div id="checks"></div></article>
+<article><h2>Desktop milestones</h2><div id="road"></div></article></section>
+<article style="margin-top:18px"><h2>Recently changed files</h2><div id="latest"></div></article>
+<footer><a href="/capabilities">Capability study ↗</a> · Local workspace · Updates every 2.5 seconds · Only dashboard/check.mjs runs report live testing activity.</footer></main>
+<script>
+const $=id=>document.getElementById(id),fmt=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}),names=['Requests, caching & goals','Task continuation','Sidebar branding','Browser verification','Project memory & instructions']
+function row(title,info,state,kind=''){
+ const d=document.createElement('div');d.className='item';d.innerHTML='<div><b></b><small></small></div><span class="tag"></span>'
+ d.querySelector('b').textContent=title;d.querySelector('small').textContent=info;d.lastChild.textContent=state;d.lastChild.className+=' '+kind;return d
+}
+async function update(){
+try{
+ const s=await (await fetch('/status',{signal:AbortSignal.timeout(2200)})).json()
+ if(!s.suites||Date.now()-s.time>10000)throw Error()
+ $('live').textContent='● Live';$('live').className='tag ok'
+ $('sync').textContent='Last sync · '+fmt(s.time)
+ $('files').textContent=s.files;$('branch').textContent='⑂ '+s.branch
+ const i=s.suites.findIndex(x=>x.status==='Running'),pass=x=>['Recorded','Passed'].includes(x.status),n=s.suites.filter(pass).length
+ $('activity').textContent=i>=0?'Testing '+names[i].toLowerCase():n===s.suites.length?'Checks complete':'Checks need attention'
+ $('summary').textContent=i>=0?'Results appear as each group finishes.':n===s.suites.length?'No checks running. Next milestone is a live desktop session with a model.':'Review the latest logs in dashboard/.runs.'
+ $('total').textContent=s.suites.reduce((a,x)=>a+(x.count||0),0)
+ $('progress').textContent=n+' of '+s.suites.length+' suites passed';$('bar').value=n
+ $('checks').replaceChildren(...s.suites.map((x,i)=>row(names[i],fmt(x.time),(x.count?x.count+' · ':'')+x.status,pass(x)?'ok':'warn')))
+ $('road').replaceChildren(row('Desktop bundle',s.built?fmt(s.built):'Waiting for files',s.built?'Built':'Pending',s.built?'ok':''),row('Live model session','End-to-end task verification','Pending'),row('Cache benchmark','Measure real provider usage','Pending'),row('UI and regression review','After core features','Pending'),row('Windows installer','Package and smoke-test','Pending'))
+ $('latest').replaceChildren(...s.latest.map(x=>{const d=document.createElement('div');d.className='item';d.innerHTML='<code></code><time></time>';d.firstChild.textContent=x.name;d.firstChild.title=x.name;d.lastChild.textContent=fmt(x.time);return d}))
+}catch{$('live').textContent='Offline';$('live').className='tag warn';$('activity').textContent='Connection lost';$('summary').textContent='Displayed results may be stale.'}}
+update();setInterval(update,2500)
+</script></html>

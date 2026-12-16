@@ -1,0 +1,17 @@
+{
+  "name": "evendeeper-preview",
+  "version": "1.0.0",
+  "description": "",
+  "main": "check.mjs",
+  "scripts": {
+    "test": "node --test test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "playwright-core": "^1.66.0"
+  },
+  "private": true
+}

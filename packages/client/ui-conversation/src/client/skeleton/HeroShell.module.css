@@ -235,3 +235,21 @@
   line-height: 18px;
   color: var(--dsw-alias-state-error-primary);
 }
+.headline {
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.24;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  text-align: center;
+}
+.fishHitbox img { width: 74px; height: 74px; }
+.root {
+  background: radial-gradient(ellipse 68% 54% at 50% 40%, color-mix(in srgb, var(--even-accent) 7%, transparent), transparent);
+}
+@media (max-height: 580px) {
+  .headline { flex-direction: row; margin-bottom: 0; font-size: 23px; }
+  .fishHitbox img { width: 38px; height: 38px; }
+}

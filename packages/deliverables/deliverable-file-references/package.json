@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-deliverable-file-references",
-  "description": "Shared model guidance for file links and deliverables across DeepSeek Harness hosts",
+  "description": "Shared model guidance for file links and deliverables across EvenDeeper hosts",
   "version": "0.3.0-rc.2",
   "publishConfig": {
     "access": "public"

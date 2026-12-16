@@ -1,0 +1,64 @@
+/* EvenDeeper surfaces. Keep semantic warning, failure and diff colors intact. */
+body:not([data-ds-dark-theme]) {
+  --even-accent: #414ec7;
+  --even-wash: #e5eaff;
+  --even-shadow: 0 6px 24px #25356b0c;
+  --dsw-alias-bg-base: #fbfcff;
+  --dsw-alias-bg-layer-1: #fff;
+  --dsw-alias-bg-layer-2: #fafbff;
+  --dsw-alias-bg-module-platform: #eef1fa;
+  --dsw-alias-label-primary: #18213b;
+  --dsw-alias-label-secondary: #4b5872;
+  --dsw-alias-label-tertiary: #616c85;
+  --dsw-alias-border-l2: #17295119;
+  --dsw-alias-border-l4: #1729512b;
+  --dsw-specific-sidebar-fill: #f0f3fa;
+  --dsw-specific-input-major: #fff;
+  --dsw-alias-settings-card-fill: #fff;
+}
+body[data-ds-dark-theme] {
+  --even-accent: #adbaff;
+  --even-wash: #293458;
+  --even-shadow: 0 8px 28px #03071629;
+  --dsw-alias-bg-base: #111521;
+  --dsw-alias-bg-layer-1: #171d2b;
+  --dsw-alias-bg-layer-2: #1b2232;
+  --dsw-alias-bg-layer-3: #252e42;
+  --dsw-alias-bg-module-platform: #252e42;
+  --dsw-alias-label-primary: #eef2ff;
+  --dsw-alias-label-secondary: #b9c4dc;
+  --dsw-alias-label-tertiary: #9ba9c5;
+  --dsw-alias-border-l2: #b1c6ff20;
+  --dsw-alias-border-l4: #b1c6ff36;
+  --dsw-specific-sidebar-fill: #171d2b;
+  --dsw-specific-input-major: #1c2436;
+  --dsw-alias-settings-card-fill: #20283a;
+}
+body:not([data-ds-dark-theme]), body[data-ds-dark-theme] {
+  --dsw-specific-sidebar-nav-item-active: var(--even-wash);
+  --dsw-alias-interactive-bg-hover: color-mix(in srgb, var(--even-accent) 10%, transparent);
+  --dsw-alias-state-business-primary: var(--even-accent);
+  --dsw-alias-settings-card-stroke: var(--dsw-alias-border-l2);
+  --dsw-radius-panel: 20px;
+  --dsw-radius-xl: 15px;
+  --dsw-radius-md: 10px;
+}
+html[data-even-reduce-motion] body *,
+html[data-even-reduce-motion] body *::before,
+html[data-even-reduce-motion] body *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+/* Keep the same keyboard cue in navigation, dialogs and the composer. */
+body :is(button, a[href], [role="tab"], [role="switch"], [role="menuitem"]):focus-visible {
+  outline: 2px solid var(--even-accent);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  body :focus-visible { outline: 2px solid Highlight; }
+}

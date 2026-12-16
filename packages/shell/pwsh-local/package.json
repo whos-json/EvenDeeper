@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-pwsh-local",
-  "description": "Local PowerShell implementation of the DeepSeek Harness bash executor seam",
+  "description": "Local PowerShell implementation of the EvenDeeper bash executor seam",
   "version": "0.3.0-rc.2",
   "publishConfig": {
     "access": "public"

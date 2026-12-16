@@ -6645,3 +6645,27 @@ describe('workspace context plugin export shape', () => {
     expect(typeof unwrapped.apply).toBe('function')
   })
 })
+
+it('discovers EvenDeeper project memory on fresh reads and drops forgotten files', async () => {
+  const root = await tempRepo()
+  const other = await tempRepo()
+  const home = await tempRepo()
+  const name = 'EVENDEEPER.local.md'
+  const discover = async (cwd: string) => (await discoverBaselineInstructionFiles({
+    cwd,
+    localInstructionFileCandidates: ['AGENTS.local.md', 'CLAUDE.local.md', name],
+  })).map(file => file.displayPath)
+  try {
+    pinHarnessHome(home)
+    for (const dir of [root, other]) await mkdir(join(dir, '.git'), { recursive: true })
+    await write(join(root, 'AGENTS.md'), 'project rules')
+    await write(join(root, name), 'use the verified test command')
+    expect(await discover(root)).toEqual(['AGENTS.md', name])
+    expect(await discover(other)).toEqual([])
+    await rm(join(root, name))
+    expect(await discover(root)).toEqual(['AGENTS.md'])
+  } finally {
+    vi.unstubAllEnvs()
+    for (const dir of [root, other, home]) await rm(dir, { recursive: true, force: true })
+  }
+})

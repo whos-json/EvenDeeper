@@ -1,7 +1,7 @@
-DeepSeek Harness
-DeepSeek Harness
+EvenDeeper
+EvenDeeper
 Add an API key to get started
-Configure official DeepSeek models to start using Harness
+Use the default provider’s API key or set up another provider later.
 Enter API key [password]
 Save and continue [disabled]
 Set up later

@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-terminal-bash",
-  "description": "Persistent shell PTY backend over the DeepSeek Harness subprocess terminal primitive",
+  "description": "Persistent shell PTY backend over the EvenDeeper subprocess terminal primitive",
   "version": "0.3.0-rc.2",
   "publishConfig": {
     "access": "public"

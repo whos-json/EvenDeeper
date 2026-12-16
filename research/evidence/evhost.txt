@@ -1,0 +1,12 @@
+ℹ config file: <checkout>\packages\workspace\workspace\package.json
+ℹ config file: <checkout>\vendor\im\element\package.json
+ℹ config file: <checkout>\vendor\im\adapter-qq\package.json
+ℹ config file: <checkout>\vendor\im\markdown\package.json
+ℹ config file: <checkout>\vendor\im\adapter-telegram\package.json
+ℹ [@deepseek-ai/dsh-tool-todo] entry: lib\types\index.js
+ℹ [@deepseek-ai/dsh-tool-todo] target: es2024
+ℹ [@deepseek-ai/dsh-tool-todo] tsconfig: tsconfig.json
+ℹ Build start
+ℹ [@deepseek-ai/dsh-tool-todo] lib\index.js  13.82 kB │ gzip: 4.90 kB
+ℹ [@deepseek-ai/dsh-tool-todo] 1 files, total: 13.82 kB
+✔ [@deepseek-ai/dsh-tool-todo] Build complete in 26ms

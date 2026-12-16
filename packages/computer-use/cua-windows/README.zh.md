@@ -157,3 +157,7 @@ Recheck any listed window before relying on an earlier observation.
 ### 开发备注
 
 无。
+
+### EvenDeeper 后台检查
+
+在 Windows 提供程序中设置 `backgroundOnly: true`，或在启动主机前设置 `EVENDEEPER_BACKGROUND_ONLY=1`，可阻止该提供程序注册及启动原生辅助进程。此设置仅适用于该提供程序。其他工具仍可启动应用。

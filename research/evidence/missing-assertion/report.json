@@ -1,0 +1,18 @@
+{
+  "directory": ".",
+  "results": [
+    {
+      "width": 390,
+      "errors": [
+        "Missing final assertion"
+      ]
+    },
+    {
+      "width": 1440,
+      "errors": [
+        "Missing final assertion"
+      ]
+    }
+  ],
+  "passed": false
+}

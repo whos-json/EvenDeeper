@@ -9,6 +9,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
 import type { ZodType } from 'zod'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -60,6 +61,7 @@ export interface Config {
    * rejected.
    */
   allowParallelInProgress: boolean
+  continueUntilDone?: boolean
   /** Optional stale-list update reminder policy; disabled by default until opted in. */
   reminder?: ReminderConfig
 }
@@ -67,6 +69,7 @@ export interface Config {
 /** Schemastery configuration for the todo tool consumer. */
 export const Config: z<Config> = z.object({
   allowParallelInProgress: z.boolean().required(),
+  continueUntilDone: z.boolean(),
   reminder: z.object({
     enabled: z.boolean().default(false),
     intervalSteps: z.number()
@@ -158,7 +161,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   // turn/start (turn/end keeps the finished checklist visible); null before the
   // first write or after a later turn begins; every other event returns the
   // same state reference.
-  await ctx.sessionProjections.register<'todos', TodoItem[] | null>({
+  const checklist = await ctx.sessionProjections.register<'todos', TodoItem[] | null>({
     key: 'todos',
     stateSchema: todosProjectionSchema,
     init: () => null,
@@ -170,6 +173,32 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     wire: { viewSchema: todosProjectionSchema, view: state => state, summary: false },
     stateVersion: 2,
   })
+  if (config.continueUntilDone) {
+    // A stop attempt is distinct from an ordinary tool step. Only interrupt
+    // the former, and never enqueue another turn after cancellation.
+    const attempts = new WeakMap<object, { turn: number; remaining: number; stalls: number }>()
+    ctx.on('agent/turn-stopping', ({ agent, turn, signal }) => {
+      if (signal.aborted || !ctx.tools.get(TODO_WRITE_TOOL_NAME, agent)) return
+      const open = checklist.stateOf(agent.session)?.filter(item => item.status !== 'completed')
+      if (!open?.length) return
+      const last = attempts.get(agent)
+      const stalls = last?.turn === turn && open.length >= last.remaining ? last.stalls + 1 : 0
+      attempts.set(agent, { turn, remaining: open.length, stalls })
+      const text = (stalls >= 3
+        ? 'No further progress. Report the concrete blocker and unfinished tasks. Do not claim success.'
+        : 'Continue the current request. Execute and verify the remaining work before stopping. Update todo_write with the full list. Respect cancellation, scope and approvals. Never clear an unresolved task to exit.')
+        + '\nOpen tasks: ' + JSON.stringify(open.map(item => item.content)).slice(0, 8192)
+      agent.steer(createUserMessage({
+        content: [{ type: 'text', text }],
+        source: { kind: 'todo-reminder', form: 'snapshot', sections: [{ name: 'todo-reminder', text }] },
+      }))
+    })
+    ctx.on('agent/pre-step', ({ agent, turn }, next) => {
+      const state = attempts.get(agent)
+      if (state?.turn === turn && state.stalls >= 4) return Promise.resolve({ kind: 'reject' as const })
+      return next()
+    })
+  }
   ctx.tools.register(defineTool({
     name: TODO_WRITE_TOOL_NAME,
     host: 'independent',

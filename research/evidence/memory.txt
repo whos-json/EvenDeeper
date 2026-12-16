@@ -1,0 +1,8 @@
+ FAIL  |thread-safe| packages/context/agent-instructions/tests/agent-instructions.spec.ts > workspace context instruction discovery > follows a symlinked instruction file to its target content
+Error: EPERM: operation not permitted, symlink (local paths omitted)
+ FAIL  |thread-safe| packages/context/agent-instructions/tests/agent-instructions.spec.ts > workspace context instruction discovery > follows a symlinked instruction file through ctx.fs to its target content
+Error: EPERM: operation not permitted, symlink (local paths omitted)
+ FAIL  |thread-safe| packages/context/agent-instructions/tests/agent-instructions.spec.ts > dynamic nested workspace context injection > removes a previously loaded instruction file once it resolves to a directory through a symlink
+Error: EPERM: operation not permitted, symlink (local paths omitted)
+      Tests  3 failed | 204 passed | 1 skipped (208)
+   Duration  6.53s (transform 1.44s, setup 102ms, import 3.09s, tests 3.13s, environment 0ms)

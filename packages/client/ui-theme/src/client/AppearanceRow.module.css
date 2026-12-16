@@ -58,3 +58,4 @@
   background: var(--dsw-alias-appearance-selected-fill);
   border-color: var(--dsw-alias-appearance-selected-border);
 }
+.themeCube.selected { color: var(--even-accent); background: var(--even-wash); border-color: var(--even-accent); }

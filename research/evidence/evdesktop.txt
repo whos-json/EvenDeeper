@@ -1,0 +1,12 @@
+✓ 38 modules transformed.
+rendering chunks...
+computing gzip size...
+lib/welcome/Montserrat-OFL.txt          4.40 kB │ gzip:  1.98 kB
+lib/welcome/montserrat-light.woff2     61.55 kB
+lib/welcome/montserrat-regular.woff2   62.01 kB
+lib/welcome/montserrat-medium.woff2    62.15 kB
+lib/welcome/brand-font.css              0.55 kB │ gzip:  0.20 kB
+lib/welcome/design-platform.css        30.33 kB │ gzip:  4.14 kB
+lib/welcome/welcome.css                45.22 kB │ gzip:  6.27 kB
+lib/welcome/welcome.js                331.66 kB │ gzip: 96.09 kB
+✓ built in 727ms

@@ -32,6 +32,15 @@ vi.mock('../src/native-runtime.ts', () => ({ WindowsNativeRuntime: class {
 beforeEach(() => { vi.clearAllMocks(); native.host.mockReturnValue('windows'); native.prepare.mockResolvedValue(resolve('prepared-helper')); native.dispose.mockResolvedValue(undefined) })
 function owner() { const ctx = new Context(); onTestFinished(() => ctx.fiber.dispose()); return ctx }
 
+it.each(['config', 'environment'])('keeps Windows input unavailable during isolated checks via %s', async mode => {
+  vi.stubEnv('EVENDEEPER_BACKGROUND_ONLY', mode === 'environment' ? '1' : undefined)
+  onTestFinished(() => { vi.unstubAllEnvs() })
+  await apply(owner(), Config({ backgroundOnly: mode === 'config' }))
+  expect(native.host).not.toHaveBeenCalled()
+  expect(native.prepare).not.toHaveBeenCalled()
+  expect(native.install).not.toHaveBeenCalled()
+})
+
 it('rejects relative overrides before installing a native provider', async () => {
   await expect(apply(owner(), Config({ helperPath: 'relative.exe' }))).rejects.toThrow('must be absolute')
   expect(native.install).not.toHaveBeenCalled()

@@ -461,3 +461,10 @@
 .activity { display: flex; align-items: center; flex: none; }
 .activity:empty { display: none; }
 .activityExpanded { flex: 1; min-width: 0; }
+.card {
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l4), var(--even-shadow);
+  transition: box-shadow 150ms ease;
+}
+.card:focus-within {
+  box-shadow: 0 0 0 1px var(--even-accent), 0 0 0 4px color-mix(in srgb, var(--even-accent) 12%, transparent), var(--even-shadow);
+}

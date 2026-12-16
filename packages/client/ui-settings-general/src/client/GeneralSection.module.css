@@ -56,3 +56,6 @@
 .card > [data-slot='settings.general.group'] > [data-slot-item] > [data-slot] > [data-slot-error]:where(:not(:has(~ [data-slot-error], ~ [data-slot-item] > *))) {
   border-bottom: none;
 }
+.title { font-size: 23px; font-weight: 650; letter-spacing: -0.025em; }
+.groupTitle { color: var(--dsw-alias-label-secondary); font-size: 14px; font-weight: 600; }
+.card { box-shadow: var(--even-shadow); }

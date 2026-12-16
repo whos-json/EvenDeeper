@@ -6,6 +6,7 @@
  * @module @deepseek-ai/dsh-llm
  */
 
+import { stableTools } from './stable-tools.ts'
 import { Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
@@ -1105,12 +1106,13 @@ export class LlmRuntime extends TypertRemoteService {
       // Tool changes are logged on every route; the route's declared mode selects what it receives.
       const projectedTools = projectToolUpdates(projectedMessages, resolvedOptions.tools, modelInfo.toolUpdate, resolvedOptions.toolHistory)
       projectedMessages = projectedTools.messages
+      const orderedTools = stableTools(projectedTools.tools)
       let projectedOptions = resolvedOptions
-      if (projectedMessages !== resolvedOptions.messages || projectedTools.tools !== resolvedOptions.tools) {
+      if (projectedMessages !== resolvedOptions.messages || orderedTools !== resolvedOptions.tools) {
         projectedOptions = {
           ...resolvedOptions,
           messages: projectedMessages as RequestMessage[],
-          ...projectedTools.tools === undefined ? {} : { tools: projectedTools.tools as ToolSchema[] },
+          ...orderedTools === undefined ? {} : { tools: orderedTools as ToolSchema[] },
         }
         if (Object.isFrozen(resolvedOptions)) deepFreeze(projectedOptions)
       }

@@ -11,7 +11,7 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: 该助手为DeepSeek，由深度求索公司创造。
+              prefix: You are EvenDeeper.
               complete: true
               includeRuntimeContext: false
           - id: latest-reminder

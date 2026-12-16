@@ -15,11 +15,11 @@ import { brandString } from '@deepseek-ai/dsh-brand'
  * tool/call + tool/result session events AND the todo/write event the tool
  * appends. Only the model is mocked; the tool and the session log are real.
  */
-async function harness(adapter: MockAdapter): Promise<Context> {
+async function harness(adapter: MockAdapter, continueUntilDone = false): Promise<Context> {
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(AgentLoop, {})
-  await ctx.plugin(ToolTodo, { allowParallelInProgress: true })
+  await ctx.plugin(ToolTodo, { allowParallelInProgress: true, continueUntilDone })
   ctx.llm.registerAdapter(['mock'], adapter)
   return ctx
 }
@@ -99,4 +99,32 @@ describe('todo_write tool through the agent loop', () => {
       { content: 'step two', status: 'in_progress' },
     ])
   })
+})
+
+it('continues after a premature answer and stops once all tasks close', async () => {
+  const adapter = new MockAdapter([
+    toolCallResponse('c1', 'todo_write', { todos: [{ content: 'verify save', status: 'pending' }] }),
+    textResponse('Done too early'),
+    toolCallResponse('c2', 'todo_write', { todos: [{ content: 'verify save', status: 'completed' }] }),
+    textResponse('Verified'),
+  ])
+  const ctx = await harness(adapter, true)
+  const agent = await ctx.agentLoop.create(brandString<SessionId>('resume'), { provider: 'mock', model: 'mock' })
+  agent.followup(createUserMessage({ content: [{ type: 'text', text: 'fix save' }], source: { kind: 'user' } }))
+  await waitForIdle(ctx, agent)
+  expect(adapter.requests).toHaveLength(4)
+  expect(JSON.stringify(adapter.requests[2]?.messages)).toContain('Open tasks')
+  expect(findEvent(agent.session.snapshotEvents(), 'turn/end').data.reason.kind).toBe('completed')
+})
+
+it('blocks rather than claiming success when the model repeatedly stops without progress', async () => {
+  const adapter = new MockAdapter([
+    toolCallResponse('c1', 'todo_write', { todos: [{ content: 'verify save', status: 'pending' }] }),
+    ...Array.from({ length: 5 }, () => textResponse('Cannot proceed')),
+  ])
+  const ctx = await harness(adapter, true)
+  const agent = await ctx.agentLoop.create(brandString<SessionId>('blocked'), { provider: 'mock', model: 'mock' })
+  agent.followup(createUserMessage({ content: [{ type: 'text', text: 'fix save' }], source: { kind: 'user' } }))
+  await waitForIdle(ctx, agent)
+  expect(findEvent(agent.session.snapshotEvents(), 'turn/end').data.reason.kind).toBe('blocked')
 })

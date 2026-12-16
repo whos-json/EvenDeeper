@@ -157,3 +157,7 @@ Inspected results append to model history. Retaining an App, Window, or returned
 ### Dev Note
 
 None.
+
+### EvenDeeper background checks
+
+Set `backgroundOnly: true` on the Windows provider or set `EVENDEEPER_BACKGROUND_ONLY=1` before starting the host. Either option prevents provider registration and native helper startup. This setting covers only this provider. Other tools can still launch applications.

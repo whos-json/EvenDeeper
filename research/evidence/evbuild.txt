@@ -1,0 +1,12 @@
+ℹ [@deepseek-ai/dsh-client-ui-primitives/client] [CJS] lib\client.csv.js                                                                  1.40 kB │ gzip:  0.52 kB
+ℹ [@deepseek-ai/dsh-client-ui-primitives/client] [CJS] lib\client.html-derivative.js                                                      1.26 kB │ gzip:  0.64 kB
+ℹ [@deepseek-ai/dsh-client-ui-primitives/client] [CJS] 140 files, total: 17.05 MB
+[PLUGIN_TIMINGS] Your build spent significant time in plugins. Here is a breakdown:
+  - tsdown:deps (31%)
+  - dsh-css-modules-inline (11%)
+  - dsh-client-bundle-purity (11%)
+  - dsh-client-provided-external (10%)
+  - dsh-css-text-inline (9%)
+See https://rolldown.rs/options/checks#plugintimings for more details.
+
+✔ [@deepseek-ai/dsh-client-ui-primitives/client] Build complete in 8164ms
