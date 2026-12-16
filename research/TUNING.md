@@ -38,7 +38,8 @@ both failures are the same habit: it stops once its own tests pass, without goin
 
 - **failure:** on complex tasks the model spends its first 5–15 steps on glob/read just to find its way around (taskq read 15 files before the first edit).
 - **guess:** a compact ranked outline of files and top-level symbols up front saves those steps and tokens.
-- **change:** being built (`packages/context/repo-map`, overlay `repomap`).
+- **change:** `@deepseek-ai/dsh-repo-map`, off by default. a runtime-context entry listing git-tracked files ranked by how many other files import or mention them, with each file's top-level declarations (regex, no new dependency), cut to 4,000 chars (~1k tokens). rebuilt when a file tool sees a file change. overlay [repomap.patch.yml](uat/repomap.patch.yml), condition `repomap`. 12 tests. live check: the map was in the first request and picked up a new function after an edit.
+- **risk:** each refresh re-sends the whole runtime-context block (~2.9 KB in the live run); shell-written files aren't noticed until a file tool touches something.
 - **result:** pending.
 
 ## T3: sampling and thinking settings
