@@ -172,10 +172,9 @@ function decodeZstdFrames(raw) {
   for (let a = 0; a < starts.length - 1;) {
     let b = a + 1
     for (; b < starts.length; b++) {
-      try {
-        parts.push(zstdDecompressSync(raw.subarray(starts[a], starts[b])))
-        break
-      } catch (_incomplete) { /* frame continues past the next magic, or is the truncated tail */ }
+      let frame = null
+      try { frame = zstdDecompressSync(raw.subarray(starts[a], starts[b])) } catch (_incomplete) { /* frame continues past the next magic, or is the truncated tail */ }
+      if (frame) { parts.push(frame); break }
     }
     a = b
   }

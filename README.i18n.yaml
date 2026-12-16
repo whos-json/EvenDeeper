@@ -6,41 +6,104 @@
   en: 3c83d729816437b3
   zh: 3c83d729816437b3
 /evendeeper:
-  en: ce31a4ae7da65dd5
-  zh: 5a4a4b32bfd6e8bd
-/evendeeper/what-i-found:
-  en: 288e0c8bd710a0e5
-  zh: c83f242d06272835
-/evendeeper/what-i-changed:
-  en: 6aed47f538152cf6
-  zh: 3d6d87b49143d4db
-/evendeeper/benchmarks:
-  en: a4392a0372119a7f
-  zh: 73933966eb24a1c1
-/evendeeper/benchmarks/does-it-actually-behave-better-uat:
-  en: d404a045e923f352
-  zh: 093f11caa52797fb
-/evendeeper/benchmarks/a-harder-suite-not-run-yet:
-  en: d0847e8e80e2e3ca
-  zh: c1cad3a7694ca75c
-/evendeeper/benchmarks/did-sorting-tools-help-the-cache:
-  en: 6701195772484511
-  zh: 523e74a014031b12
-/evendeeper/benchmarks/bugs-i-hit-while-testing:
-  en: 3e44ea17cdec1ee1
-  zh: f79baaba66183bb0
-/evendeeper/benchmarks/would-the-browser-catch-a-broken-page:
-  en: be155479a38824a0
-  zh: 443612550431c218
-/evendeeper/benchmarks/can-i-move-it-to-another-pc:
-  en: 345850f87ad239f6
-  zh: f98807c30611c715
-/evendeeper/benchmarks/what-else-passed:
-  en: 1cf2d1052fca69ca
-  zh: a8f036de18d39f31
+  en: 9d70da7e68f43420
+  zh: 89954c6b94cf5ad2
+/evendeeper/tl-dr:
+  en: 830515993437df72
+  zh: 8b8e78d3bb528a7f
+/evendeeper/1-the-question:
+  en: ca77c73add6c9c85
+  zh: 726ced574637ce21
+/evendeeper/2-plot-twist-it-wasn-t-even-deepseek:
+  en: 53eab4b518a518bf
+  zh: bf9ecfde33724515
+/evendeeper/3-method:
+  en: 97d744a44e9b7448
+  zh: 2588edd7e9e8436f
+/evendeeper/4-what-i-changed:
+  en: 893a34faee235618
+  zh: 60e4550fa4282549
+/evendeeper/4-what-i-changed/finishing-the-job:
+  en: fbbf348bdd2fd2ec
+  zh: 102b93c36b9989a4
+/evendeeper/4-what-i-changed/not-breaking-things:
+  en: 3cfff270888d8a2f
+  zh: 8bbd26922feb73a9
+/evendeeper/4-what-i-changed/not-going-in-circles:
+  en: 83e0b6582d542288
+  zh: ab00ab3b0e871e30
+/evendeeper/4-what-i-changed/remembering:
+  en: f88332551d6ebc70
+  zh: 82ba2eba770e98c6
+/evendeeper/4-what-i-changed/small-model-traps:
+  en: c37cbd19acca33ed
+  zh: 420e4e7396504f6e
+/evendeeper/4-what-i-changed/habits-from-claude-code-s-system-prompt:
+  en: ed5b8dd42a74ea6b
+  zh: 19ac73534992ee9b
+/evendeeper/4-what-i-changed/the-app:
+  en: 069e00566835aaa5
+  zh: 11b26e248db57e49
+/evendeeper/4-what-i-changed/things-i-tried-and-took-back:
+  en: f06f6d54d7f71be7
+  zh: 363299eb469b093b
+/evendeeper/5-results:
+  en: 55c74a2465164fae
+  zh: 86356e2f2867c1d7
+/evendeeper/5-results/5-1-behaviour-uat-15-tasks-3-harnesses:
+  en: 4a364390ca46eb1f
+  zh: 523c1fd865818463
+/evendeeper/5-results/5-2-benchmark-shaped-tasks-12-tasks:
+  en: f9e1ead307d524e6
+  zh: 21830d9009f1d5f9
+/evendeeper/5-results/5-3-does-continuation-save-me-typing-keep-going:
+  en: 84d5355cca0089a5
+  zh: 3c189d609b694ab7
+/evendeeper/5-results/5-4-what-does-a-browser-check-actually-catch:
+  en: 9ba10cae292e7023
+  zh: 382ed237f52e998b
+/evendeeper/5-results/5-5-what-each-harness-actually-sends-the-model:
+  en: 4b6b619f2ad3e6f9
+  zh: f436ff5e23da38cc
+/evendeeper/5-results/5-6-tool-ordering-and-the-cache:
+  en: 58e629e6db55a161
+  zh: 8978b6e1ecec27e7
+/evendeeper/5-results/5-7-is-the-claude-code-comparison-even-clean:
+  en: 2eea1b32fc424479
+  zh: 8b017ec69036228b
+/evendeeper/5-results/5-8-live-checks-on-the-real-model:
+  en: 6f741c90895cf143
+  zh: f010327d86f12c71
+/evendeeper/5-results/5-9-overnight-soak-with-injected-faults:
+  en: dbfdb976d250c54b
+  zh: da9656f4217d72ce
+/evendeeper/5-results/5-10-claude-mode-first-runs:
+  en: 052027b24e04dcd9
+  zh: 6ce4c4d5c966cbe5
+/evendeeper/5-results/5-11-test-suites:
+  en: f846d14487bc4398
+  zh: 8d1025c3137fed52
+/evendeeper/5-results/5-12-what-hasn-t-run-yet:
+  en: f4829f7f40e19c81
+  zh: 66e062c59f610f83
+/evendeeper/6-things-that-surprised-me:
+  en: b66665f1be47b4d8
+  zh: 01e7406c24a18158
+/evendeeper/7-what-the-papers-say:
+  en: 245560ff2cf67ec9
+  zh: 93a10f775f16cd05
+/evendeeper/credits-where-the-ideas-came-from:
+  en: 2647fdf867713421
+  zh: a221f01f279bf6b1
+/evendeeper/8-limitations:
+  en: d7155d8992fb4428
+  zh: 792a882ed1783514
+/evendeeper/9-what-s-next:
+  en: cdbdd3545f9b355a
+  zh: b6b5ba9566ef6544
 /evendeeper/run-it:
-  en: b399db8f7e34cec2
-  zh: ad5528b83a7ce6cf
+  en: 05d60b46ea3d4a3c
+  zh: 657b4569511ebd6f
 /evendeeper/where-everything-lives:
-  en: 8c36cf0a4a80abd1
-  zh: 0f86b121c6f9684a
+  en: 117dd0c3be0ac196
+  zh: 175764b5bb2fa746

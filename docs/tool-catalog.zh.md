@@ -919,7 +919,7 @@ PTC 根注册表只向模型公开 run_code，并在生成的 TypeScript SDK 中
 
 ### `bash`
 
-执行 bash 命令（`bash -c`）并返回 stdout/stderr。每次调用都在新 shell 中运行；请传入 `workdir`，不要使用 `cd`。托管的 `$DSH_*` 变量公开当前 harness 环境信息。较长的输出会截断，只保留尾部；如可用，完整输出会保存到文件并报告其路径。请在参数中先提供 `description`，再提供 `command`。在任何删除或移动之前，请确认解析后的绝对目标路径正是预期路径；绝不要对未经检查的计算路径执行此类操作。未设置的变量会展开为空字符串，因此请用 `${VAR:?}` 保护此类路径中的变量。Git：绝不要使用交互式参数（`git rebase -i`、`git add -i`）或会打开编辑器的命令；用 `-m` 或 heredoc 传递提交信息，GitHub 操作（pull request、issue、API）使用 `gh`。命令可能在文件沙箱中运行；被阻止的文件操作报告为 `[sandbox: file access denied under <mode> mode]`，这是策略拒绝：请勿换一种方式重试。
+执行 bash 命令（`bash -c`）并返回 stdout/stderr。在 Windows 上它是 Git Bash：使用 POSIX 语法，用 `/dev/null` 代替 `NUL`，驱动器路径写作 `C:/...` 或 `/c/...`。每次调用都在新 shell 中运行；请传入 `workdir`，不要使用 `cd`。托管的 `$DSH_*` 变量公开当前 harness 环境信息。较长的输出会截断，只保留尾部；如可用，完整输出会保存到文件并报告其路径。请在参数中先提供 `description`，再提供 `command`。在任何删除或移动之前，请确认解析后的绝对目标路径正是预期路径；绝不要对未经检查的计算路径执行此类操作。未设置的变量会展开为空字符串，因此请用 `${VAR:?}` 保护此类路径中的变量。Git：绝不要使用交互式参数（`git rebase -i`、`git add -i`）或会打开编辑器的命令；用 `-m` 或 heredoc 传递提交信息，GitHub 操作（pull request、issue、API）使用 `gh`。命令可能在文件沙箱中运行；被阻止的文件操作报告为 `[sandbox: file access denied under <mode> mode]`，这是策略拒绝：请勿换一种方式重试。
 
 ```json
 {

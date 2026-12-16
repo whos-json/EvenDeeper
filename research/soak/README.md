@@ -1,5 +1,7 @@
 # soak runs
 
+English | [中文](README.zh.md)
+
 **can an unattended run survive the model server going away?**
 
 the [claude vs dsh forensics](../forensics/claude-vs-dsh.md) had runs dying on basalt outages: 62 refused-connection retries across the long project and turns that just ended. the old default retry policy gave up after five retries with at most 10s between them, so roughly 15–30 seconds of outage killed a turn. that's fine for a flaky request. it's not fine for "i restarted the model server while the overnight run was going".

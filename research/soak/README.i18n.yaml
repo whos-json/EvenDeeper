@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write research/soak/README.md
+/soak-runs:
+  en: ce6353cd5900345d
+  zh: 5d4f9fa34a46b06a
+/soak-runs/what-changed-in-the-harness:
+  en: 7032ca6ec04ee2a0
+  zh: dd5d0952440a3e86
+/soak-runs/session-auto-resume-on-desktop:
+  en: 42afbb2555b7d56f
+  zh: 5164f13133319b54
+/soak-runs/the-harness:
+  en: 1cd7532c38306aef
+  zh: 10bfd721f248f2e1
+/soak-runs/results:
+  en: abce82b59bba6693
+  zh: d3b2289e793a6952
+/soak-runs/what-went-wrong-honestly:
+  en: 038ab168c2e284bc
+  zh: fde1d51eb7228bb4

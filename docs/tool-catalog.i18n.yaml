@@ -111,8 +111,8 @@
   en: 408ff0a5189bd7ec
   zh: 408ff0a5189bd7ec
 /tool-schema-catalog/deepseek-ai-dsh-tool-bash/bash:
-  en: e06cdcaf38406fcb
-  zh: 491d708f0d55fce4
+  en: 9dedc321fc37127e
+  zh: 0d91f4649fdb416d
 /tool-schema-catalog/deepseek-ai-dsh-tool-document:
   en: aa478f8af83beda6
   zh: aa478f8af83beda6
@@ -135,8 +135,8 @@
   en: b222fc05f3f8ee4a
   zh: b222fc05f3f8ee4a
 /tool-schema-catalog/deepseek-ai-dsh-tool-pwsh/pwsh:
-  en: 00489572a7e8cb3e
-  zh: c0ecb3909392ee89
+  en: 54e338167d60283d
+  zh: 541ada7a21ca3068
 /tool-schema-catalog/deepseek-ai-dsh-tool-cordis:
   en: 76c7c62f9029b6f5
   zh: 76c7c62f9029b6f5
@@ -177,8 +177,8 @@
   en: f6f7a1140066ce04
   zh: d528e01a0939795a
 /tool-schema-catalog/deepseek-ai-dsh-tool-fs/write:
-  en: 7f2a1de1e6796543
-  zh: c17622849cf3f47b
+  en: 4fd5f4e624b23a6f
+  zh: c6a3b4582d835079
 /tool-schema-catalog/deepseek-ai-dsh-tool-fs-search:
   en: 703fea005ce84c50
   zh: 703fea005ce84c50
@@ -186,8 +186,8 @@
   en: 3ba734ba7852cdd5
   zh: c6ce31ff2c195520
 /tool-schema-catalog/deepseek-ai-dsh-tool-fs-search/grep:
-  en: 94f9f3628410e6da
-  zh: b160926d39f0eff3
+  en: b4edabfd3b85fa40
+  zh: 75546727f39a3072
 /tool-schema-catalog/deepseek-ai-dsh-tool-exec-host:
   en: 855071f3adac8dec
   zh: 855071f3adac8dec
@@ -360,8 +360,8 @@
   en: dea62d26fb18ff68
   zh: dea62d26fb18ff68
 /tool-schema-catalog/deepseek-ai-dsh-tool-todo/todo-write:
-  en: 5cc19600afcd3e98
-  zh: 3740c4a584cde8a5
+  en: c9ed1a25c043adb8
+  zh: 5d8478c35ffe08ff
 /tool-schema-catalog/deepseek-ai-dsh-experimental-tool-worktree:
   en: d5f5679abe86e316
   zh: d5f5679abe86e316
