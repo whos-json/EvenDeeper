@@ -1,0 +1,7 @@
+# UAT overlay: a local SearXNG (http://127.0.0.1:8888, JSON format enabled) as the search provider, so web_search and
+# web_research run live without any API key. Start SearXNG first (see research/SEARXNG.md).
+- id: web-search-open
+  name: '@deepseek-ai/dsh-web-search-open'
+  config:
+    searxng:
+      baseUrl: http://127.0.0.1:8888
