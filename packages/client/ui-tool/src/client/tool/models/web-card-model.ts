@@ -8,10 +8,11 @@ type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : n
 /** Web-card data owned by the presenter; render sites add localized labels and classes. */
 export type WebCardModelProps = DistributiveOmit<WebBlockProps, 'labels' | 'className'>
 
-function validWebCall(block: ToolCallBlock): 'web_search' | 'web_fetch' | null {
+function validWebCall(block: ToolCallBlock): 'web_search' | 'web_research' | 'web_fetch' | null {
   const call = parsedToolCall(block)
   if (call === null) return null
-  if (call.name === 'web_search') {
+  if (call.name === 'web_research' && (typeof call.args.question !== 'string' || call.args.question.trim() === '')) return null
+  if (call.name === 'web_search' || call.name === 'web_research') {
     const { queries } = call.args
     if (!Array.isArray(queries) || queries.length === 0) return null
     return queries.every(query => typeof query === 'string' && query.trim() !== '') ? call.name : null
@@ -61,7 +62,7 @@ export function webCardModel(block: ToolCallBlock): WebCardModelProps | null {
   if (tool === null || typeof block.meta !== 'object' || block.meta === null || Array.isArray(block.meta)) return null
   const meta = block.meta as Record<string, unknown>
   if (typeof meta.truncated !== 'boolean') return null
-  if (tool === 'web_search') {
+  if (tool === 'web_search' || tool === 'web_research') {
     const sources = webSources(meta.sources)
     if (sources === null || (meta.answer !== undefined && typeof meta.answer !== 'string')) return null
     return {
@@ -79,6 +80,17 @@ export function webCardModel(block: ToolCallBlock): WebCardModelProps | null {
     statusCode: meta.statusCode,
     truncated: meta.truncated,
   }
+}
+
+/**
+ * Read the sites a settled web_research call searched from its persisted metadata.
+ * @param block - running or settled Tool block.
+ * @returns the sites, read ones first, or null for another tool, a running or failed call, or malformed metadata.
+ */
+export function researchHosts(block: ToolCallBlock): string[] | null {
+  if (!('kind' in block) || webCardModel(block) === null || parsedToolCall(block)?.name !== 'web_research') return null
+  const { hosts } = block.meta as Record<string, unknown>
+  return Array.isArray(hosts) && hosts.every(host => typeof host === 'string') ? hosts : null
 }
 
 /**

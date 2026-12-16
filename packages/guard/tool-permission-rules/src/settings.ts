@@ -30,7 +30,7 @@ const CLAUDE_TOOLS: Readonly<Record<string, readonly string[]>> = {
   grep: ['grep'],
   glob: ['glob'],
   webfetch: ['web_fetch'],
-  websearch: ['web_search'],
+  websearch: ['web_search', 'web_research'],
 }
 
 /**

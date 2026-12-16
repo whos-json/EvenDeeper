@@ -304,7 +304,7 @@ export const SEARCH_SETUP_GUIDANCE = 'No web search provider is configured. Tell
  * @param error - the search failure.
  * @returns the error to throw.
  */
-function withSetupGuidance(error: unknown): unknown {
+export function withSetupGuidance(error: unknown): unknown {
   if (!(error instanceof WebError) || error.code !== 'WEB_PROVIDER_UNAVAILABLE') return error
   return new WebError(`${error.message}. ${SEARCH_SETUP_GUIDANCE}`, 'WEB_PROVIDER_UNAVAILABLE', { cause: error })
 }

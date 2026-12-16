@@ -80,7 +80,7 @@ export interface Config {
 
 /** Calls read-only mode admits by default: reads, searches, read-only inspection commands, and the plan exit. */
 export const DEFAULT_READ_ONLY_ALLOW: readonly string[] = [
-  'read', 'read_image', 'glob', 'grep', 'lsp', 'web_fetch', 'web_search', 'job_list', 'job_output', 'skill',
+  'read', 'read_image', 'glob', 'grep', 'lsp', 'web_fetch', 'web_search', 'web_research', 'job_list', 'job_output', 'skill',
   'exit_plan_mode', 'ask_user_question',
   ...['ls', 'cat', 'head', 'tail', 'wc', 'pwd', 'echo', 'which', 'type', 'file', 'stat', 'du', 'df', 'grep', 'diff', 'cmp', 'basename', 'dirname', 'realpath',
     'git status', 'git log', 'git diff', 'git show', 'git blame', 'git ls-files', 'git rev-parse', 'git branch --show-current', 'git remote -v']

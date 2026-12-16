@@ -1,0 +1,30 @@
+/* A wrapping chip row indented under the tool row, behind a thin guide line at the icon column. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px 6px;
+  padding: 2px 0 2px 14px;
+  list-style: none;
+  border-left: 1px solid var(--dsw-alias-border-l2);
+}
+
+/* A fully rounded capsule on the raised module fill, which stays distinct from the page in both themes. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.icon {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}

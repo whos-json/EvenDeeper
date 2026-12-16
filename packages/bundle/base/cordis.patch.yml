@@ -555,9 +555,11 @@
           failureRepeats: 3
         escalate: true
 
-    # The shared base enables the stable model-facing web_search and web_fetch
-    # tools. The Web app disables this host row and composes both tools per agent
-    # preset; products with a stricter network policy override tool-web. Search
+    # The shared base enables the stable model-facing web_search, web_fetch and
+    # web_research tools. web_research fans each query out to the selected search
+    # provider plus every configured non-DeepSeek one, then reads the top pages
+    # through the same fetch provider. The Web app disables this host row and
+    # composes the tools per agent preset; products with a stricter network policy override tool-web. Search
     # composes no fixed provider, so dsh-web selects per model provider route:
     # legacy Messages search (deepseek-official) for a conversation on a DeepSeek
     # model route, because DeepSeek makes no per-search charge for it; on every

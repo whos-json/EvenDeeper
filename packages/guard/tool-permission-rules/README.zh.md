@@ -84,7 +84,7 @@ base bundle 为破坏性和外部命令提供 `bash` 与 `pwsh` 两种形式的�
 
 ### 只读模式
 
-设置 `readOnly.when: plan-mode` 时，guard 为调用方 Agent 读取 `ctx.planMode`，在计划模式激活期间执行只读模式。没有计划模式服务时不执行任何限制，因为没有 Agent 能进入计划模式。设置 `when: always` 时，插件作用域内的每次调用都是只读的。将插件挂载到探索型 agent preset 的作用域内，即可让该 Agent 只读。默认 `readOnly.allow` 放行 `read`、`read_image`、`glob`、`grep`、`lsp`、`web_fetch`、`web_search`、`job_list`、`job_output`、`skill`、`exit_plan_mode` 和 `ask_user_question`。它还放行列出的只读 `bash` 与 `pwsh` 检查命令，例如 `ls`、`cat`、`git status`、`git diff`、`Get-ChildItem` 和 `Select-String`，并施加与允许规则相同的 Shell 筛查。委派工具不在其中，因此只读 Agent 无法把写操作交给子 Agent。
+设置 `readOnly.when: plan-mode` 时，guard 为调用方 Agent 读取 `ctx.planMode`，在计划模式激活期间执行只读模式。没有计划模式服务时不执行任何限制，因为没有 Agent 能进入计划模式。设置 `when: always` 时，插件作用域内的每次调用都是只读的。将插件挂载到探索型 agent preset 的作用域内，即可让该 Agent 只读。默认 `readOnly.allow` 放行 `read`、`read_image`、`glob`、`grep`、`lsp`、`web_fetch`、`web_search`、`web_research`、`job_list`、`job_output`、`skill`、`exit_plan_mode` 和 `ask_user_question`。它还放行列出的只读 `bash` 与 `pwsh` 检查命令，例如 `ls`、`cat`、`git status`、`git diff`、`Get-ChildItem` 和 `Select-String`，并施加与允许规则相同的 Shell 筛查。委派工具不在其中，因此只读 Agent 无法把写操作交给子 Agent。
 
 -----
 

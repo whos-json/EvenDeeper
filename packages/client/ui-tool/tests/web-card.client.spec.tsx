@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ToolCallOwnerProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { IconGlobeOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { webCardModel, webFetchHref } from '../src/client/tool/models/web-card-model.ts'
+import { researchHosts, webCardModel, webFetchHref } from '../src/client/tool/models/web-card-model.ts'
 import { GenericToolCard } from '../src/client/tool/toolviews/GenericToolCard.tsx'
 import { WebRow, webToolview } from '../src/client/tool/toolviews/web-row.tsx'
 import { contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -288,7 +288,7 @@ describe('chat row web body', () => {
 })
 
 describe('web toolview registration', () => {
-  it('registers one WebRow under both web_search and web_fetch', () => {
+  it('registers one WebRow under web_search, web_research and web_fetch', () => {
     const registered: { key: string; locale: unknown; component: unknown }[] = []
     const ctx = {
       slots: {
@@ -303,12 +303,52 @@ describe('web toolview registration', () => {
       },
     } as unknown as import('@deepseek-ai/cordis').Context
     webToolview.apply(ctx)
-    expect(registered.map(r => r.key)).toEqual(['web_search', 'web_fetch'])
-    // Both keys claim the conversation locale seat ToolRow's body copy needs.
-    expect(registered.map(r => r.locale)).toEqual(['conversation', 'conversation'])
+    expect(registered.map(r => r.key)).toEqual(['web_search', 'web_research', 'web_fetch'])
+    // Every key claims the conversation locale seat ToolRow's body copy needs.
+    expect(registered.map(r => r.locale)).toEqual(['conversation', 'conversation', 'conversation'])
     // One component under both keys, not two thin rows.
     expect(registered[0]?.component).toBe(WebRow)
     expect(registered[1]?.component).toBe(WebRow)
     expect(webToolview.inject).toEqual(['slots'])
+  })
+})
+
+describe('web_research row', () => {
+  const RESEARCH_ARGS = '{"question":"how do basalt columns form","queries":["basalt columns","columnar jointing"]}'
+  const hosts = Array.from({ length: 15 }, (_, i) => `site${i + 1}.test`)
+  const settledResearch = (over?: Partial<ToolResultNode>): ToolResultNode => settledSearch({
+    call: { name: 'web_research', argsRaw: RESEARCH_ARGS }, name: 'web_research',
+    meta: { truncated: false, sources: [{ url: 'https://site1.test/a', title: 'A' }], hosts }, ...over,
+  })
+  // WebRow reads only the owner slice and `t`; `never` stands in for the unused standard kit.
+  const props = (block: StartedToolCall | ToolResultNode): Parameters<typeof WebRow>[0] => ({
+    useDisclosure, callId: block.callId, toolName: 'web_research',
+    ...('kind' in block ? { phase: 'result' as const, block } : { phase: block.phase, block }), t,
+  } as never)
+
+  it('reads the searched sites only from a settled research call with valid metadata', () => {
+    expect(researchHosts(settledResearch())).toEqual(hosts)
+    expect(researchHosts(settledSearch())).toBeNull()
+    expect(researchHosts(settledResearch({ meta: { truncated: false, sources: [], hosts: [1] } }))).toBeNull()
+    expect(researchHosts(settledResearch({ call: { name: 'web_research', argsRaw: '{"question":" ","queries":["q"]}' } }))).toBeNull()
+    expect(webCardModel(settledResearch())).toMatchObject({ kind: 'search', sources: [{ url: 'https://site1.test/a', title: 'A' }] })
+  })
+
+  it('titles a settled call by its site count and folds all but seven sites into one chip', () => {
+    const view = render(<WebRow {...props(settledResearch())} useContextMenu={contextMenuHook()} />)
+    expect(view.getByText('已搜索 15 个网站')).toBeTruthy()
+    const chips = view.getByRole('list', { name: '已搜索的网站' }).querySelectorAll('li')
+    expect([...chips].map(chip => chip.textContent)).toEqual([...hosts.slice(0, 7), '另外 8 个'])
+  })
+
+  it('shows every site when only one would fold, and no chips while running', () => {
+    const eight = hosts.slice(0, 8)
+    const block = settledResearch({ meta: { truncated: false, sources: [], hosts: eight } })
+    const view = render(<WebRow {...props(block)} useContextMenu={contextMenuHook()} />)
+    expect([...view.getByRole('list').querySelectorAll('li')].map(chip => chip.textContent)).toEqual(eight)
+    cleanup()
+    const running = render(<WebRow {...props({ ...runningSearch({ name: 'web_research', argsRaw: RESEARCH_ARGS }) })} useContextMenu={contextMenuHook()} />)
+    expect(running.getByText('正在搜索网页')).toBeTruthy()
+    expect(running.queryByRole('list')).toBeNull()
   })
 })

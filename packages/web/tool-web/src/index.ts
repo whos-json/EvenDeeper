@@ -1,5 +1,5 @@
 /**
- * Model-facing `web_search` and `web_fetch` tools over `ctx.web`. This package owns schemas,
+ * Model-facing `web_search`, `web_fetch` and `web_research` tools over `ctx.web`. This package owns schemas,
  * validation, prompt guidance, limits, and presentation, never concrete providers. Enablement
  * controls tool registration; an enabled tool remains visible when its provider is unavailable
  * and fails with a structured error at execution time. An Agent sees `web_search` or `web_fetch`
@@ -15,11 +15,14 @@ import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-web'
 import { applyWebSearchTool, WEB_SEARCH_MAX_QUERIES, WEB_SEARCH_MAX_RESULTS, WEB_SEARCH_SUMMARY_MAX_CHARS } from './search.ts'
 import { applyWebFetchTool } from './fetch.ts'
+import { applyWebResearchTool, WEB_RESEARCH_DEFAULTS } from './research.ts'
 
 export { WEB_SEARCH_MAX_QUERIES, WEB_SEARCH_MAX_RESULTS, applyWebSearchTool, formatSearchOutput, presentSearchCall, presentSearchResult, searchMetaFromValue, searchMetaFromResult } from './search.ts'
 export type { WebSearchMeta } from './search.ts'
 export { applyWebFetchTool, formatFetchOutput, pageFetchResult, parseFetchArgs, presentFetchCall, presentFetchResult, fetchMetaFromValue, fetchMetaFromResult } from './fetch.ts'
 export type { ParsedFetchArgs, WebFetchArgs, WebFetchFormat, WebFetchMeta, WebFetchOutput, WebFetchPage, WebFetchPaging } from './fetch.ts'
+export { WEB_RESEARCH_DEFAULTS, applyWebResearchTool, bm25Scores, formatResearchOutput, normalizeUrl, parseResearchArgs, presentResearchCall, presentResearchResult, rankCandidates, researchMetaFromValue, runResearch, selectPassages, siteOf, splitPassages, tokenize } from './research.ts'
+export type { ResearchCandidate, ResearchHit, ResearchIO, ResearchLimits, WebResearchArgs, WebResearchOutput, WebResearchSource } from './research.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'tool-web'
@@ -29,6 +32,9 @@ export const inject = ['tools', 'web', 'systemPrompt', 'agents']
 
 /** Default cooperative tool-call timeout budget (ms) for the web tools. */
 export const DEFAULT_WEB_TOOL_TIMEOUT_MS = 30_000
+
+/** Default cooperative tool-call timeout budget (ms) for `web_research`, which searches and then reads pages. */
+export const DEFAULT_WEB_RESEARCH_TIMEOUT_MS = 60_000
 
 /** Default cap on one complete `web_fetch` output, including header and footer. */
 export const DEFAULT_FETCH_MAX_OUTPUT_CHARS = 200_000
@@ -45,7 +51,7 @@ export const DEFAULT_FETCH_MAX_LENGTH = 50_000
  */
 export const DEFAULT_FETCH_MAX_SOURCE_CHARS = 1_000_000
 
-/** Plugin config: which web tools to register, search bounds, per-tool budgets, and the fetch output cap. */
+/** Plugin config: which web tools to register, search and research bounds, per-tool budgets, and the fetch output cap. */
 export interface Config {
   /** Register `web_search`. Defaults to true. */
   search?: boolean
@@ -69,6 +75,26 @@ export interface Config {
   fetchMaxLength?: number
   /** Cap on source characters rendered synchronously before paging. Defaults to 1000000. */
   fetchMaxSourceChars?: number
+  /** Register `web_research`. Defaults to true. */
+  research?: boolean
+  /** Upper bound on queries accepted by one `web_research` call. Defaults to 8. */
+  researchMaxQueries?: number
+  /** Sources requested from each search provider for each `web_research` query. Defaults to 8. */
+  researchResultsPerQuery?: number
+  /** Pages one `web_research` call reads. Defaults to 12. */
+  researchReadPages?: number
+  /** Pages one `web_research` call reads at once. Defaults to 6. */
+  researchConcurrency?: number
+  /** Budget (ms) for reading one page in `web_research`; a slower page counts as failed. Defaults to 10000. */
+  researchPageTimeoutMs?: number
+  /** Ranked results kept from one site in `web_research`. Defaults to 2. */
+  researchPerDomain?: number
+  /** Total passage characters one `web_research` call returns. Defaults to 8000. */
+  researchPassageBudgetChars?: number
+  /** Passages one `web_research` call returns from one source. Defaults to 3. */
+  researchPassagesPerSource?: number
+  /** Cooperative timeout budget (ms) for `web_research`. Defaults to 60000. */
+  researchTimeoutMs?: number
 }
 
 export const Config: z<Config> = z.object({
@@ -83,6 +109,16 @@ export const Config: z<Config> = z.object({
   fetchDefaultMaxLength: z.number().default(DEFAULT_FETCH_DEFAULT_MAX_LENGTH),
   fetchMaxLength: z.number().default(DEFAULT_FETCH_MAX_LENGTH),
   fetchMaxSourceChars: z.number().default(DEFAULT_FETCH_MAX_SOURCE_CHARS),
+  research: z.boolean().default(true),
+  researchMaxQueries: z.number().default(WEB_RESEARCH_DEFAULTS.maxQueries),
+  researchResultsPerQuery: z.number().default(WEB_RESEARCH_DEFAULTS.resultsPerQuery),
+  researchReadPages: z.number().default(WEB_RESEARCH_DEFAULTS.readPages),
+  researchConcurrency: z.number().default(WEB_RESEARCH_DEFAULTS.concurrency),
+  researchPageTimeoutMs: z.number().default(WEB_RESEARCH_DEFAULTS.pageTimeoutMs),
+  researchPerDomain: z.number().default(WEB_RESEARCH_DEFAULTS.perDomain),
+  researchPassageBudgetChars: z.number().default(WEB_RESEARCH_DEFAULTS.passageBudgetChars),
+  researchPassagesPerSource: z.number().default(WEB_RESEARCH_DEFAULTS.passagesPerSource),
+  researchTimeoutMs: z.number().default(DEFAULT_WEB_RESEARCH_TIMEOUT_MS),
 })
 
 /** Complete config after schemastery applies every field default. */
@@ -117,7 +153,24 @@ export function apply(ctx: Context, config: Config): void {
   assertPositiveInteger('fetchMaxLength', resolved.fetchMaxLength)
   assertPositiveInteger('fetchMaxSourceChars', resolved.fetchMaxSourceChars)
   if (resolved.fetchDefaultMaxLength > resolved.fetchMaxLength) throw /* plain-error: invalid plugin config at load, like assertPositiveInteger. */ new Error('tool-web: fetchDefaultMaxLength must not exceed fetchMaxLength')
-  // Search registers first so the declared tool order stays search, then fetch.
+  for (const field of ['researchMaxQueries', 'researchResultsPerQuery', 'researchReadPages', 'researchConcurrency', 'researchPageTimeoutMs',
+    'researchPerDomain', 'researchPassageBudgetChars', 'researchPassagesPerSource', 'researchTimeoutMs'] as const) {
+    assertPositiveInteger(field, resolved[field])
+  }
+  // Research registers first so the declared tool order stays research, search, then fetch.
+  if (resolved.research) {
+    applyWebResearchTool(ctx, {
+      maxQueries: resolved.researchMaxQueries,
+      resultsPerQuery: resolved.researchResultsPerQuery,
+      readPages: resolved.researchReadPages,
+      concurrency: resolved.researchConcurrency,
+      pageTimeoutMs: resolved.researchPageTimeoutMs,
+      perDomain: resolved.researchPerDomain,
+      passageBudgetChars: resolved.researchPassageBudgetChars,
+      passagesPerSource: resolved.researchPassagesPerSource,
+      maxSourceChars: resolved.fetchMaxSourceChars,
+    }, resolved.researchTimeoutMs)
+  }
   let fetchTools: AgentToolRegistry | undefined
   if (resolved.search) {
     applyWebSearchTool(

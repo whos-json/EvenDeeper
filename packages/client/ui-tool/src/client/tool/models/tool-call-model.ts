@@ -56,6 +56,7 @@ const TOOL_VARIANTS: Record<string, ToolRowVariant> = {
   read_image: 'read',
   web_fetch: 'read',
   web_search: 'search',
+  web_research: 'search',
   grep: 'search',
   glob: 'search',
   write: 'write',

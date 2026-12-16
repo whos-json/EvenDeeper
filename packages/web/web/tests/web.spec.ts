@@ -458,3 +458,55 @@ describe('live provider selection', () => {
     } finally { await ctx.fiber.dispose() }
   })
 })
+
+describe('WebRuntime searchAll fan-out', () => {
+  /** Ids of the providers whose results searchAll returned. */
+  async function providersOf(web: WebRuntime, request: WebSearchRequest): Promise<string[]> {
+    return (await web.searchAll(request)).map(entry => entry.provider)
+  }
+
+  it('adds every usable non-DeepSeek provider to the one search() selects, but no unselected DeepSeek provider', async () => {
+    const { web } = await mountWeb()
+    web.registerSearchProvider(makeSearchProvider('deepseek-search-api', available, () => Promise.resolve(searchResult('api'))))
+    web.registerSearchProvider(makeSearchProvider('deepseek-official', available, () => Promise.resolve(searchResult('messages'))))
+    web.registerSearchProvider(makeSearchProvider('searxng', available, () => Promise.resolve(searchResult('searxng'))))
+    web.registerSearchProvider(makeSearchProvider('brave', available, () => Promise.resolve(searchResult('brave'))))
+    web.registerSearchProvider(makeSearchProvider('tavily', unavailable, () => Promise.resolve(searchResult('tavily'))))
+    expect(await providersOf(web, { query: 'q', llmProvider: 'deepseek-official' })).toEqual(['deepseek-official', 'searxng', 'brave'])
+    // Two independent providers make search() pick the Search API; the fan-out keeps it and adds both.
+    expect(await providersOf(web, { query: 'q', llmProvider: 'local' })).toEqual(['deepseek-search-api', 'searxng', 'brave'])
+  })
+
+  it('skips a provider whose ready() answers false or rejects', async () => {
+    const { web } = await mountWeb()
+    web.registerSearchProvider(makeSearchProvider('searxng', available, () => Promise.resolve(searchResult('searxng'))))
+    web.registerSearchProvider({ ...makeSearchProvider('brave', available, () => Promise.resolve(searchResult('brave'))), ready: () => Promise.resolve(false) })
+    web.registerSearchProvider({ ...makeSearchProvider('tavily', available, () => Promise.resolve(searchResult('tavily'))), ready: () => Promise.reject(new Error('x')) })
+    expect(await providersOf(web, { query: 'q' })).toEqual(['searxng'])
+  })
+
+  it('runs only the configured provider', async () => {
+    const { web } = await mountWeb({ searchProvider: 'brave' })
+    web.registerSearchProvider(makeSearchProvider('searxng', available, () => Promise.resolve(searchResult('searxng'))))
+    web.registerSearchProvider(makeSearchProvider('brave', available, () => Promise.resolve(searchResult('brave'))))
+    expect(await providersOf(web, { query: 'q' })).toEqual(['brave'])
+  })
+
+  it('drops a failed provider, caps each result, and rethrows only when every provider fails', async () => {
+    const { web } = await mountWeb()
+    web.registerSearchProvider(makeSearchProvider('searxng', available, () => Promise.reject(new Error('down'))))
+    web.registerSearchProvider(makeSearchProvider('brave', available, () => Promise.resolve(
+      searchResult('brave', { sources: [{ url: 'https://a' }, { url: 'https://b' }] }),
+    )))
+    const results = await web.searchAll({ query: 'q', maxResults: 1 })
+    expect(results.map(entry => [entry.provider, entry.result.sources, entry.result.truncated])).toEqual([['brave', [{ url: 'https://a' }], true]])
+    const lone = await mountWeb()
+    lone.web.registerSearchProvider(makeSearchProvider('searxng', available, () => Promise.reject(new Error('down'))))
+    await expect(lone.web.searchAll({ query: 'q' })).rejects.toThrow('down')
+  })
+
+  it('throws the selection failure when no provider is usable', async () => {
+    const { web } = await mountWeb()
+    await expect(web.searchAll({ query: 'q' })).rejects.toThrow(expect.objectContaining({ code: 'WEB_PROVIDER_UNAVAILABLE' }))
+  })
+})

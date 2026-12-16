@@ -6505,6 +6505,12 @@ export interface StopGateConfig {
    * ran after it; defaults to true.
    */
   checks?: boolean
+  /**
+   * Whether the first stop of a substantial change turn (two or more files changed, or a request of
+   * 300+ characters) asks once for a requirements re-check against the request and any
+   * spec it names; defaults to false.
+   */
+  review?: boolean
   /** Gate reminders per turn before the stop is allowed; defaults to 1. */
   maxRetries?: number
   /** Milliseconds one parse child may run before it is skipped; defaults to 5000. */
@@ -6522,7 +6528,7 @@ export interface StopGateConfig {
 - `source`: [`packages/web/tool-web/src/index.ts`](../packages/web/tool-web/src/index.ts)
 
 ```ts config-catalog
-/** Plugin config: which web tools to register, search bounds, per-tool budgets, and the fetch output cap. */
+/** Plugin config: which web tools to register, search and research bounds, per-tool budgets, and the fetch output cap. */
 export interface Config {
   /** Register `web_search`. Defaults to true. */
   search?: boolean
@@ -6546,6 +6552,26 @@ export interface Config {
   fetchMaxLength?: number
   /** Cap on source characters rendered synchronously before paging. Defaults to 1000000. */
   fetchMaxSourceChars?: number
+  /** Register `web_research`. Defaults to true. */
+  research?: boolean
+  /** Upper bound on queries accepted by one `web_research` call. Defaults to 8. */
+  researchMaxQueries?: number
+  /** Sources requested from each search provider for each `web_research` query. Defaults to 8. */
+  researchResultsPerQuery?: number
+  /** Pages one `web_research` call reads. Defaults to 12. */
+  researchReadPages?: number
+  /** Pages one `web_research` call reads at once. Defaults to 6. */
+  researchConcurrency?: number
+  /** Budget (ms) for reading one page in `web_research`; a slower page counts as failed. Defaults to 10000. */
+  researchPageTimeoutMs?: number
+  /** Ranked results kept from one site in `web_research`. Defaults to 2. */
+  researchPerDomain?: number
+  /** Total passage characters one `web_research` call returns. Defaults to 8000. */
+  researchPassageBudgetChars?: number
+  /** Passages one `web_research` call returns from one source. Defaults to 3. */
+  researchPassagesPerSource?: number
+  /** Cooperative timeout budget (ms) for `web_research`. Defaults to 60000. */
+  researchTimeoutMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-web -->

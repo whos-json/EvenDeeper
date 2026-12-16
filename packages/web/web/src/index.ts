@@ -217,6 +217,45 @@ export class WebRuntime extends TypertRemoteService {
   }
 
   /**
+   * Run one search through several providers at once for a wider result pool. A configured
+   * `searchProvider` pins the search to that provider alone, as `search()` does. Otherwise the
+   * search runs through the provider `search()` selects plus every other usable non-DeepSeek
+   * provider whose `ready()` answers true, so it reaches only providers an operator configured and
+   * never adds a billed DeepSeek search the route would not select. Providers run concurrently and
+   * each result is capped to `request.maxResults`; a failed provider is dropped while another succeeds.
+   * @param request - the query, the optional per-provider result limit, and the route of the model request.
+   * @param signal - optional cancellation signal forwarded to every provider.
+   * @returns each successful provider id with its result, in registration order.
+   * @throws WebError the selection failure when no provider qualifies, or the first provider failure when all fail.
+   */
+  async searchAll(request: WebSearchRequest, signal?: AbortSignal): Promise<Array<{ provider: string; result: WebSearchResult }>> {
+    const configuredId = this.config.searchProvider.get() ?? this.searchProviderEnv
+    if (configuredId !== undefined) return [{ provider: configuredId, result: await this.search(request, signal) }]
+    const chosen = new Set<WebSearchProvider>()
+    let selectionError: unknown
+    try {
+      chosen.add(this.selectSearchProvider(request.llmProvider))
+    } catch (error) {
+      // Several usable independent providers make search() ambiguous; the fan-out takes them all below.
+      selectionError = error
+    }
+    for (const provider of this.searchProviders.values()) {
+      if (chosen.has(provider) || DEEPSEEK_SEARCH_PROVIDERS.has(provider.id) || !provider.available()) continue
+      const ready = await (provider.ready?.(request.llmProvider) ?? Promise.resolve(true)).catch((_readyFailed: unknown) => false)
+      if (ready) chosen.add(provider)
+    }
+    if (chosen.size === 0) throw selectionError
+    const ordered = [...this.searchProviders.values()].filter(provider => chosen.has(provider))
+    const settled = await Promise.allSettled(ordered.map(provider => provider.search(request, signal)))
+    const results = ordered.flatMap((provider, index) => {
+      const outcome = settled[index]
+      return outcome?.status === 'fulfilled' ? [{ provider: provider.id, result: capSources(outcome.value, request.maxResults) }] : []
+    })
+    if (results.length === 0) throw (settled[0] as PromiseRejectedResult).reason
+    return results
+  }
+
+  /**
    * Whether the provider `search()` would select can authenticate a search made for a
    * model request on the `llmProvider` chat route. Asks only that provider's `ready()`;
    * one without `ready()` counts as ready. Makes no network calls. A selection failure

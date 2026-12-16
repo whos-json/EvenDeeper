@@ -403,6 +403,17 @@ function documentOf(result: WebFetchResult, format: WebFetchFormat, maxSourceCha
   return rendered
 }
 
+/**
+ * The readable text of a fetched page: its main content as Markdown, the full page when no main
+ * content is found, or the text body as is. Shares the `web_fetch` conversion and its memo.
+ * @param result - the provider result.
+ * @param maxSourceChars - maximum source characters converted.
+ * @returns the rendered text.
+ */
+export function readableText(result: WebFetchResult, maxSourceChars: number): string {
+  return documentOf(result, 'main', maxSourceChars).text
+}
+
 /** Paging facts of one `web_fetch` page, persisted in its output value. */
 export interface WebFetchPage {
   /** The format rendered; differs from the request when `main` fell back to `full`. */

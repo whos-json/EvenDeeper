@@ -363,6 +363,8 @@ export interface WebSearchResultView {
   answer?: string
   /** True when the web service cut the source list to honor the result cap. */
   truncated: boolean
+  /** Every site a `web_research` call searched, read sites first; absent for `web_search`. */
+  hosts?: string[]
 }
 
 /**
