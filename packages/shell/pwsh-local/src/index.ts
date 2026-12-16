@@ -41,15 +41,41 @@ export const ENV_OVERRIDES = {
 } as const
 
 /**
- * UTF-8 output pinning prepended to every command. The subprocess collector
- * decodes output bytes as UTF-8, but Windows PowerShell 5.1 (the last-resort
- * executable fallback) writes the console/OEM code page by default, which
- * garbles non-ASCII output; pwsh 7 defaults to UTF-8 and is unaffected. The
- * statements ride on line 1 after `; ` separators so PowerShell error line
- * numbers stay accurate.
+ * Windows PowerShell 5.1 only: an `Out-File` function that shadows the cmdlet,
+ * so `>`, `>>`, `2>` and `Out-File` without `-Encoding` write UTF-8 without a
+ * BOM instead of UTF-16LE. Redirection resolves `Out-File` through command
+ * lookup, so the function receives every redirect. 5.1 never runs a function's
+ * `end` block for an expression redirect (`"x" > f.txt`), so the default path
+ * formats through `Out-String -Stream` and writes each chunk as it arrives
+ * through a share-friendly stream; calls with `-Encoding`, `-NoNewline`,
+ * `-NoClobber`, `-Force` or `-WhatIf` (never produced by redirection) run the
+ * real cmdlet, with `utf8` as the default and the BOM removed from a file that
+ * started empty. pwsh 6+ already writes BOM-less UTF-8 and skips the shim.
+ */
+export const OUT_FILE_UTF8_SHIM = [
+  'if ($PSVersionTable.PSVersion.Major -lt 6) { function Out-File {',
+  '[CmdletBinding(DefaultParameterSetName = \'ByPath\', SupportsShouldProcess = $true)]',
+  'param([Parameter(Mandatory = $true, Position = 0, ParameterSetName = \'ByPath\')][string]$FilePath, [Parameter(Mandatory = $true, ParameterSetName = \'ByLiteralPath\')][Alias(\'PSPath\')][string]$LiteralPath, [Parameter(Position = 1)][string]$Encoding, [switch]$Append, [switch]$Force, [Alias(\'NoOverwrite\')][switch]$NoClobber, [int]$Width, [switch]$NoNewline, [Parameter(ValueFromPipeline = $true)][psobject]$InputObject)',
+  'begin { $dshPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($(if ($PSCmdlet.ParameterSetName -eq \'ByLiteralPath\') { $LiteralPath } else { $FilePath }));',
+  '$dshDirect = $PSBoundParameters.ContainsKey(\'Encoding\') -or $NoNewline -or $NoClobber -or $Force -or $WhatIfPreference;',
+  'if ($dshDirect) { $dshFresh = -not $PSBoundParameters.ContainsKey(\'Encoding\') -and -not ($Append -and (Test-Path -LiteralPath $dshPath) -and (Get-Item -LiteralPath $dshPath).Length -gt 0); if (-not $PSBoundParameters.ContainsKey(\'Encoding\')) { $PSBoundParameters[\'Encoding\'] = \'utf8\' }; $dshPipe = { Microsoft.PowerShell.Utility\\Out-File @PSBoundParameters }.GetSteppablePipeline($MyInvocation.CommandOrigin); $dshPipe.Begin($PSCmdlet) }',
+  'else { try { $dshStream = [IO.File]::Open($dshPath, $(if ($Append) { \'Append\' } else { \'Create\' }), \'Write\', \'ReadWrite, Delete\') } catch { $PSCmdlet.ThrowTerminatingError($_) }; $dshWrite = { param($l) if ($l.Count) { $b = [Text.Encoding]::UTF8.GetBytes(($l -join "`r`n") + "`r`n"); $dshStream.Write($b, 0, $b.Length); $dshStream.Flush() } }; $dshPlain = $true; $dshWidth = @{}; if ($PSBoundParameters.ContainsKey(\'Width\')) { $dshWidth.Width = $Width }; $dshPipe = { Microsoft.PowerShell.Utility\\Out-String -Stream @dshWidth }.GetSteppablePipeline(); $dshPipe.Begin($true) } }',
+  'process { if ($dshDirect) { $dshPipe.Process($_) } elseif ($dshPlain -and $_ -is [string]) { $b = [Text.Encoding]::UTF8.GetBytes($_ + "`r`n"); $dshStream.Write($b, 0, $b.Length); $dshStream.Flush() } else { $dshPlain = $false; & $dshWrite @($dshPipe.Process($_)) } }',
+  'end { if ($dshDirect) { $dshPipe.End(); if ($dshFresh -and (Test-Path -LiteralPath $dshPath)) { $b = [IO.File]::ReadAllBytes($dshPath); if ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF) { $n = New-Object byte[] ($b.Length - 3); [Array]::Copy($b, 3, $n, 0, $n.Length); [IO.File]::WriteAllBytes($dshPath, $n) } } } else { & $dshWrite @($dshPipe.End()); $dshStream.Dispose() } }',
+  '} }; ',
+].join(' ')
+
+/**
+ * UTF-8 pinning prepended to every command. The subprocess collector decodes
+ * output bytes as UTF-8, but Windows PowerShell 5.1 (the last-resort
+ * executable fallback) writes the console/OEM code page to pipes and UTF-16LE
+ * to redirected files by default; the console and native-pipe encodings are
+ * set to BOM-less UTF-8 and {@link OUT_FILE_UTF8_SHIM} covers file output.
+ * pwsh 7 defaults to UTF-8 and is unaffected. The statements ride on line 1
+ * after `; ` separators so PowerShell error line numbers stay accurate.
  */
 export const ENCODING_PREAMBLE =
-  '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [System.Text.UTF8Encoding]::new($false); '
+  `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [System.Text.UTF8Encoding]::new($false); ${OUT_FILE_UTF8_SHIM}`
 
 /** Default SIGTERM→SIGKILL grace period (the `graceMs` config). */
 const DEFAULT_GRACE_MS = 3_000

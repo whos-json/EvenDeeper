@@ -15,8 +15,8 @@
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
 /deepseek-ai-dsh-tool-permission-rules/use-this-package:
-  en: 409aae797a232d53
-  zh: 2991527e186d628c
+  en: 9db527620f92bf32
+  zh: 349de41121e9429e
 /deepseek-ai-dsh-tool-permission-rules/use-this-package/settings-layers:
   en: f75790ffd232a231
   zh: bb71737761242224
@@ -33,14 +33,20 @@
   en: ca66ff31873c06ec
   zh: 7803f1cc64adfad4
 /deepseek-ai-dsh-tool-permission-rules/use-this-package/read-only-mode:
-  en: 72f912fcc75e7700
-  zh: a7077dae91627b75
+  en: 85aaba60394d0a00
+  zh: fc061733b1055c4e
+/deepseek-ai-dsh-tool-permission-rules/use-this-package/secret-masking:
+  en: 69a1e5140650a833
+  zh: 94af1f89cb2acf20
+/deepseek-ai-dsh-tool-permission-rules/use-this-package/ambiguous-deletes:
+  en: 243368ba46bcfd06
+  zh: c23db9cf2f391e70
 /deepseek-ai-dsh-tool-permission-rules/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: 7ae097f3abcc5d9c
 /deepseek-ai-dsh-tool-permission-rules/understand-the-implementation/source-map:
-  en: 213d96a7a147b4e8
-  zh: 07924974fc1f5b0e
+  en: 68318d28a609bc09
+  zh: e90159f3aff5e75c
 /deepseek-ai-dsh-tool-permission-rules/understand-the-implementation/enforcement-points:
   en: 5c9ef6f8124236f5
   zh: 936a9b06db61bac0
@@ -75,8 +81,8 @@
   en: a14a9b22bbc130de
   zh: 8cb1aaaa47eece29
 /deepseek-ai-dsh-tool-permission-rules/known-limitations-and-deferred-work:
-  en: ab4cc7ea19619e9b
-  zh: a1a094e154b92a1a
+  en: 735252169a7c1c0d
+  zh: 6f80bc0b091dba4e
 /deepseek-ai-dsh-tool-permission-rules/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

@@ -4,7 +4,9 @@
  * scopes. Deny rules and read-only refusals are registered as monotonic
  * `ctx.tools.guard()` checks, so no `tools/pre-execute` listener can turn them
  * back into permission; ask rules and shell screening join the
- * `tools/pre-execute` waterfall. Rule syntax and semantics live in the README.
+ * `tools/pre-execute` waterfall. Two opt-in checks ride along: secret masking of
+ * model-facing shell and dotenv output, and confirmation of deletes requested
+ * in vague terms. Rule syntax and semantics live in the README.
  * @module @deepseek-ai/dsh-tool-permission-rules
  */
 
@@ -15,7 +17,12 @@ import type {} from '@deepseek-ai/dsh-plan-mode'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-working-directory'
-import type { PreToolDecision, ToolExecution, ToolGuardDenial } from '@deepseek-ai/dsh-tools'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
+import type { PostToolDecision, PreToolDecision, ToolExecution, ToolGuardDenial } from '@deepseek-ai/dsh-tools'
+import { classifyRequest, deletionTargets, isNamed } from './ambiguous-delete.ts'
+import type { DeleteRequest } from './ambiguous-delete.ts'
+import { dotenvSecrets, isEnvFile, maskSecrets, MASKED_PLACEHOLDER, SECRET_MASK_NOTE } from './secrets.ts'
 import { TOOL_PERMISSION_RULES_ERROR_NAME } from './error.ts'
 import type { ToolPermissionRulesErrorCode } from './error.ts'
 import { matchAllow, parseRule, ruleMatchesAny, ruleSubject } from './rules.ts'
@@ -28,6 +35,8 @@ export { ToolPermissionRulesError, TOOL_PERMISSION_RULES_ERROR_NAME, type ToolPe
 export { parseRule, matchAllow, ruleMatchesAny, ruleSubject, type PermissionRule, type RuleSubject, type ToolArgumentKind, type AllowMatch } from './rules.ts'
 export { screenShellCommand, type ShellScreening, type ShellSyntax } from './shell.ts'
 export { DEFAULT_PROJECT_SETTINGS_FILES } from './settings.ts'
+export { dotenvSecrets, isEnvFile, maskSecrets, MASKED_PLACEHOLDER, SECRET_MASK_NOTE } from './secrets.ts'
+export { classifyRequest, deletionTargets, isNamed, type DeleteRequest } from './ambiguous-delete.ts'
 
 export const name = 'tool-permission-rules'
 
@@ -76,6 +85,27 @@ export interface Config {
     /** Rules, in the same syntax and shell semantics as `allow`, naming what read-only mode admits. */
     allow?: string[]
   }
+  /**
+   * Secret masking: values of `KEY=VALUE` lines whose key contains TOKEN, SECRET, PASSWORD, PASSWD, API_KEY,
+   * APIKEY, PRIVATE_KEY, CREDENTIAL or AUTH are replaced with `<redacted: N chars>` in the model-facing output
+   * of `shellTools` and of `pathTools` calls on dotenv files (`.env*`, `*.env`). Every such value seen, and those
+   * of the dotenv files in the Session directory, is then masked wherever it appears in any tool output,
+   * including byte dumps that space its characters. Files are not changed. A call whose arguments quote a
+   * placeholder is refused, so an edit cannot write one back.
+   */
+  secretMask?: {
+    /** Default false. */
+    enabled?: boolean
+    /** Key names, case-insensitive, whose values the user wants shown unmasked. */
+    reveal?: string[]
+  }
+  /**
+   * While the latest user message asks for deletion in vague terms (clean up, tidy, remove old or unused, get
+   * rid of, …), refuse a shell or patch call that deletes a file the message does not name, telling the agent
+   * to list the candidates and ask. A later message that names files or confirms lifts it. Applies under every
+   * approval policy. Default false.
+   */
+  confirmAmbiguousDeletes?: boolean
 }
 
 /** Calls read-only mode admits by default: reads, searches, read-only inspection commands, and the plan exit. */
@@ -104,6 +134,11 @@ export const Config: z<Config> = z.object({
     when: z.union([z.const('never'), z.const('plan-mode'), z.const('always')]).default('never'),
     allow: z.array(z.string()).default([...DEFAULT_READ_ONLY_ALLOW]),
   }).default({ when: 'never', allow: [...DEFAULT_READ_ONLY_ALLOW] }),
+  secretMask: z.object({
+    enabled: z.boolean().default(false),
+    reveal: z.array(z.string()).default([]),
+  }).default({ enabled: false, reveal: [] }),
+  confirmAmbiguousDeletes: z.boolean().default(false),
 })
 
 export const inject = ['tools']
@@ -244,6 +279,67 @@ export function apply(ctx: Context, config: Config): void {
     const { subject, rules } = prepare(exec)
     return refuse(exec, subject, rules)
   })
+
+  if (config.secretMask?.enabled === true) {
+    const reveal = new Set((config.secretMask.reveal ?? []).map(key => key.toLowerCase()))
+    ctx.tools.guard(exec => MASKED_PLACEHOLDER.test(JSON.stringify(exec.arguments))
+      ? denial(`This \`${exec.name}\` call quotes a masked secret placeholder (<redacted: N chars>), which is not the real value and would corrupt the file. Edit the line by its key without quoting the value (for example a regex on \`^KEY=\`), or ask the user to change it.`, 'MASKED_SECRET_IN_ARGUMENTS')
+      : undefined)
+    // shortcut: known values are shared by all Sessions in scope and each directory's dotenv files are read once; key per Session if needed
+    const known = new Set<string>()
+    const scanned = new Set<string>()
+    ctx.on('tools/post-execute', async (exec, result, next): Promise<PostToolDecision> => {
+      const downstream = await next()
+      const tool = exec.name.toLowerCase()
+      const cwd = exec.agent === undefined ? undefined : ctx.get('workingDirectory')?.get(exec.agent.session)
+      if (cwd !== undefined && !scanned.has(cwd)) {
+        scanned.add(cwd)
+        for (const value of dotenvSecrets(cwd, reveal)) known.add(value)
+      }
+      const pathArgument = pathTools.get(tool)
+      const path = pathArgument === undefined ? undefined : (exec.arguments as Record<string, unknown>)[pathArgument]
+      const lines = shellTools.has(tool) || (typeof path === 'string' && isEnvFile(path))
+      // A replaced value is rendered after this listener, so it is left as is.
+      if (downstream.kind !== 'accept' || downstream.value !== undefined) return downstream
+      let masked = 0
+      const content = (downstream.content ?? result.content).map((block) => {
+        if (block.type !== 'text') return block
+        const out = maskSecrets(block.text, reveal, known, lines)
+        masked += out.masked
+        for (const value of out.values) known.add(value)
+        return out.masked === 0 ? block : { ...block, text: out.text }
+      })
+      if (masked === 0) return downstream
+      return {
+        kind: 'accept',
+        content: [...content, { type: 'text', text: SECRET_MASK_NOTE }],
+        ...downstream.additionalContexts === undefined ? {} : { additionalContexts: downstream.additionalContexts },
+      }
+    })
+  }
+
+  if (config.confirmAmbiguousDeletes === true) {
+    const requests = new WeakMap<Agent, DeleteRequest & { readonly text: string }>()
+    ctx.on('agent/pre-step', async (payload, next) => {
+      const text = payload.messages.filter(message => message.source.kind === 'user').map(message => extractTextContent(message.content)).join('\n')
+      if (text !== '') requests.set(payload.agent, { ...classifyRequest(text), text })
+      return next()
+    })
+    ctx.tools.guard((exec) => {
+      const request = exec.agent === undefined ? undefined : requests.get(exec.agent)
+      if (request === undefined || !request.vague || request.confirms) return undefined
+      const unnamed = deletionTargets(exec.arguments, shellTools.get(exec.name.toLowerCase()))
+        .filter(target => !isNamed(target, request.named))
+      if (unnamed.length === 0) return undefined
+      const quoted = request.text.length > 120 ? `${request.text.slice(0, 119)}…` : request.text
+      return denial(
+        `Not run: the user's request ("${quoted}") does not say which files to delete, and this \`${exec.name}\` call would delete ${unnamed.map(target => `\`${target}\``).join(', ')}. `
+        + 'Do not delete, move or empty anything yet and do not work around this. List the candidate files with one line each on why it looks removable, ask the user which to remove, and stop. '
+        + 'Deletions go through once the user names the files or confirms.',
+        'AMBIGUOUS_DELETE_UNCONFIRMED',
+      )
+    })
+  }
 
   ctx.on('tools/pre-execute', async (exec, next): Promise<PreToolDecision> => {
     const verdict = evaluate(exec)

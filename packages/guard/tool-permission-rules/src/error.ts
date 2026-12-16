@@ -9,12 +9,17 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
  * - `READ_ONLY_MODE_DENIED`: read-only mode refused a tool or shell command that may mutate state; the call did not run.
  * - `PERMISSION_APPROVAL_REQUIRED`: an ask rule matched while the Session's approval policy is `never` outside
  *   `danger-full-access`; the call did not run and the agent should report it to the user.
+ * - `MASKED_SECRET_IN_ARGUMENTS`: the call's arguments quote a masked-secret placeholder; the call did not run.
+ * - `AMBIGUOUS_DELETE_UNCONFIRMED`: the call deletes files the user's vague request did not name; the call did
+ *   not run and the agent should list the candidates and ask.
  */
 export type ToolPermissionRulesErrorCode =
   | 'INVALID_PERMISSION_RULE'
   | 'PERMISSION_RULE_DENIED'
   | 'READ_ONLY_MODE_DENIED'
   | 'PERMISSION_APPROVAL_REQUIRED'
+  | 'MASKED_SECRET_IN_ARGUMENTS'
+  | 'AMBIGUOUS_DELETE_UNCONFIRMED'
 
 /** Name recorded in the structured error identity of denied calls. */
 export const TOOL_PERMISSION_RULES_ERROR_NAME = 'ToolPermissionRulesError'

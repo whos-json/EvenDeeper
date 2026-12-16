@@ -130,7 +130,8 @@ function split(text: string, syntax: ShellSyntax, unsafe: Set<string>, nested: s
     if (ch === '(' || (pwsh && ch === '{')) {
       const close = ch === '(' ? ')' : '}'
       const end = matchClose(text, i, ch, close, syntax)
-      unsafe.add(ch === '(' ? (pwsh ? 'grouping expression (...)' : 'subshell (...)') : 'script block {...}')
+      const group = pwsh ? 'grouping expression (...)' : 'subshell (...)'
+      unsafe.add(ch === '(' ? group : 'script block {...}')
       if (end < 0) { unsafe.add('unbalanced parenthesis'); nest(text.slice(i + 1)); current += text.slice(i); break }
       nest(text.slice(i + 1, end))
       current += text.slice(i, end + 1)

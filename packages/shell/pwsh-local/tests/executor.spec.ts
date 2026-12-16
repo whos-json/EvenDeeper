@@ -9,7 +9,7 @@
  * writes CRLF on Windows, so exact text assertions normalize line endings.
  */
 
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -442,6 +442,34 @@ describe.skipIf(!hasPwsh)('PwshLocalExecutor.run', () => {
     expect(result.exitCode).toBe(0)
     expect(lf(result.stdout.text)).toBe('hi\n')
     expect(result.timeoutMs).toBe(10_000)
+  })
+
+  it('writes redirected and Out-File output as BOM-less UTF-8 unless -Encoding is explicit', { timeout: 30_000 }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-pwsh-utf8-'))
+    tempDirs.push(dir)
+    const { bash } = await setup({ cwd: dir, timeoutMs: 20_000 })
+    const node = process.execPath.replace(/'/g, '\'\'')
+    const result = await run(bash, bash.resolve({
+      command: [
+        `& '${node}' -e "console.log('x')" > native.txt`,
+        '"héllo" > expr.txt; "y" >> expr.txt',
+        '1..2 | ForEach-Object { [pscustomobject]@{ N = $_ } } | Out-File table.txt',
+        '\'u\' | Out-File wide.txt -Encoding unicode',
+        '"z" | Out-File plain.txt -NoNewline',
+        '"w" > missing\\no.txt',
+        'Write-Output after',
+      ].join('; '),
+    }))
+    const bytes = (name: string): Buffer => readFileSync(join(dir, name))
+    expect([...bytes('native.txt')]).toEqual([0x78, 0x0d, 0x0a])
+    expect(bytes('expr.txt').toString('utf8')).toBe('héllo\r\ny\r\n')
+    const table = bytes('table.txt').toString('utf8')
+    expect(table.startsWith('﻿')).toBe(false)
+    expect(table.match(/^N\s*$/gm)).toHaveLength(1)
+    expect([...bytes('wide.txt').subarray(0, 2)]).toEqual([0xff, 0xfe])
+    expect(bytes('plain.txt').toString('utf8')).toBe('z')
+    expect(result.stderr.text).toMatch(/Could not find a part of the path/)
+    expect(lf(result.stdout.text)).toContain('after')
   })
 
   it('uses config cwd, overridable per call', async () => {

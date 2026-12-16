@@ -24,6 +24,12 @@
       "path": "../../core/tools"
     },
     {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../llm/llm"
+    },
+    {
       "path": "../../plan/plan-mode"
     },
     {

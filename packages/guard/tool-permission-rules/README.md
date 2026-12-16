@@ -50,6 +50,9 @@ Mount the plugin with the rules a deployment needs. Every field is optional; an 
 | `pathTools` | `read`, `edit`, `write`, `str_replace_editor`, `glob`, `grep` | Tool name → argument that path specifiers match |
 | `readOnly.when` | `never` | `plan-mode` or `always` turns on read-only mode |
 | `readOnly.allow` | reads, searches, inspection commands | Rules naming what read-only mode admits |
+| `secretMask.enabled` | `false` | Masks secret values in shell output and dotenv reads before the model sees them |
+| `secretMask.reveal` | `[]` | Key names whose values stay visible, for when the user wants a secret shown |
+| `confirmAmbiguousDeletes` | `false` | Refuses deletes of unnamed files while the user's request asks for deletion vaguely |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-permission-rules) is the exhaustive source for every accepted field and its JSDoc. A malformed rule fails the plugin at load.
 
@@ -86,6 +89,14 @@ A shell call is admitted by allow rules only when every top-level simple command
 
 With `readOnly.when: plan-mode`, the guard reads `ctx.planMode` for the calling Agent and enforces read-only mode while plan mode is active. Without the plan-mode service nothing is enforced, because no Agent can be in plan mode. With `when: always`, every call in the plugin's scope is read-only. Mount the plugin in an exploration agent preset's scope to make that agent read-only. The default `readOnly.allow` admits `read`, `read_image`, `glob`, `grep`, `lsp`, `web_fetch`, `web_search`, `web_research`, `job_list`, `job_output`, `skill`, `exit_plan_mode`, and `ask_user_question`. It also admits listed read-only `bash` and `pwsh` inspection commands such as `ls`, `cat`, `git status`, `git diff`, `Get-ChildItem`, and `Select-String`, under the same shell screening as allow rules. Delegation tools are excluded, so a read-only Agent cannot hand writes to a child.
 
+### Secret masking
+
+With `secretMask.enabled`, the value of every line of the form `KEY=VALUE` whose key contains `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `API_KEY`, `APIKEY`, `PRIVATE_KEY`, `CREDENTIAL`, or `AUTH` (any case) is replaced with `<redacted: N chars>` in what the model sees. It applies to every `shellTools` call and to `pathTools` calls whose path is a dotenv file (`.env`, `.env.local`, `prod.env`). A line counts when the key starts the line, optionally after a read or grep line-number prefix and `export `, `set `, or `$env:`; indented source lines are left alone. Every value masked this way, and every such value in the dotenv files directly inside the Session directory, is then masked wherever it appears in any tool's output, including byte dumps such as `od -c` that space its characters; values shorter than 8 characters are only masked in their own line. One note at the end of the result says values were masked. Files on disk and the Web UI's own display are not changed. A call whose arguments contain a placeholder is refused with `MASKED_SECRET_IN_ARGUMENTS`, so an edit cannot write a placeholder over the real value; the model can still edit such a line by its key. To show a value, the user lists its key in `secretMask.reveal`; the model cannot lift the mask.
+
+### Ambiguous deletes
+
+With `confirmAmbiguousDeletes`, the plugin reads each user message as it enters the conversation. When the latest message asks for deletion in vague terms (clean up, tidy, prune, get rid of, remove or delete old, unused, stale or temporary things), a shell call that deletes files (`rm`, `del`, `Remove-Item`, `git rm`, `git clean`, `rmdir`, a move into a trash folder) or a patch with `*** Delete File:` is refused with `AMBIGUOUS_DELETE_UNCONFIRMED` unless every target is a file the message names. The refusal lists the targets and tells the agent to list the candidates, ask which to remove, and stop. The next user message that names files or does not ask vaguely, such as "yes, all of them", lifts it. The refusal is a guard, so it applies under every approval policy, including `never`.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -102,6 +113,8 @@ With `readOnly.when: plan-mode`, the guard reads `ctx.planMode` for the calling 
 | [`src/settings.ts`](src/settings.ts) | Settings file reading, Claude Code tool renaming, project root discovery, and the per-file rule cache |
 | [`src/rules.ts`](src/rules.ts) | Rule parsing, call subjects, command and path matching |
 | [`src/shell.ts`](src/shell.ts) | Lexical bash and PowerShell screening into simple commands and unsafe constructs |
+| [`src/secrets.ts`](src/secrets.ts) | `KEY=VALUE` secret masking and the placeholder pattern |
+| [`src/ambiguous-delete.ts`](src/ambiguous-delete.ts) | Vague destructive request detection and delete-target extraction |
 | [`src/error.ts`](src/error.ts) | `ToolPermissionRulesError` and its codes |
 
 ### Enforcement points
@@ -168,6 +181,8 @@ Append-only: the result follows the existing request prefix like any tool result
 - **Deny rules match command names as written.** `/bin/rm` does not match `Bash(rm:*)`, and an alias or function defined earlier in a persistent shell is not resolved.
 - **Some read-only commands accept writing flags.** `git diff --output=<file>` writes a file; the default `readOnly.allow` does not inspect flags.
 - **Path rules need the Session directory.** Without the `workingDirectory` service, an absolute path is matched only as written, so a relative deny pattern does not match it.
+- **Secret masking is line-based.** Values in JSON, YAML, or `KEY: value` form, in background job output read through `job_output`, and in tools outside `shellTools` and `pathTools` are not masked.
+- **Ambiguous-delete detection is lexical.** Deletes run inside an interpreter (`os.remove`, `[IO.File]::Delete`) are not seen, and only English wording is recognized.
 - **Read-only mode does not reach existing children.** A child Agent started before plan mode began keeps its own permissions.
 
 <a id="dev-note"></a>

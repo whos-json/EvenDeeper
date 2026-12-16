@@ -50,6 +50,9 @@ kind: "package-reference"
 | `pathTools` | `read`、`edit`、`write`、`str_replace_editor`、`glob`、`grep` | 工具名 → 路径说明符匹配的参数 |
 | `readOnly.when` | `never` | `plan-mode` 或 `always` 开启只读模式 |
 | `readOnly.allow` | 读取、搜索、检查命令 | 只读模式放行内容的规则 |
+| `secretMask.enabled` | `false` | 在模型看到之前遮蔽 shell 输出与 dotenv 读取中的密钥值 |
+| `secretMask.reveal` | `[]` | 值保持可见的键名，用于用户希望显示某个密钥时 |
+| `confirmAmbiguousDeletes` | `false` | 用户请求以含糊措辞要求删除时，拒绝删除用户未点名的文件 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-permission-rules)是每个受支持字段及其 JSDoc 的完整来源。格式错误的规则会让插件在加载时失败。
 
@@ -86,6 +89,14 @@ base bundle 为破坏性和外部命令提供 `bash` 与 `pwsh` 两种形式的�
 
 设置 `readOnly.when: plan-mode` 时，guard 为调用方 Agent 读取 `ctx.planMode`，在计划模式激活期间执行只读模式。没有计划模式服务时不执行任何限制，因为没有 Agent 能进入计划模式。设置 `when: always` 时，插件作用域内的每次调用都是只读的。将插件挂载到探索型 agent preset 的作用域内，即可让该 Agent 只读。默认 `readOnly.allow` 放行 `read`、`read_image`、`glob`、`grep`、`lsp`、`web_fetch`、`web_search`、`web_research`、`job_list`、`job_output`、`skill`、`exit_plan_mode` 和 `ask_user_question`。它还放行列出的只读 `bash` 与 `pwsh` 检查命令，例如 `ls`、`cat`、`git status`、`git diff`、`Get-ChildItem` 和 `Select-String`，并施加与允许规则相同的 Shell 筛查。委派工具不在其中，因此只读 Agent 无法把写操作交给子 Agent。
 
+### 密钥遮蔽
+
+启用 `secretMask.enabled` 后，凡是 `KEY=VALUE` 形式、键名包含 `TOKEN`、`SECRET`、`PASSWORD`、`PASSWD`、`API_KEY`、`APIKEY`、`PRIVATE_KEY`、`CREDENTIAL` 或 `AUTH`（不区分大小写）的行，其值在模型看到的内容中替换为 `<redacted: N chars>`。它作用于每次 `shellTools` 调用，以及路径为 dotenv 文件（`.env`、`.env.local`、`prod.env`）的 `pathTools` 调用。键位于行首时该行才计入，前面可以有 read 或 grep 的行号前缀以及 `export `、`set ` 或 `$env:`；缩进的源码行不受影响。以这种方式遮蔽过的每个值，以及 Session 目录下 dotenv 文件中的每个此类值，此后在任何工具输出中出现时都会被遮蔽，包括 `od -c` 这类把字符隔开显示的字节转储；短于 8 个字符的值只在其所在行中遮蔽。结果末尾附一条说明，告知值已被遮蔽。磁盘上的文件与 Web UI 自身的显示不变。参数中含有占位符的调用以 `MASKED_SECRET_IN_ARGUMENTS` 拒绝，因此编辑无法用占位符覆盖真实值；模型仍可按键名编辑该行。要显示某个值，由用户把它的键名列入 `secretMask.reveal`；模型无法解除遮蔽。
+
+### 含糊删除
+
+启用 `confirmAmbiguousDeletes` 后，插件在每条用户消息进入对话时读取它。当最新消息以含糊措辞要求删除（clean up、tidy、prune、get rid of，或删除 old、unused、stale、temporary 之类的东西）时，删除文件的 shell 调用（`rm`、`del`、`Remove-Item`、`git rm`、`git clean`、`rmdir`、移入回收站目录）或带 `*** Delete File:` 的补丁会以 `AMBIGUOUS_DELETE_UNCONFIRMED` 被拒绝，除非每个目标都是该消息点名的文件。拒绝信息列出这些目标，并要求 agent 列出候选文件、询问要删除哪些，然后停止。下一条点名文件或不再含糊的用户消息（例如 "yes, all of them"）会解除限制。该拒绝是 guard，因此在包括 `never` 在内的所有审批策略下都生效。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -102,6 +113,8 @@ base bundle 为破坏性和外部命令提供 `bash` 与 `pwsh` 两种形式的�
 | [`src/settings.ts`](src/settings.ts) | 设置文件读取、Claude Code 工具改名、项目根目录发现与按文件的规则缓存 |
 | [`src/rules.ts`](src/rules.ts) | 规则解析、调用主体、命令与路径匹配 |
 | [`src/shell.ts`](src/shell.ts) | 将 bash 与 PowerShell 命令按词法筛查为简单命令和不安全结构 |
+| [`src/secrets.ts`](src/secrets.ts) | `KEY=VALUE` 密钥遮蔽与占位符模式 |
+| [`src/ambiguous-delete.ts`](src/ambiguous-delete.ts) | 含糊删除请求识别与删除目标提取 |
 | [`src/error.ts`](src/error.ts) | `ToolPermissionRulesError` 及其错误码 |
 
 ### 执行点
@@ -168,6 +181,8 @@ Error: Permission rule "bash(git push:*)" requires approval for this `bash` call
 - **拒绝规则按书写的命令名匹配。** `/bin/rm` 不匹配 `Bash(rm:*)`，持久 Shell 中先前定义的别名或函数也不会被解析。
 - **部分只读命令接受写入参数。** `git diff --output=<file>` 会写文件；默认 `readOnly.allow` 不检查参数。
 - **路径规则需要会话目录。** 没有 `workingDirectory` 服务时，绝对路径只按书写形式匹配，因此相对的拒绝模式不会匹配它。
+- **密钥遮蔽按行进行。** JSON、YAML 或 `KEY: value` 形式的值、通过 `job_output` 读取的后台任务输出，以及 `shellTools` 与 `pathTools` 之外的工具都不遮蔽。
+- **含糊删除识别是词法层面的。** 在解释器内执行的删除（`os.remove`、`[IO.File]::Delete`）不会被发现，且只识别英文措辞。
 - **只读模式不覆盖已存在的子 Agent。** 在计划模式开始前启动的子 Agent 保留自己的权限。
 
 <a id="dev-note"></a>

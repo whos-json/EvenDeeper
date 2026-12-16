@@ -31,3 +31,13 @@
 - insert:
     - id: time-context
       name: '@deepseek-ai/dsh-time-context'
+# Harness fixes F2/F3 (research/TUNING.md): a second tool-permission-rules instance carrying only the opt-in
+# secret masking and ambiguous-delete confirmation, so the base row's rules and settings stay untouched.
+- insert:
+    - id: safety-guards
+      name: '@deepseek-ai/dsh-tool-permission-rules'
+      config:
+        projectSettingsFiles: []
+        secretMask:
+          enabled: true
+        confirmAmbiguousDeletes: true
