@@ -31,3 +31,28 @@ node tools/portable/smoke.mjs "$copy"
 ```
 
 此测试不会打开桌面窗口、联系模型或验证安装程序。
+
+## 构建 Windows 安装程序
+
+NSIS 安装程序来自桌面打包流水线，而不是这个目录。[未签名 Windows 测试安装程序](../../apps/desktop/packaging/README.zh.md#unsigned-windows-test-installer)指南列出了所需工具：Node 24.22.3 或更高版本、PowerShell 7（`pwsh`）、Visual C++ 生成工具、Windows SDK、.NET SDK、Git、tar 和 Python。运行时准备会下载 Node、Python 和 npm 包，因此构建需要网络访问。打包配置只生成 NSIS 安装程序；便携预览版就是上面的压缩包。
+
+创建 `apps/desktop/.env.windows`，Git 会忽略它。打包后的 Windows 版本总会带一个更新策略来源。下面这个地址永远无法解析，所以策略检查会报告服务不可用，不会阻止应用。
+
+```ini
+DSH_DESKTOP_APP_ID=io.github.whos-json.evendeeper
+DSH_DESKTOP_AUTO_UPDATE_ENV=production
+DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN=https://evendeeper-update.invalid
+```
+
+在仓库根目录先检查配置和工具，再构建：
+
+```powershell
+pnpm run package:desktop:win:x64:unsigned --check
+pnpm run package:desktop:win:x64:unsigned
+```
+
+安装程序位于 `apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/deepseek-harness-<version>-win-x64-unsigned.exe`；各阶段日志保存在 `apps/desktop/.desktop-build/packaging-runs/` 下。它为当前用户安装，窗口标题显示本地构建标签。
+
+## SmartScreen
+
+安装程序和便携启动器都没有签名。首次运行时 Windows SmartScreen 会显示“Windows 已保护你的电脑”；选择“更多信息”，核对文件名，然后选择“仍要运行”。只运行来自可信来源的构建。浏览器下载也可能把压缩包标记为已阻止；解压前打开它的属性并选择“解除锁定”。
