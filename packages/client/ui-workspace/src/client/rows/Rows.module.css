@@ -219,7 +219,8 @@
 
 .time {
   flex: none;
-  font-size: 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
   margin-inline-end: -1px;

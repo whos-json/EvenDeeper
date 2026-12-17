@@ -623,8 +623,8 @@
 .contextGreen {
   color: color-mix(
     in srgb,
-    var(--dsw-alias-state-success-primary) 68%,
-    var(--dsw-alias-label-secondary)
+    var(--dsw-alias-state-success-primary) 52%,
+    var(--dsw-alias-label-primary)
   );
   background: var(--dsw-alias-state-success-tertiary);
 }
@@ -686,8 +686,12 @@
 .assistantVioletBright {
   color: color-mix(
     in srgb,
-    var(--dsw-alias-brand-primary-new-colorprimary-new-color) 60%,
-    var(--dsw-alias-state-error-secondary)
+    color-mix(
+      in srgb,
+      var(--dsw-alias-brand-primary-new-colorprimary-new-color) 60%,
+      var(--dsw-alias-state-error-secondary)
+    ) 70%,
+    var(--dsw-alias-label-primary)
   );
   background: color-mix(
     in srgb,

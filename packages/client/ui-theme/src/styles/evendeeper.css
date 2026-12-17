@@ -1,73 +1,88 @@
-/* EvenDeeper surfaces. Keep semantic warning, failure and diff colors intact. */
-/* Claude orange accent (--ed-*): running status, send and New session, focus rings, the selected
- * session, markdown links and in-progress todos. Indigo --even-accent stays on other controls.
- * WCAG 2.x ratios (AA: text 4.5, UI 3):
- *   light --ed-accent #b75a39: on-accent #fff 4.63; vs bg #fff 4.63, base #fbfcff 4.51, sidebar #f0f3fa 4.17 (UI only)
- *   light --ed-accent-hover #a65234: on-accent #fff 5.42
- *   light --ed-accent-text #a65234: #fff 5.42, base 5.28, sidebar 4.88, subtle over #fff 4.63
- *     (subtle over the sidebar is 4.21: text on that wash stays label-primary, 12.39)
- *   dark --ed-accent #d97757: on-accent #1a0e08 6.06; vs base #111521 5.83, layer-1 #171d2b 5.39, input #1c2436 4.96
- *   dark --ed-accent-hover #e3906f: on-accent 7.64
- *   dark --ed-accent-text #e3906f: base 7.36, layer-1 6.80, input 6.26, card #20283a 5.95, subtle over sidebar 5.48 */
+/* EvenDeeper surfaces. Keep semantic warning, failure and diff colors intact.
+ * WCAG 2.x (AA text 4.5, UI 3): light caption #6c6a7f 4.86 on layer-2, tertiary #5c5a6d 4.96 on the
+ * selected-row wash; switch track #8e8ca3 3.27 on #fff, dark #646279 3.22 on base; on-accent #fff on
+ * #6244bf 6.78, dark #171128 on #bba6ff 8.73; light error #d91a1a 5.11 on #fff, 4.74 on layer-2. */
 body:not([data-ds-dark-theme]) {
-  --ed-accent: #b75a39;
-  --ed-accent-hover: #a65234;
-  --ed-accent-text: #a65234;
-  --ed-accent-shimmer: #d98a6a;
+  --ed-accent: #6244bf;
+  --ed-accent-hover: #5033a4;
+  --ed-accent-text: #5033a4;
+  --ed-accent-shimmer: #8562ce;
   --ed-accent-subtle: color-mix(in srgb, var(--ed-accent) 12%, transparent);
+  --ed-live: #00654e;
   --ed-on-accent: #fff;
-  --even-accent: #414ec7;
-  --even-wash: #e5eaff;
+  --even-accent: #5b40b4;
+  --even-wash: #e9e4fc;
   --even-shadow: 0 6px 24px #25356b0c;
-  --dsw-alias-bg-base: #fbfcff;
+  --dsw-alias-bg-base: #fafafd;
   --dsw-alias-bg-layer-1: #fff;
-  --dsw-alias-bg-layer-2: #fafbff;
-  --dsw-alias-bg-module-platform: #eef1fa;
-  --dsw-alias-label-primary: #18213b;
-  --dsw-alias-label-secondary: #4b5872;
-  --dsw-alias-label-tertiary: #616c85;
-  --dsw-alias-border-l2: #17295119;
-  --dsw-alias-border-l4: #1729512b;
-  --dsw-specific-sidebar-fill: #f0f3fa;
+  --dsw-alias-bg-layer-2: #f6f6fa;
+  --dsw-alias-bg-module-platform: #eeeef4;
+  --dsw-alias-label-primary: #1d1c29;
+  --dsw-alias-label-secondary: #504f62;
+  --dsw-alias-label-tertiary: #5c5a6d;
+  --dsw-alias-label-caption: #6c6a7f;
+  --dsw-alias-switch-track: #8e8ca3;
+  /* Same red, one step deeper: upstream #ec1313 is 4.50:1 on #fff and fails on layer-2. */
+  --dsw-alias-state-error-primary: #d91a1a;
+  --dsw-alias-border-l2: #27243b20;
+  --dsw-alias-border-l4: #27243b38;
+  --dsw-specific-sidebar-fill: #f1f0f7;
   --dsw-specific-input-major: #fff;
   --dsw-alias-settings-card-fill: #fff;
 }
 body[data-ds-dark-theme] {
-  --ed-accent: #d97757;
-  --ed-accent-hover: #e3906f;
-  --ed-accent-text: #e3906f;
-  --ed-accent-shimmer: #f6c9b4;
+  --ed-accent: #bba6ff;
+  --ed-accent-hover: #d2c3ff;
+  --ed-accent-text: #d2c3ff;
+  --ed-accent-shimmer: #e2d9ff;
   --ed-accent-subtle: color-mix(in srgb, var(--ed-accent) 16%, transparent);
-  --ed-on-accent: #1a0e08;
-  --even-accent: #adbaff;
-  --even-wash: #293458;
+  --ed-live: #68e3c0;
+  --ed-on-accent: #171128;
+  --even-accent: #bcaaff;
+  --even-wash: #30294c;
   --even-shadow: 0 8px 28px #03071629;
-  --dsw-alias-bg-base: #111521;
-  --dsw-alias-bg-layer-1: #171d2b;
-  --dsw-alias-bg-layer-2: #1b2232;
-  --dsw-alias-bg-layer-3: #252e42;
-  --dsw-alias-bg-module-platform: #252e42;
-  --dsw-alias-label-primary: #eef2ff;
-  --dsw-alias-label-secondary: #b9c4dc;
-  --dsw-alias-label-tertiary: #9ba9c5;
-  --dsw-alias-border-l2: #b1c6ff20;
-  --dsw-alias-border-l4: #b1c6ff36;
-  --dsw-specific-sidebar-fill: #171d2b;
-  --dsw-specific-input-major: #1c2436;
-  --dsw-alias-settings-card-fill: #20283a;
+  --dsw-alias-bg-base: #101016;
+  --dsw-alias-bg-layer-1: #16161e;
+  --dsw-alias-bg-layer-2: #1c1b25;
+  --dsw-alias-bg-layer-3: #252431;
+  --dsw-alias-bg-module-platform: #252431;
+  --dsw-alias-label-primary: #f6f5fb;
+  --dsw-alias-label-secondary: #c6c4d4;
+  --dsw-alias-label-tertiary: #a6a3b9;
+  --dsw-alias-label-caption: #8f8ca3;
+  --dsw-alias-switch-track: #646279;
+  --dsw-alias-border-l2: #dad5ff24;
+  --dsw-alias-border-l4: #dad5ff40;
+  --dsw-specific-sidebar-fill: #16161e;
+  --dsw-specific-input-major: #1c1b26;
+  --dsw-alias-settings-card-fill: #1e1d29;
 }
 body:not([data-ds-dark-theme]), body[data-ds-dark-theme] {
   --dsw-specific-sidebar-nav-item-active: var(--even-wash);
   --dsw-alias-interactive-bg-hover: color-mix(in srgb, var(--even-accent) 10%, transparent);
   --dsw-alias-state-business-primary: var(--even-accent);
+  /* One brand ink for every primary affordance: buttons, switches, checkboxes and accent-color. */
+  --dsw-alias-brand-primary: var(--ed-accent);
+  --dsw-alias-button-primary-fill: var(--ed-accent);
+  --dsw-alias-button-primary-hover: var(--ed-accent-hover);
+  --dsw-alias-label-primary-foreground: var(--ed-on-accent);
   --dsw-focus-ring-color: var(--ed-accent);
   --dsw-alias-label-deep-diving: var(--ed-accent-text);
   --dsw-alias-label-deep-diving-shimmer: var(--ed-accent-shimmer);
   --dsw-alias-settings-card-stroke: var(--dsw-alias-border-l2);
-  --dsw-radius-panel: 20px;
-  --dsw-radius-xl: 15px;
+  --dsw-radius-panel: 16px;
+  --dsw-radius-xl: 12px;
   --dsw-radius-md: 10px;
 }
+@media (prefers-contrast: more) {
+  body:not([data-ds-dark-theme]), body[data-ds-dark-theme] {
+    --dsw-alias-label-tertiary: var(--dsw-alias-label-secondary);
+    --dsw-alias-border-l2: var(--dsw-alias-label-secondary);
+    --dsw-alias-border-l4: var(--dsw-alias-label-primary);
+    --dsw-focus-ring-color: var(--dsw-alias-label-primary);
+  }
+}
+
 html[data-even-reduce-motion] body *,
 html[data-even-reduce-motion] body *::before,
 html[data-even-reduce-motion] body *::after {

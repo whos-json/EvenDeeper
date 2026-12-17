@@ -12,7 +12,8 @@
   border: 0;
   border-radius: 999px;
   corner-shape: round;
-  background: var(--dsw-alias-border-l3);
+  /* Themes may set a track that meets the 3:1 non-text contrast floor. */
+  background: var(--dsw-alias-switch-track, var(--dsw-alias-border-l3));
   cursor: pointer;
 }
 
