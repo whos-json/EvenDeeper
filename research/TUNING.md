@@ -354,3 +354,19 @@ both failures are the same habit: it stops once its own tests pass, without goin
 - **before/after:** fresh `C:\ed-uat\acl-test*` folder, same prompt ("run node -e … then dir"): before, exit 1 with the blocker report and no command run. after, exit 0, `ok.txt` written by the confined command, `icacls` shows the user entry plus the normal `S-1-4-…` sandbox grant.
 - **tests:** acl-grants.spec 12 passed (1 new: repair once then grant; repair failure aggregated; non-Win32 errors not repaired).
 - **result:** kept. note: the bench runs at `--access full`, so this changes no matrix number; it changes what a default-mode user on a `C:\something` project gets (nothing vs a working shell).
+
+## S-1: BigCodeBench-Hard `BigCodeBench/100` (std benches)
+
+- **failure:** EvenDeeper failed `test_value` in 15 s with 3 tool calls. So did dsh-app, Claude Code and Codex: all four produced the same mismatch.
+- **cause:** the task. the docstring asks for "random time series data … reproducible with a seed" and never says integers. the hidden test pins the exact values of `random.randint(0, 100)` under seed 42 (`[81, 14, 3, 94, …]`). every harness used `random.random()`-style floats, so this is an underspecified prompt, not a model or harness problem.
+- **fix:** none. the tool results and stop were both fine, and nothing in the harness could have told it `randint`.
+- **before/after:** 0/4 harnesses. no change.
+- **result:** no harness change. it stays in the set and counts against everyone equally.
+
+## S-2: aider polyglot C++ `complex-numbers` (std benches)
+
+- **failure:** EvenDeeper hit a compile error (exit 2). the offline rerun took 350 s and 31 tool calls. dsh-app, Claude Code and Codex fail it offline too.
+- **cause:** the task, under our pass@1 protocol. the stub `complex_numbers.h` is an empty namespace, and the instructions name operations but no API. the hidden test needs `complex_numbers::Complex` with `real()`/`imag()`. EvenDeeper wrote a sound `ComplexNumber` with `real()`/`imaginary()`, which can't compile against it. before the offline fix Claude Code passed only by `curl`ing the exercism test from github (excluded). aider's own polyglot protocol gives a second attempt with the failing test output, which is where an API like this gets fixed. our protocol is one attempt with no test feedback.
+- **fix:** none in the harness. the harness did its job: it read the stub and docs, built and tested its own version. protocol caveat added to STANDARD-BENCHES.md.
+- **before/after:** 0/4 harnesses offline. no change.
+- **result:** no harness change. polyglot numbers here are stricter than aider's leaderboard (pass@1 vs pass@2 with test output), for every harness alike.

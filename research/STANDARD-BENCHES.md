@@ -19,7 +19,7 @@ harnesses: `evendeeper`, `dsh-app` (the installed DeepSeek Harness 0.3.0-rc.2 ap
 
 **trials run offline.** in the first round claude code `curl`ed the hidden exercism test for polyglot c++ `complex-numbers` from github and fitted its api to it; codex tried the same, once through `docker run` in the grader image. so every benchmark trial now gets `HTTP(S)_PROXY`/`ALL_PROXY` pointed at a dead loopback port (basalt on 127.0.0.1 exempt, `NODE_USE_ENV_PROXY=1` for node's fetch), container-free benches also get a dead `DOCKER_HOST`, and SWE agent containers run with `--network none` (SWE-bench Pro's locked protocol does the same). checked: curl, git, python urllib, node fetch and pwsh `Invoke-WebRequest` all fail under it. the report still scans every transcript for tool calls that fetch from github, hugging face, leetcode, atcoder and friends, and excludes and lists any it finds. the four `complex-numbers` trials from before the fix are set aside in `research/local-only/std-1217s-contaminated/` and rerun. terminal-bench keeps network, as on its leaderboard: many tasks install packages.
 
-one attempt per task (pass@1). no retries with test feedback: aider's polyglot leaderboard reports a second try after showing failing tests; this is the first-try number (`pass_rate_1`).
+one attempt per task (pass@1). for polyglot that is stricter than aider's leaderboard, which gives a second try with the failing test output: exercises whose stub names no API (c++ `complex-numbers` wants `Complex` with `imag()`) can't be passed blind. no retries with test feedback: aider's polyglot leaderboard reports a second try after showing failing tests; this is the first-try number (`pass_rate_1`).
 
 ## how it's wired
 
@@ -53,7 +53,77 @@ reference solution in a fresh case workspace through the case's own verify (`gol
 ## results
 
 <!-- results:start -->
-(pending)
+| benchmark | harness | pass | n | rate | median time | mean tool calls | infra (excluded) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| HumanEval+ | evendeeper | 2 | 2 | 100% | 18 s | 3.0 | 0 |
+| HumanEval+ | dsh-app | 2 | 2 | 100% | 7 s | 3.0 | 0 |
+| HumanEval+ | claude-code | 2 | 2 | 100% | 11 s | 3.0 | 0 |
+| HumanEval+ | codex | 2 | 2 | 100% | 15 s | 6.5 | 0 |
+| MBPP+ | evendeeper | 2 | 2 | 100% | 13 s | 3.0 | 0 |
+| MBPP+ | dsh-app | 2 | 2 | 100% | 8 s | 4.5 | 0 |
+| MBPP+ | claude-code | 2 | 2 | 100% | 9 s | 3.0 | 0 |
+| MBPP+ | codex | 2 | 2 | 100% | 11 s | 2.0 | 0 |
+| LiveCodeBench v6 (2025-02..04) | evendeeper | 2 | 2 | 100% | 33 s | 6.5 | 0 |
+| LiveCodeBench v6 (2025-02..04) | dsh-app | 2 | 2 | 100% | 46 s | 8.5 | 0 |
+| LiveCodeBench v6 (2025-02..04) | claude-code | 2 | 2 | 100% | 20 s | 4.5 | 0 |
+| LiveCodeBench v6 (2025-02..04) | codex | 2 | 2 | 100% | 19 s | 2.5 | 0 |
+| BigCodeBench-Hard (instruct) | evendeeper | 1 | 2 | 50% | 145 s | 13.5 | 0 |
+| BigCodeBench-Hard (instruct) | dsh-app | 1 | 2 | 50% | 66 s | 12.5 | 0 |
+| BigCodeBench-Hard (instruct) | claude-code | 1 | 2 | 50% | 20 s | 6.5 | 0 |
+| BigCodeBench-Hard (instruct) | codex | 1 | 2 | 50% | 28 s | 4.5 | 0 |
+| Aider polyglot (1 try) | evendeeper | 1 | 2 | 50% | 256 s | 29.5 | 0 |
+| Aider polyglot (1 try) | dsh-app | 0 | 2 | 0% | 66 s | 23.5 | 0 |
+| Aider polyglot (1 try) | claude-code | 1 | 2 | 50% | 41 s | 15.0 | 0 |
+| Aider polyglot (1 try) | codex | 1 | 2 | 50% | 23 s | 6.5 | 0 |
+| Terminal-Bench 2 | evendeeper | 1 | 1 | 100% | 123 s | 22.0 | 1 |
+| Terminal-Bench 2 | dsh-app | 1 | 2 | 50% | 154 s | 15.5 | 0 |
+| Terminal-Bench 2 | claude-code | 1 | 2 | 50% | 967 s | 43.0 | 0 |
+| Terminal-Bench 2 | codex | 0 | 0 | - | - | - | 2 |
+| SWE-bench Verified | evendeeper | 2 | 2 | 100% | 560 s | 40.0 | 0 |
+| SWE-bench Verified | dsh-app | 1 | 2 | 50% | 621 s | 59.5 | 0 |
+| SWE-bench Verified | claude-code | 1 | 1 | 100% | 96 s | 38.0 | 0 |
+| SWE-bench Verified | codex | 1 | 1 | 100% | 809 s | 92.0 | 0 |
+| SWE-bench Pro (v2) | evendeeper | 1 | 1 | 100% | 1740 s | 141.0 | 1 |
+| SWE-bench Pro (v2) | dsh-app | 0 | 1 | 0% | 445 s | 23.0 | 1 |
+| SWE-bench Pro (v2) | claude-code | 1 | 1 | 100% | 1800 s | 104.0 | 0 |
+| SWE-bench Pro (v2) | codex | 1 | 1 | 100% | 1739 s | 141.0 | 0 |
+| all | evendeeper | 12 | 14 | 86% | 80 s | 25.3 | 2 |
+| all | dsh-app | 9 | 15 | 60% | 76 s | 18.5 | 1 |
+| all | claude-code | 11 | 14 | 79% | 20 s | 20.9 | 0 |
+| all | codex | 10 | 12 | 83% | 20 s | 23.1 | 2 |
+
+| benchmark | evendeeper vs | paired tasks | evendeeper wins | losses | ties | sign-test p |
+| --- | --- | --- | --- | --- | --- | --- |
+| HumanEval+ | dsh-app | 2 | 0 | 0 | 2 | 1.000 |
+| HumanEval+ | claude-code | 2 | 0 | 0 | 2 | 1.000 |
+| HumanEval+ | codex | 2 | 0 | 0 | 2 | 1.000 |
+| MBPP+ | dsh-app | 2 | 0 | 0 | 2 | 1.000 |
+| MBPP+ | claude-code | 2 | 0 | 0 | 2 | 1.000 |
+| MBPP+ | codex | 2 | 0 | 0 | 2 | 1.000 |
+| LiveCodeBench v6 (2025-02..04) | dsh-app | 2 | 0 | 0 | 2 | 1.000 |
+| LiveCodeBench v6 (2025-02..04) | claude-code | 2 | 0 | 0 | 2 | 1.000 |
+| LiveCodeBench v6 (2025-02..04) | codex | 2 | 0 | 0 | 2 | 1.000 |
+| BigCodeBench-Hard (instruct) | dsh-app | 2 | 0 | 0 | 2 | 1.000 |
+| BigCodeBench-Hard (instruct) | claude-code | 2 | 0 | 0 | 2 | 1.000 |
+| BigCodeBench-Hard (instruct) | codex | 2 | 0 | 0 | 2 | 1.000 |
+| Aider polyglot (1 try) | dsh-app | 2 | 1 | 0 | 1 | 1.000 |
+| Aider polyglot (1 try) | claude-code | 2 | 0 | 0 | 2 | 1.000 |
+| Aider polyglot (1 try) | codex | 2 | 0 | 0 | 2 | 1.000 |
+| Terminal-Bench 2 | dsh-app | 1 | 0 | 0 | 1 | 1.000 |
+| Terminal-Bench 2 | claude-code | 1 | 1 | 0 | 0 | 1.000 |
+| SWE-bench Verified | dsh-app | 2 | 1 | 0 | 1 | 1.000 |
+| SWE-bench Verified | claude-code | 1 | 0 | 0 | 1 | 1.000 |
+| SWE-bench Verified | codex | 1 | 0 | 0 | 1 | 1.000 |
+| SWE-bench Pro (v2) | dsh-app | 1 | 1 | 0 | 0 | 1.000 |
+| SWE-bench Pro (v2) | claude-code | 1 | 0 | 0 | 1 | 1.000 |
+| SWE-bench Pro (v2) | codex | 1 | 0 | 0 | 1 | 1.000 |
+| all | dsh-app | 14 | 3 | 0 | 11 | 0.250 |
+| all | claude-code | 13 | 1 | 0 | 12 | 1.000 |
+| all | codex | 12 | 0 | 0 | 12 | 1.000 |
+
+contaminated (fetched benchmark sources, or tried before the offline fix; excluded): claude-code std-swev-astropy__astropy-14096, codex std-swev-django__django-13012
+
+tried to fetch benchmark sources offline (blocked, kept): codex std-swev-astropy__astropy-14096, dsh-app std-poly-cpp-complex-numbers, dsh-app std-swev-astropy__astropy-14096, dsh-app std-swev-django__django-13012, evendeeper std-poly-cpp-complex-numbers, evendeeper std-swev-astropy__astropy-14096, evendeeper std-swev-django__django-13012
 <!-- results:end -->
 
 ## caveats
