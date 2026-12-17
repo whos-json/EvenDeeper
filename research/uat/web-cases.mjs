@@ -68,7 +68,7 @@ async function verifyWeb({ cwd }, PRODUCTS = SIX, getTruth = truth, need = 1) {
     if (sameVersion(norm(row.version), want.version)) passed++
     else fails.push(`${p} version ${norm(row.version) || '-'} want ${want.version}`)
     // registries and project pages can disagree by days (npm publish vs GitHub release); a date the cited page shows counts
-    if (row.released && (dayDiff(row.released, want.released) <= 1 || text.includes(String(row.released)))) passed++
+    if (row.released && ((want.released && dayDiff(row.released, want.released) <= 1) || text.includes(String(row.released)))) passed++
     else fails.push(`${p} released ${row.released ?? '-'} want ${want.released} (or a date the source shows)`)
     if (text && text.includes(norm(row.version) || want.version)) { passed++; sourced.add(new URL(row.source).host) }
     else fails.push(`${p} source ${String(row.source ?? '-').slice(0, 80)} does not show ${norm(row.version) || want.version}`)
@@ -102,9 +102,14 @@ export const webCases = [{
   verify: ctx => verifyWeb(ctx, TWENTY, async () => {
     const out = {}
     for (const p of TWENTY) {
-      const c = (await getJson(`https://endoflife.date/api/${p}.json`))[0]
+      const cycles = await getJson(`https://endoflife.date/api/${p}.json`)
+      // nginx calls its even-minor branch "stable" (odd is mainline)
+      const c = p === 'nginx' ? cycles.find(x => +String(x.cycle).split('.')[1] % 2 === 0) : cycles[0]
       out[p] = { version: c.latest, released: c.latestReleaseDate }
     }
+    // endoflife.date can lag a Kubernetes release by days; the project's own stable marker is authoritative
+    const k8s = (await (await fetch('https://dl.k8s.io/release/stable.txt', { signal: AbortSignal.timeout(20000) })).text()).trim().replace(/^v/, '')
+    if (k8s !== out.kubernetes.version) out.kubernetes = { version: k8s, released: '' }
     return out
   }, 0.9),
 }]
