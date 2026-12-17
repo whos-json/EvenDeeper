@@ -4,7 +4,7 @@
 // Usage: node research/benchmarks/std/queue.mjs <tag> [--conds a,b] [--only prefix,prefix] [--after research/local-only/m30-1217m.log]
 //   -> research/local-only/std-<tag>-<cond>-<case>.json, std-<tag>.log
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { harborVerdict, reclaim, stdCases } from '../../uat/std-cases.mjs'
 
@@ -33,6 +33,12 @@ lists[order.indexOf('polyglot')].sort((a, b) => rank.get(a) - rank.get(b))
 const items = Array.from({ length: Math.max(...lists.map(l => l.length)) }, (_, i) => lists.flatMap(l => l[i] ?? []))
   .flat()
   .filter(i => !only?.length || only.some(p => i.id.startsWith(p)))
+
+// hold the model's priority marker for the whole queue, so other runners can't slip in between this queue's trials
+const want = join('C:/ed-uat', `model.want-${process.pid}`)
+mkdirSync('C:/ed-uat', { recursive: true }); writeFileSync(want, '')
+process.on('exit', () => { try { rmSync(want, { force: true }) } catch (_gone) { /* already removed */ } })
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1))
 
 if (after) {
   while (!existsSync(after) || !/^DONE$/m.test(readFileSync(after, 'utf8'))) { say(`${new Date().toISOString()} waiting for ${after} to finish`); await new Promise(r => setTimeout(r, 10 * 60_000)) }

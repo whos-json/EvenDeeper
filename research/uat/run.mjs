@@ -433,10 +433,11 @@ const lockDir = join(uatRoot, 'model.lock')
 async function modelLock() {
   if (process.env.UAT_MODEL_LOCK === '0') return () => {}
   mkdirSync(uatRoot, { recursive: true })
-  // a fresh process waits like a poller does, so the queue that just released doesn't always win the next turn
-  await new Promise(r => setTimeout(r, Math.random() * 7000))
-  // UAT_MODEL_PRIORITY=1 queues go first: they leave a marker while waiting, and other queues hold back while one exists
+  // UAT_MODEL_PRIORITY=1 queues go first: they leave a marker while waiting (a priority queue driver keeps its own for its
+  // whole run, model.want-<its pid>), and other queues hold back while a live one exists
   const urgent = process.env.UAT_MODEL_PRIORITY === '1'
+  // a fresh low-priority process waits like a poller does, so the queue that just released doesn't always win the next turn
+  if (!urgent) await new Promise(r => setTimeout(r, Math.random() * 7000))
   const want = join(uatRoot, `model.want-${process.pid}`)
   if (urgent) writeFileSync(want, '')
   const live = pid => { try { process.kill(pid, 0); return true } catch (_gone) { return false } }
