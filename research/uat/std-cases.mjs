@@ -197,7 +197,9 @@ export function harborVerdict(jobDir, r) {
   if (!reward || !existsSync(reward)) return { pass: false, infra: true, notes: [`grader error: no reward; ${((r?.stdout ?? '') + (r?.stderr ?? '')).slice(-300)}`] }
   // a verifier that couldn't reach its own installers (DNS blips: uv from astral.sh) never ran the tests; rerun, don't score
   const out = join(jobDir, trial.name, 'verifier', 'test-stdout.txt')
-  if (existsSync(out) && /Could not resolve host|Temporary failure in name resolution/.test(readFileSync(out, 'utf8'))) return { pass: false, infra: true, notes: ['grader error: verifier network (DNS) failure'] }
+  // both signs required: an agent that broke the container's DNS itself still had its tests run (uvx installed) and is scored
+  const log = existsSync(out) ? readFileSync(out, 'utf8') : ''
+  if (/Could not resolve host|Temporary failure in name resolution/.test(log) && /uvx: command not found/.test(log)) return { pass: false, infra: true, notes: ['grader error: verifier network (DNS) failure'] }
   const value = Number(readFileSync(reward, 'utf8').trim())
   return { pass: value >= 1, notes: [`reward ${value}`] }
 }

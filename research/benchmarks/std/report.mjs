@@ -15,10 +15,18 @@ const INFRA = /RAM (?:low|critical) \(|request stopped|engine (?:is )?(?:not rea
 
 // A trial whose tool calls fetched from where a benchmark's tests or solutions live is contaminated: excluded and listed.
 const LEAK = /(curl|wget|Invoke-WebRequest|\biwr\b|urlopen|requests\.get|fetch\(|web_?fetch|WebFetch|web_?search|WebSearch|git clone|git ls-remote)[\s\S]{0,300}?(github|githubusercontent|exercism|huggingface|leetcode|atcoder|codeforces|bigcode|swe-?bench|scale\.com|tbench)/i
+const BLOCKED = /ECONNREFUSED|127\.0\.0\.1:9|Could not resolve|Failed to connect|Couldn't connect|No connection could be made|Network is unreachable|Temporary failure|proxy|timed? ?out/i
+/** 'got' when a fetch call came back with real content (diff, or >200 bytes and no network error), 'tried' when all were blocked. */
 const leaked = (cond, id) => {
   let text
   try { text = readFileSync(join(dir, 'uat-runs', cond, `${id}-0.jsonl`), 'utf8') } catch (_none) { return false }
-  return text.split('\n').some(l => { try { const e = JSON.parse(l); return e.type === 'tool_call' && LEAK.test(JSON.stringify(e.input ?? '')) } catch (_notJson) { return false } })
+  const events = text.split('\n').flatMap(l => { try { return [JSON.parse(l)] } catch (_notJson) { return [] } })
+  const results = new Map(events.filter(e => e.type === 'tool_result').map(e => [e.callId, JSON.stringify(e.result ?? e.output ?? '')]))
+  const calls = events.filter(e => e.type === 'tool_call' && LEAK.test(JSON.stringify(e.input ?? '')))
+  if (!calls.length) return false
+  // no result logged (claude-code, codex transcripts): only a call into a --network none SWE container is known blocked
+  const got = (c, r) => r === undefined ? !/docker exec ed-std-/.test(JSON.stringify(c.input)) : /diff --git/.test(r) || (r.length > 200 && !BLOCKED.test(r))
+  return calls.some(c => got(c, results.get(c.callId))) ? 'got' : 'tried'
 }
 const contaminated = []
 const attempts = []
@@ -30,8 +38,9 @@ for (const f of readdirSync(dir).filter(f => f.startsWith(`std-${tag}-`) && f.en
   for (const r of j.records ?? []) {
     const infra = !!r.infra || (!r.pass && INFRA.test(`${r.final ?? ''} ${r.stderrTail ?? ''} ${(r.notes ?? []).join(' ')}`)) || (r.ms < 10000 && !r.toolCalls)
     const cond = r.condition ?? j.condition
-    if (leaked(cond, r.id)) {
-      if (j.started < OFFLINE_SINCE) { contaminated.push(`${cond} ${r.id}`); continue }
+    const leak = leaked(cond, r.id)
+    if (leak) {
+      if (leak === 'got' || j.started < OFFLINE_SINCE) { contaminated.push(`${cond} ${r.id}`); continue }
       attempts.push(`${cond} ${r.id}`)
     }
     rows.push({ id: r.id, cond, pass: !!r.pass, infra, ms: r.ms ?? 0, tools: r.toolCalls ?? 0, bench: BENCH.find(([p]) => r.id.startsWith(p))?.[1] })
@@ -65,7 +74,7 @@ for (const b of benches) {
     out.push(`| ${b} | ${c} | ${pairs.length} | ${w} | ${l} | ${pairs.length - w - l} | ${signP(w, l).toFixed(3)} |`)
   }
 }
-out.push('', `contaminated (fetched benchmark sources before the offline fix, excluded): ${contaminated.length ? contaminated.join(', ') : 'none'}`)
+out.push('', `contaminated (fetched benchmark sources, or tried before the offline fix; excluded): ${contaminated.length ? contaminated.join(', ') : 'none'}`)
 out.push('', `tried to fetch benchmark sources offline (blocked, kept): ${attempts.length ? attempts.join(', ') : 'none'}`)
 const table = out.join('\n')
 if (process.argv.includes('--write')) {
