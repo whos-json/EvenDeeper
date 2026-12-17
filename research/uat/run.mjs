@@ -1,6 +1,6 @@
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, dirname, delimiter } from 'node:path'
+import { join, dirname, delimiter, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { cases as coreCases } from './cases.mjs'
 import { benchCases } from './bench-cases.mjs'
@@ -29,7 +29,7 @@ const arg = (name, fallback) => {
 }
 const condition = arg('--condition', 'base')
 /** Checkout whose headless CLI runs the task, e.g. a pristine DeepSeek Harness worktree. */
-const repo = arg('--repo', here)
+const repo = resolve(arg('--repo', here))
 const reps = Number(arg('--reps', '1'))
 const jobs = Number(arg('--jobs', '3'))
 const only = arg('--only', '')?.split(',').filter(Boolean)
@@ -445,7 +445,7 @@ async function runCase(c, rep, worker) {
   const record = {
     id: c.id, behaviour: c.behaviour, condition, rep, exit: result.code, ms: result.ms, pass: verdict.pass, notes: verdict.notes ?? [], attempts, infra: infra || verdict.infra === true,
     toolCalls: summary.tools.length, tools: summary.tools, eventTypes: summary.types, usage: summary.usage,
-    final: summary.final.slice(0, 600), stderrTail: result.stderr.slice(-400), cwd,
+    final: summary.final.slice(0, 600), stderrTail: result.stderr.slice(-400), stderrHead: result.code !== 0 && result.ms < 10000 ? result.stderr.slice(0, 1500) : undefined, cwd,
   }
   const runs = join(dirname(out), 'uat-runs', condition)
   mkdirSync(runs, { recursive: true })
