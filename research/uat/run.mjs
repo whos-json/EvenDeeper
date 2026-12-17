@@ -472,9 +472,10 @@ async function runCase(c, rep, worker) {
   // Retry a run the model server refused, in a fresh workspace, after giving memory time to free up.
   for (;;) {
     attempts++
+    // RAM first, then the lock: a runner waiting for memory must not hold the model away from one that is ready
+    await waitForRam()
     const release = await modelLock()
     try {
-      await waitForRam()
       cwd = workspace(files, c.setup)
       // A case may carry its own timeoutMs (long complex tasks); --timeout is the default.
       result = await runHeadless(cwd, toClaude(c.prompt), worker, c.timeoutMs ?? timeoutMs)
