@@ -821,6 +821,27 @@ function sharedCatalogApi(defaults: ReadonlyMap<string, Model<Api>>): string | u
   return apis.size === 1 ? [...apis][0] : undefined
 }
 
+/**
+ * The `reasoning_effort` spellings an OpenAI-compatible qwen server (Basalt,
+ * vLLM, llama.cpp) takes. A hand-declared qwen model that declares no efforts
+ * gets them, so the composer can offer effort without a profile edit.
+ */
+export const QWEN_REASONING_EFFORTS: PiAiReasoningEfforts = {
+  off: 'none', low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh',
+}
+
+/**
+ * Models that took {@link QWEN_REASONING_EFFORTS} by default. They run at
+ * `high` when nothing names an effort: their declared `off` would otherwise
+ * make an effortless request send `none` and stop the model thinking.
+ */
+export const QWEN_DEFAULT_EFFORT_MODELS = new WeakSet<Model<Api>>()
+
+/** Whether a model entry takes the qwen effort default. */
+function takesQwenEfforts(entry: PiAiModelProfile, base: Model<Api> | undefined, api: Api): boolean {
+  return entry.reasoningEfforts === undefined && base === undefined && api === 'openai-completions' && /qwen/i.test(entry.id)
+}
+
 /** The reasoning fields one materialized model carries. */
 interface ModelReasoning {
   /** Whether the model reasons at all; `false` makes pi-ai ignore the map. */
@@ -850,8 +871,8 @@ function resolveModelReasoning(
   provider: string,
   entry: PiAiModelProfile,
   base: Model<Api> | undefined,
+  efforts = entry.reasoningEfforts,
 ): ModelReasoning {
-  const efforts = entry.reasoningEfforts
   if (efforts === undefined) {
     // Reasoning rides the installed entry or is absent: a bare capability flag
     // would make pi-ai advertise effort levels with no `thinkingLevelMap` to
@@ -1081,7 +1102,8 @@ export function resolveRouteModels(
     // Only a value the profile named is a deployment choice; the catalog's is
     // the model's capability and stays out of request defaults.
     if (entry.maxTokens !== undefined) configuredMaxTokens.set(entry.id, entry.maxTokens)
-    return {
+    const qwenDefault = takesQwenEfforts(entry, base, api)
+    const model: Model<Api> = {
       // The installed entry lays the floor, and the fields below override it.
       // Enumerating instead would silently drop every `Model` field this
       // package does not model — reasoning-level spellings, compatibility
@@ -1097,7 +1119,7 @@ export function resolveRouteModels(
       cost: base?.cost ?? NO_COST,
       contextWindow,
       maxTokens,
-      ...resolveModelReasoning(provider, entry, base),
+      ...resolveModelReasoning(provider, entry, base, qwenDefault ? QWEN_REASONING_EFFORTS : entry.reasoningEfforts),
       ...resolveModelCompat(provider, entry, request.compat, base, api),
       // Schemastery materializes an absent dict as `{}`: only a non-empty one overrides the installed entry.
       ...hasEntries(entry.samplingParams) ? { samplingParams: { ...base?.samplingParams, ...entry.samplingParams } } : {},
@@ -1105,6 +1127,8 @@ export function resolveRouteModels(
         ? { samplingParamsByThinkingLevel: { ...base?.samplingParamsByThinkingLevel, ...entry.samplingParamsByThinkingLevel } }
         : {},
     }
+    if (qwenDefault) QWEN_DEFAULT_EFFORT_MODELS.add(model)
+    return model
   }
   const models: Model<Api>[] = []
   for (const entry of entries) {

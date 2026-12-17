@@ -226,11 +226,10 @@ describe('ModelSelect reasoning effort', () => {
       t={t}
     />)
 
-    const trigger = screen.getByRole('button', {
-      name: '选择模型，当前 DeepSeek-V4-Flash，推理等级 High',
-    })
+    expect(screen.getByRole('button', { name: '选择模型，当前 DeepSeek-V4-Flash' }).textContent).toBe('DeepSeek-V4-Flash')
+    // The effort chip beside the model trigger opens straight into the effort list.
+    const trigger = screen.getByRole('button', { name: '推理等级: High' })
     fireEvent.click(trigger)
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
     expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
       .toEqual(['Low', 'High', 'Max'])
     expect(screen.queryByText('Largest budget')).toBeNull()
@@ -242,7 +241,7 @@ describe('ModelSelect reasoning effort', () => {
         model: 'deepseek-v4-flash',
         reasoningEffort: 'max',
       })
-      expect(trigger.getAttribute('aria-label')).toBe('选择模型，当前 DeepSeek-V4-Flash，推理等级 Max')
+      expect(trigger.getAttribute('aria-label')).toBe('推理等级: Max')
       expect(document.activeElement).toBe(trigger)
     })
   })
@@ -269,10 +268,7 @@ describe('ModelSelect reasoning effort', () => {
       t={t}
     />)
 
-    fireEvent.click(screen.getByRole('button', {
-      name: '选择模型，当前 Model，推理等级 Default',
-    }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
+    fireEvent.click(screen.getByRole('button', { name: '推理等级: Default' }))
     expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
       .toEqual(['Default', 'Standard'])
   })
@@ -328,8 +324,7 @@ describe('ModelSelect reasoning effort', () => {
       t={t}
     />)
 
-    fireEvent.click(screen.getByRole('button', { name: '选择模型，当前 Model，推理等级 Off' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
+    fireEvent.click(screen.getByRole('button', { name: '推理等级: Off' }))
     const rows = screen.getAllByRole('menuitemradio')
     expect(rows.map(item => item.textContent)).toEqual(['Low', 'High'])
     expect(rows.map(item => item.getAttribute('aria-checked'))).toEqual(['false', 'false'])
@@ -401,9 +396,8 @@ describe('ModelSelect reasoning effort', () => {
       .toContain('正在加载模型…')
     directory.set(state())
     await waitFor(() => {
-      expect(screen.getByRole('button', {
-        name: '选择模型，当前 DeepSeek-V4-Flash，推理等级 High',
-      })).toBeTruthy()
+      expect(screen.getByRole('button', { name: '选择模型，当前 DeepSeek-V4-Flash' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: '推理等级: High' })).toBeTruthy()
     })
   })
 
@@ -1201,11 +1195,12 @@ it('restores the account model name after login without changing the saved route
   const directory = createSnapshotStore(state({ current: selected, groups, retainedEffort: 'High' }))
   render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
     resolveText={resolveText} select={vi.fn()} t={t} />)
-  expect(screen.getByRole('button', { name: /选择模型，当前/ }).textContent).toBe('DeepSeek FlashHigh')
+  expect(screen.getByRole('button', { name: /选择模型，当前/ }).textContent).toBe('DeepSeek Flash')
+  expect(screen.getByRole('button', { name: '推理等级: High' }).hasAttribute('disabled')).toBe(false)
   act(() => { directory.update((snapshot) => { snapshot.groups = []; snapshot.routable = false }) })
   expect(screen.getByRole('button', { name: '请选择模型' }).textContent).toBe('请选择模型')
   act(() => { directory.update((snapshot) => { snapshot.groups = groups; snapshot.routable = true }) })
-  expect(screen.getByRole('button', { name: /选择模型，当前/ }).textContent).toBe('DeepSeek FlashHigh')
+  expect(screen.getByRole('button', { name: /选择模型，当前/ }).textContent).toBe('DeepSeek Flash')
   expect(directory.getSnapshot().current).toEqual(selected)
 })
 
@@ -1224,4 +1219,14 @@ it('dismisses contributed options with focus on the trigger before opening anoth
     expect(document.activeElement).toBe(trigger)
   })
   expect(screen.queryByRole('menu')).toBeNull()
+})
+
+it('keeps the effort chip visible but disabled, with a reason, for a model that offers no effort', () => {
+  const groups = [{ id: 'gateway', name: 'Gateway', models: [{ id: 'plain', name: 'Plain' }] }]
+  const directory = createSnapshotStore(state({ current: { provider: 'gateway', model: 'plain' }, groups }))
+  render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
+    resolveText={resolveText} select={vi.fn()} t={t} />)
+  const chip = screen.getByRole('button', { name: /^推理等级/ })
+  expect(chip.hasAttribute('disabled')).toBe(true)
+  expect(chip.getAttribute('title')).toBe('当前模型未提供推理等级。')
 })

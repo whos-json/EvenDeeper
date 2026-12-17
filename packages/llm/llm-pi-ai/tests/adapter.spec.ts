@@ -995,6 +995,34 @@ describe('provider profile lifecycle', () => {
     expect(server.requests).toHaveLength(1)
   })
 
+  it('gives a hand-declared qwen model the reasoning_effort levels, running at high by default', async () => {
+    vi.stubEnv('PI_TEST_KEY', 'test-key')
+    const server = await mockServer([{ events: textEvents }, { events: textEvents }, { events: textEvents }])
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(LlmPiAi, {
+      providers: {
+        basalt: {
+          apiKeyEnv: 'PI_TEST_KEY',
+          api: 'openai-completions',
+          baseURL: `${server.url}/v1`,
+          models: [{ id: 'qwen4-abliterated-nvfp4', contextWindow: 196_608 }],
+        },
+      },
+    })
+
+    const info = await ctx.llm.resolveModelInfo('basalt', 'qwen4-abliterated-nvfp4')
+    expect(info.reasoning?.efforts.map(effort => effort.id)).toEqual(['off', 'low', 'medium', 'high', 'xhigh'])
+    expect(info.reasoning?.defaultEffort).toBe('high')
+
+    const request = { provider: 'basalt', model: 'qwen4-abliterated-nvfp4', messages: [] }
+    await assemble(ctx, { ...request, reasoningEffort: brandString<ReasoningEffortId>('xhigh') })
+    await assemble(ctx, { ...request, reasoningEffort: brandString<ReasoningEffortId>('off') })
+    await assemble(ctx, request)
+    expect(server.requests.map(body => (body as { reasoning_effort?: string }).reasoning_effort))
+      .toEqual(['xhigh', 'none', 'high'])
+  })
+
   it('dispatches the compat-switched dialect on a declared route', async () => {
     vi.stubEnv('PI_TEST_KEY', 'test-key')
     const server = await mockServer([{ events: textEvents }, { events: textEvents }])

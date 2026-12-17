@@ -1,5 +1,8 @@
 .root {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -53,17 +56,48 @@
   white-space: nowrap;
 }
 
-/* Effort value beside the model name (mock's 'High': same 13/20/400, caption
-   tone). Adaptive priority: the huge shrink factor makes the effort absorb
-   all deficit first — it ellipsizes away to nothing before the model name
-   loses a single pixel, and the chevron stays snug throughout. */
-.triggerEffort {
-  flex-shrink: 1000;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* Effort chip beside the model trigger: the same chip chrome, caption-toned
+   value, and never shrinks below its label so the level stays readable. */
+.effortChip {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .effortChip:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.effortChip:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+}
+
+.effortChip:disabled {
+  color: var(--dsw-alias-label-dimmed);
+  cursor: default;
+}
+
+.effortChipLabel {
   color: var(--dsw-alias-label-caption);
+}
+
+.effortChip:disabled .effortChipLabel {
+  color: inherit;
 }
 
 /* The Models glyph replaces the text when the composer row cannot fit it. */
@@ -74,8 +108,7 @@
 
 /* The composer measures expanded row demand and owns these display variables.
    Outside a composer, the trigger retains its text. */
-.triggerLabel,
-.triggerEffort {
+.triggerLabel {
   display: var(--dsh-composer-model-text-display, block);
 }
 

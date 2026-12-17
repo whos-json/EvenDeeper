@@ -103,6 +103,10 @@ export function ModelSelect(
   const toastSeq = useRef(0)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const chipRef = useRef<HTMLButtonElement | null>(null)
+  // Whichever button opened the menu takes focus back when it closes.
+  const fromChip = useRef(false)
+  const home = (): HTMLButtonElement | null => (fromChip.current ? chipRef.current : triggerRef.current)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const groupsRef = useRef<HTMLDivElement | null>(null)
@@ -221,7 +225,7 @@ export function ModelSelect(
       if (pane.kind === 'detail') {
         // A detail pane places its own initial focus (autoFocus commits before
         // this effect); otherwise the surface keeps the menu's keys reachable.
-        if (menuRef.current?.contains(document.activeElement) !== true) (menuRef.current ?? triggerRef.current)?.focus()
+        if (menuRef.current?.contains(document.activeElement) !== true) (menuRef.current ?? home())?.focus()
         return
       }
       if (pane.kind === 'model' && showSearch && !mobile) {
@@ -234,14 +238,14 @@ export function ModelSelect(
       const target = checked ?? itemRefs.current.find(item => item !== null && !item.disabled)
       // Rows a selection in flight disabled cannot take the keyboard; the
       // trigger does, so the card's keys still reach the menu.
-      ;(target ?? triggerRef.current)?.focus()
+      ;(target ?? home())?.focus()
       return
     }
     const cell = intent.kind === 'detail'
       ? Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[data-model-menu-pane]') ?? [])
         .find(button => button.dataset.modelMenuPane === intent.pane.key)
       : itemRefs.current[intent.kind === 'effort' ? 1 : 0]
-    ;(cell !== null && cell !== undefined && !cell.disabled ? cell : triggerRef.current)?.focus()
+    ;(cell !== null && cell !== undefined && !cell.disabled ? cell : home())?.focus()
   }, [open, pane, showSearch, mobile])
 
   useEffect(() => {
@@ -267,13 +271,15 @@ export function ModelSelect(
 
   if (!available) return null
 
-  const show = (): void => {
+  const show = (start?: DrilledPane): void => {
+    fromChip.current = start === EFFORT_PANE
     setSelectionFocus(false)
-    triggerRef.current?.focus()
+    home()?.focus()
     setQuery('')
     setHighlightedIndex(null)
-    if (currentChoice === undefined) paneFocus.current = 'drill'
-    setPane(currentChoice === undefined ? MODEL_PANE : ROOT_PANE)
+    const first = start ?? (currentChoice === undefined ? MODEL_PANE : ROOT_PANE)
+    if (first !== ROOT_PANE) paneFocus.current = 'drill'
+    setPane(first)
     setOpen(true)
     reload()
   }
@@ -281,7 +287,7 @@ export function ModelSelect(
   const close = (restoreFocus = false): void => {
     setOpen(false)
     setPane(ROOT_PANE)
-    if (restoreFocus) queueMicrotask(() => { triggerRef.current?.focus() })
+    if (restoreFocus) queueMicrotask(() => { home()?.focus() })
   }
 
   const closeAfterSelection = (): void => {
@@ -306,7 +312,7 @@ export function ModelSelect(
     locked: locked || busy,
     dismiss: () => {
       close()
-      triggerRef.current?.focus()
+      home()?.focus()
     },
     reportFailure: (message) => { setToast({ seq: ++toastSeq.current, text: message }) },
   }
@@ -383,7 +389,7 @@ export function ModelSelect(
         row.click()
         return
       }
-      if (focused !== triggerRef.current) return
+      if (focused !== home()) return
       event.preventDefault()
       if (pane.kind === 'model' && showSearch) {
         setHighlightedIndex(null)
@@ -428,7 +434,7 @@ export function ModelSelect(
     lastActionRef.current = 'select'
     // Disabled option rows cannot retain focus while a selection is pending.
     setSelectionFocus(true)
-    triggerRef.current?.focus()
+    home()?.focus()
     void select(selection).then(settleSelection)
   }
 
@@ -459,14 +465,13 @@ export function ModelSelect(
     ? t('trigger.loading')
     : currentChoice?.model.name
       ?? t('trigger.fallback')
-  const triggerLabel = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
   const triggerAria = waiting
     ? t('trigger.loading')
     : currentChoice === undefined
       ? t('trigger.selectAria')
-      : effortLabel === undefined
-        ? t('trigger.aria', { model: modelLabel })
-        : t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel })
+      : t('trigger.aria', { model: modelLabel })
+  // The effort chip beside the trigger: disabled only when the model offers no effort at all.
+  const effortOff = locked || reasoning === undefined
   const renderModelLabel = (
     provider: ModelLabelOwner['provider'], model: ModelLabelOwner['model'],
     placement: ModelLabelOwner['placement'], selected: boolean,
@@ -520,9 +525,9 @@ export function ModelSelect(
         style={anchorStyle}
         aria-label={triggerAria}
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={open && !fromChip.current}
         aria-controls={open ? `${id}-menu` : undefined}
-        title={triggerLabel}
+        title={modelLabel}
         aria-busy={busy}
         data-selection-focus={selectionFocus ? '' : undefined}
         onBlur={() => { setSelectionFocus(false) }}
@@ -539,10 +544,30 @@ export function ModelSelect(
         <span className={css.triggerLabel}>
           {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'trigger', true)}
         </span>
-        {effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
         {busy
           ? <StateDot state="ongoing" />
-          : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />}
+          : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && !fromChip.current && css.chevronOpen)} />}
+      </button>
+      <button
+        ref={chipRef}
+        type="button"
+        className={css.effortChip}
+        data-effort-chip=""
+        aria-label={`${t('menu.effort')}: ${effortLabel ?? '—'}`}
+        aria-haspopup="menu"
+        aria-expanded={open && fromChip.current}
+        title={effortOff && !locked ? t('empty.efforts') : `${t('menu.effort')}: ${effortLabel ?? ''}`}
+        disabled={effortOff}
+        onClick={() => {
+          if (open && fromChip.current) {
+            close(true)
+          } else {
+            show(EFFORT_PANE)
+          }
+        }}
+      >
+        <span className={css.effortChipLabel}>{effortOff ? t('menu.effort') : effortLabel}</span>
+        <IconChevronDownOutlineRegular className={clsx(css.chevron, open && fromChip.current && css.chevronOpen)} />
       </button>
 
       {/* Portaled to the application document's body so the sidebar and

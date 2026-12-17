@@ -164,6 +164,7 @@ export interface PiAiAuthInjection {
 }
 
 import { cacheOptions } from './cache-options.ts'
+import { QWEN_DEFAULT_EFFORT_MODELS } from './catalog.ts'
 
 /** Copy profile stream knobs into pi-ai's common option vocabulary. */
 function profileOptions(
@@ -218,6 +219,7 @@ function describableReasoningLevel(
  * @returns `off` when this model supports it, otherwise undefined.
  */
 function impliedReasoningLevel(model: Model<Api>): ModelThinkingLevel | undefined {
+  if (QWEN_DEFAULT_EFFORT_MODELS.has(model)) return 'high'
   return getSupportedThinkingLevels(model).find(level => level === 'off')
 }
 
@@ -541,7 +543,7 @@ export class PiAiAdapter extends LlmAdapter {
       : options
     const reasoning = resolveReasoningLevel(
       model,
-      options.reasoningEffort ?? profile.reasoning,
+      options.reasoningEffort ?? profile.reasoning ?? (QWEN_DEFAULT_EFFORT_MODELS.has(model) ? 'high' : undefined),
     )
     const apiKey = await this.config.resolveApiKey(options.provider, profile)
 
