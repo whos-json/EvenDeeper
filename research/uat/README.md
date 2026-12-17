@@ -14,6 +14,7 @@ BASALT_API_KEY=local node research/uat/run.mjs --condition <name> --only bugfix,
 | --- | --- | --- |
 | `base`, `evendeeper`, `claude-mode*`, `papers`, ... | evendeeper headless with the overlays in `run.mjs` | `dsh headless --json` |
 | `--repo <checkout>` | the original deepseek harness | same, from that checkout |
+| `dsh-app` | the installed deepseek harness desktop app (0.3.0-rc.2) | its bundled cli, `DeepSeek Harness.exe --expose-internals <app.asar>/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js headless --json` with `ELECTRON_RUN_AS_NODE=1`, same as the app's `dsh.cmd` (`UAT_DSH_APP_EXE` overrides the exe) |
 | `claude-code` | claude code cli | `claude -p --output-format stream-json --dangerously-skip-permissions`, `ANTHROPIC_BASE_URL` pointed at basalt |
 | `opencode` | opencode cli | `opencode run --format json --auto --title uat "<prompt>"`, a custom `@ai-sdk/openai-compatible` provider in `opencode.json` (`OPENCODE_CONFIG`), `permission: allow` |
 | `hermes` | hermes agent cli | `hermes -z "<prompt>" --yolo --usage-file <home>/usage.json`, `model.provider: custom` in `$HERMES_HOME/config.yaml` |

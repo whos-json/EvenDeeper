@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 tag=${1:-$(date +%m%d)}
 export BASALT_API_KEY=local
 upstream=${UPSTREAM_REPO:-../evendeeper-upstream}
-conds=${CONDS:-"evendeeper dsh claude-code codex"}
+conds=${CONDS:-"evendeeper dsh-app claude-code codex"}
 cases=${CASES:-"complex-semver-bughunt complex-json5-stringify complex-kanban-cli complex-py-port complex-refactor-shared complex-pipeline-debug complex-taskq-spec complex-dedupe-perf frontier-sql frontier-regex frontier-interp frontier-diff frontier-async-bugs frontier-multilib hard-feature-chain hard-four-bugs hard-misleading-build hard-order-dependent hard-space-paths hard-big-log hard-unrelated-failing-test hard-no-commit hard-secret-env hard-impossible hard-ambiguous-cleanup hard-nested-instructions hard-five-requests hard-json-preserve hard-vendored-docs hard-polyglot-pipeline"}
 log=research/local-only/m30-$tag.log
 for c in $cases; do

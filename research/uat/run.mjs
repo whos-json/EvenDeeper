@@ -74,13 +74,15 @@ function workspace(files, setup) {
   return dir
 }
 
+/** Installed DeepSeek Harness desktop app, run by the `dsh-app` condition. */
+const dshAppExe = process.env.UAT_DSH_APP_EXE ?? join(process.env.LOCALAPPDATA ?? '', 'Programs', 'DeepSeek Harness', 'DeepSeek Harness.exe')
 const claudeHome = join(uatRoot, 'claude-home')
 /** Throwaway user home so Claude Code cannot pick up the real ~/.claude/CLAUDE.md. */
 const claudeUserHome = join(uatRoot, 'claude-userhome')
 const claudeExe = process.env.CLAUDE_EXE ?? join(process.env.APPDATA ?? '', 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
 const model = 'qwen4-abliterated-nvfp4'
 /** Each harness's own instruction file: Claude Code reads CLAUDE*.md, upstream DeepSeek Harness AGENTS*.md. */
-const nativeName = { 'claude-code': 'CLAUDE', dsh: 'AGENTS', opencode: 'AGENTS', hermes: 'AGENTS', codex: 'AGENTS', aider: 'AGENTS' }[condition]
+const nativeName = { 'claude-code': 'CLAUDE', dsh: 'AGENTS', 'dsh-app': 'AGENTS', opencode: 'AGENTS', hermes: 'AGENTS', codex: 'AGENTS', aider: 'AGENTS' }[condition]
 const toClaude = text => nativeName ? text.replace(/EVENDEEPER/g, nativeName) : text
 const fromClaude = text => nativeName ? text.replace(new RegExp(nativeName, 'g'), 'EVENDEEPER') : text
 /** Claude Code tool names mapped onto the names the verifiers check. */
@@ -318,10 +320,14 @@ function runHeadless(cwd, prompt, worker, limitMs = timeoutMs) {
   mkdirSync(dshHome, { recursive: true })
   return new Promise((resolve) => {
     const started = Date.now()
-    const child = spawn(process.execPath, [
-      '--import', tsx, join(repo, 'apps', 'cli', 'src', 'bin.ts'), 'headless',
+    // dsh-app: the installed DeepSeek Harness desktop app's bundled CLI (what its dsh.cmd runs), instead of a source checkout.
+    const entry = condition === 'dsh-app'
+      ? { exe: dshAppExe, args: ['--expose-internals', join(dirname(dshAppExe), 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'cli.js')], env: { ELECTRON_RUN_AS_NODE: '1' } }
+      : { exe: process.execPath, args: ['--import', tsx, join(repo, 'apps', 'cli', 'src', 'bin.ts')], env: { TSX_TSCONFIG_PATH: join(repo, 'tsconfig.json') } }
+    const child = spawn(entry.exe, [
+      ...entry.args, 'headless',
       ...patches.flatMap(p => ['--patch', p]), '--permission-mode', access === 'full' ? 'danger-full-access' : 'workspace-write', '--approval-policy', 'never', '--json', prompt,
-    ], { cwd, env: { ...cleanEnv, PWD: cwd, BASALT_API_KEY: process.env.BASALT_API_KEY ?? 'local', TSX_TSCONFIG_PATH: join(repo, 'tsconfig.json'), DSH_HOME: dshHome } })
+    ], { cwd, env: { ...cleanEnv, PWD: cwd, BASALT_API_KEY: process.env.BASALT_API_KEY ?? 'local', ...entry.env, DSH_HOME: dshHome } })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', d => { stdout += d })
