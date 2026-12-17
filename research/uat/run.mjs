@@ -47,10 +47,22 @@ const overlays = {
   'claude-mode-ledger': ['evendeeper', 'claude-mode', 'claude-mode-ledger'],
   'claude-mode-brainstorm': ['evendeeper', 'claude-mode', 'claude-mode-brainstorm'],
   'claude-mode-lean': ['evendeeper', 'claude-mode', 'claude-mode-lean'],
+  /** claude mode refuses a todo item whose content names no requirement it serves (scope-guard.patch.yml). */
+  'scope-guard': ['evendeeper', 'claude-mode', 'scope-guard'],
+  /** claude mode routes a disputed or conflicting request by uncertainty cause: retrieve, discriminating check, branch, fresh context (route-uncertainty.patch.yml). */
+  'route-uncertainty': ['evendeeper', 'claude-mode', 'route-uncertainty'],
   papers: ['evendeeper', 'papers'],
   review: ['evendeeper', 'review'],
   sampling: ['evendeeper', 'sampling'],
   repomap: ['evendeeper', 'repomap'],
+  /** web_research ranks candidates by reciprocal rank fusion instead of query/provider agreement (rrf.patch.yml). */
+  rrf: ['evendeeper', 'rrf'],
+  /** grep groups an over-threshold content listing by error signature with counts and raw-line offsets (group-errors.patch.yml). */
+  'group-errors': ['evendeeper', 'group-errors'],
+  /** the stop gate flags a reported write whose file is empty or zero-byte on disk before the turn stops (check-artifacts.patch.yml). */
+  'check-artifacts': ['evendeeper', 'check-artifacts'],
+  /** compaction pins the first user request's negative-requirement sentences in an <exclusions> manifest block (pin-exclusions.patch.yml). */
+  'pin-exclusions': ['evendeeper', 'pin-exclusions'],
   /** evendeeper with live search: a local SearXNG behind web_search / web_research (start it first, research/SEARXNG.md). */
   'evendeeper-web': ['evendeeper', 'searxng'],
 }[condition] ?? []
@@ -313,6 +325,9 @@ function runCompetitor(cwd, prompt, worker, limitMs) {
   })
 }
 
+/** A refusal, or a harness that died within 10 s without a single tool call (launch crash, e.g. missing tsx), says nothing about the harness's skill. */
+const infraRun = r => INFRA.test(r.stdout + r.stderr) || (r.ms < 10_000 && !/"type":"tool_call"/.test(r.stdout) && r.code !== 0)
+
 /** Extra environment for the current case's harness run (a case's `env`, e.g. the std benches' offline proxy). */
 let caseEnv = {}
 
@@ -484,11 +499,11 @@ async function runCase(c, rep, worker) {
       caseEnv = c.env ?? {}
       result = await runHeadless(cwd, toClaude(c.prompt), worker, c.timeoutMs ?? timeoutMs)
     } finally { release() }
-    if (!INFRA.test(result.stdout + result.stderr) || attempts > INFRA_RETRIES) break
-    console.log(`INFRA ${c.id}#${rep} model server refused the run (attempt ${attempts}); retrying in 90s`)
+    if (!infraRun(result) || attempts > INFRA_RETRIES) break
+    console.log(`INFRA ${c.id}#${rep} model server refused or harness crashed at launch (attempt ${attempts}): ${result.stderr.trim().slice(-160)}; retrying in 90s`)
     await new Promise(r => setTimeout(r, 90_000))
   }
-  const infra = INFRA.test(result.stdout + result.stderr)
+  const infra = infraRun(result)
   const summary = summarize(result.stdout)
   let verdict
   try {
