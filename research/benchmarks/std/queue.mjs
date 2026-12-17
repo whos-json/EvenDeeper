@@ -58,7 +58,7 @@ function runTb(cond, task, out) {
   const report = existsSync(uat) ? JSON.parse(readFileSync(uat, 'utf8')) : { condition: cond, records: [{ id: 'std-tb-harbor', condition: cond, rep: 0, toolCalls: 0, notes: [], infra: true }] }
   const rec = report.records[0]
   // harbor's reward is the grade; the agent record keeps time, tools and the infra flag (refusal or a launch crash)
-  Object.assign(rec, { id: `std-tb-${task}`, behaviour: `terminal-bench 2 ${task}`, pass: verdict.pass, notes: [...verdict.notes, ...rec.notes.filter(n => n !== 'graded by harbor')], infra: !!rec.infra || (!!verdict.infra && !rec.toolCalls) })
+  Object.assign(rec, { id: `std-tb-${task}`, behaviour: `terminal-bench 2 ${task}`, pass: verdict.pass, notes: [...verdict.notes, ...rec.notes.filter(n => n !== 'graded by harbor')], infra: !!rec.infra || !!verdict.infra })
   writeFileSync(out, JSON.stringify({ ...report, harborJob: join(jobs, job) }, null, 2) + '\n')
   return `${rec.pass ? 'PASS' : rec.infra ? 'INFRA' : 'FAIL'} std-tb-${task} ${Math.round((rec.ms ?? 0) / 1000)}s tools=${rec.toolCalls} ${rec.notes.join('; ').slice(0, 200)}`
 }
