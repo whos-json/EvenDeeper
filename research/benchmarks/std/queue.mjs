@@ -78,6 +78,8 @@ for (const item of items) {
   for (const cond of conds) {
     const out = join(dir, `std-${tag}-${cond}-${item.id}.json`)
     if (existsSync(out) && !onlyInfra(out)) continue
+    // touch C:/ed-std/queue.restart to reload this script between trials (run-queue.ps1 starts it again)
+    if (existsSync(join(STD, 'queue.restart'))) { rmSync(join(STD, 'queue.restart')); say('restart requested'); process.exit(0) }
     await basaltUp()
     say(`${new Date().toISOString()} ${cond} ${item.id}`)
     if (item.tb) { say(runTb(cond, item.tb, out)); reclaim(); continue }

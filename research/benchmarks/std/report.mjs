@@ -21,13 +21,19 @@ const leaked = (cond, id) => {
   return text.split('\n').some(l => { try { const e = JSON.parse(l); return e.type === 'tool_call' && LEAK.test(JSON.stringify(e.input ?? '')) } catch (_notJson) { return false } })
 }
 const contaminated = []
+const attempts = []
+// trials run offline (from this commit time on) only tried: the proxy and --network none blocked the fetch
+const OFFLINE_SINCE = '2026-12-17T14:44:00Z'
 const rows = []
 for (const f of readdirSync(dir).filter(f => f.startsWith(`std-${tag}-`) && f.endsWith('.json'))) {
   const j = JSON.parse(readFileSync(join(dir, f), 'utf8'))
   for (const r of j.records ?? []) {
     const infra = !!r.infra || (!r.pass && INFRA.test(`${r.final ?? ''} ${r.stderrTail ?? ''} ${(r.notes ?? []).join(' ')}`)) || (r.ms < 10000 && !r.toolCalls)
     const cond = r.condition ?? j.condition
-    if (leaked(cond, r.id)) { contaminated.push(`${cond} ${r.id}`); continue }
+    if (leaked(cond, r.id)) {
+      if (j.started < OFFLINE_SINCE) { contaminated.push(`${cond} ${r.id}`); continue }
+      attempts.push(`${cond} ${r.id}`)
+    }
     rows.push({ id: r.id, cond, pass: !!r.pass, infra, ms: r.ms ?? 0, tools: r.toolCalls ?? 0, bench: BENCH.find(([p]) => r.id.startsWith(p))?.[1] })
   }
 }
@@ -59,7 +65,8 @@ for (const b of benches) {
     out.push(`| ${b} | ${c} | ${pairs.length} | ${w} | ${l} | ${pairs.length - w - l} | ${signP(w, l).toFixed(3)} |`)
   }
 }
-out.push('', `contaminated (fetched benchmark sources, excluded): ${contaminated.length ? contaminated.join(', ') : 'none'}`)
+out.push('', `contaminated (fetched benchmark sources before the offline fix, excluded): ${contaminated.length ? contaminated.join(', ') : 'none'}`)
+out.push('', `tried to fetch benchmark sources offline (blocked, kept): ${attempts.length ? attempts.join(', ') : 'none'}`)
 const table = out.join('\n')
 if (process.argv.includes('--write')) {
   const md = join(repo, 'research', 'STANDARD-BENCHES.md')
