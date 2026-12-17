@@ -309,6 +309,15 @@ function fallbackState(context: ConversationNodeContext<ToolState>): ToolState |
   return state
 }
 
+/**
+ * Whether a root call delegates to a subagent, whose card renders as a Turn row rather than inside the process.
+ * @param name - wire Tool name.
+ * @returns true for `subagent` and its preset and fork variants.
+ */
+export function delegates(name: string): boolean {
+  return name === 'subagent' || name.startsWith('subagent_')
+}
+
 /** Root Tool preparation, dispatch, result, and nested PTC calls. */
 export const toolDefinition: ConversationNodeDefinition<ToolState> = {
   kind: 'tool-call',
@@ -367,9 +376,11 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
     const visibility = preparing && interruptedAt !== undefined ? 'hidden' : 'visible'
     const location = contextLocation(context)
     const data = current?.data.root === projected ? current.data : { root: projected } satisfies ToolChatData
-    if (current?.data === data && current.anchorSeq === anchor
-      && current.visibility === visibility && current.location === location) return current
-    return chatNode(context, 'tool-call', anchor, data, { visibility, location })
+    // Delegation cards stay beside the Turn's replies, outside the folded process, so a running subagent stays in view.
+    const groupTree = delegates(projected.name) ? 'turn' : undefined
+    if (current?.data === data && current.anchorSeq === anchor && current.visibility === visibility
+      && current.location === location && current.groupTree === groupTree) return current
+    return chatNode(context, 'tool-call', anchor, data, { visibility, location, groupTree })
   },
 }
 

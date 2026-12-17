@@ -1,33 +1,11 @@
 .root {
   box-sizing: border-box;
-  flex: none;
-  overflow: hidden;
-  margin: 0 auto;
-  width: calc(
-    100% -
-    var(--dsh-composer-side-clearance) -
-    var(--dsh-composer-side-clearance) -
-    var(--dsh-composer-dock-inset) -
-    var(--dsh-composer-dock-inset) -
-    var(--dsh-composer-dock-inset) -
-    var(--dsh-composer-dock-inset)
-  );
-  max-width: calc(
-    var(--dsh-composer-card-max-width) -
-    var(--dsh-composer-dock-inset) -
-    var(--dsh-composer-dock-inset) -
-    var(--dsh-composer-dock-inset) -
-    var(--dsh-composer-dock-inset)
-  );
-  border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  margin: 12px 0 4px;
+  width: 100%;
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-specific-menu);
-  backdrop-filter: var(--dsw-menu-backdrop-filter);
-  box-shadow: var(--dsw-elevation-panel);
-  /* The menu surface and the scrolling `.list` use the l2 scrollbar colors.
-     Declared here because the custom properties inherit into `.list` (see
-     ui-theme styles/scrollbar.css for the rebinding contract). */
+  background: transparent;
+  /* The scrolling `.list` uses the l2 scrollbar colors (see ui-theme styles/scrollbar.css). */
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
@@ -35,8 +13,8 @@
 .body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: 10px;
+  padding: 14px 16px;
 }
 
 .header {
@@ -51,25 +29,21 @@
   cursor: pointer;
 }
 
-.lead {
-  width: 16px;
-  height: 16px;
-  display: grid;
-  flex: none;
-  place-items: center;
-  color: var(--dsw-alias-label-tertiary);
-}
-
 .title {
-  flex: none;
-  font-size: 13px;
-  line-height: 24px;
-  font-weight: 500;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 
 .progress {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
+  text-align: end;
   min-width: 0;
   overflow: hidden;
   font-size: 13px;
@@ -103,8 +77,8 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 14px;
+  line-height: 22px;
   color: var(--dsw-alias-label-secondary);
 }
 

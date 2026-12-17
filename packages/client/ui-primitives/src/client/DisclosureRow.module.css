@@ -107,7 +107,21 @@ button.leading {
   color: inherit;
 }
 
+/* Trailing `›` right after the line's text, turning down while open: the collapsed-line affordance. */
+.trailing {
+  flex: none;
+  width: calc(12px + var(--dsh-content-font-delta, 0px));
+  height: calc(12px + var(--dsh-content-font-delta, 0px));
+  margin-left: 4px;
+  transition: transform 120ms ease;
+}
+
+.root[data-open] > .header .trailing {
+  transform: rotate(90deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .trailing,
   .row,
   .iconIdle,
   .chevronHover {

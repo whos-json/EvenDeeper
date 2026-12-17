@@ -48,6 +48,19 @@ describe('TodoPanel', () => {
     expect(screen.getByRole('list')).toBeTruthy()
   })
 
+  it('heads the card with the first active item\'s activeForm, cutting the done tick out of its disc', () => {
+    render(<TodoPanel todos={[
+      { content: '搭骨架', status: 'completed' },
+      { content: '写组件', status: 'in_progress', activeForm: '正在写组件' },
+    ]} t={t} />)
+    expect(screen.getByText('正在写组件')).toBeTruthy()
+    expect(screen.queryByText('任务')).toBeNull()
+    const done = screen.getAllByRole('listitem')[0]!
+    const maskId = done.querySelector('mask')?.id
+    expect(maskId).toBeTruthy()
+    expect(done.querySelector('circle')?.getAttribute('mask')).toBe(`url(#${maskId})`)
+  })
+
   it('omits the completed segment while nothing is done yet', () => {
     render(<TodoPanel todos={[
       { content: '写组件', status: 'in_progress' },
@@ -121,13 +134,13 @@ describe('TodoDock', () => {
     expect(screen.queryByTestId('todo-panel')).toBeNull()
   })
 
-  it('registers before the goal and queue entries', () => {
+  it('registers as the first card under the Chat transcript', () => {
     expect(todoDockEntry.name).toBe('conversation-todo-dock')
     expect(todoDockEntry.inject).toEqual(['slots'])
     const register = vi.fn(() => () => undefined)
     const inject = vi.fn((_name: string, callback: () => () => void) => callback())
     todoDockEntry.apply({ slots: { inject, register } } as never)
-    expect(inject).toHaveBeenCalledWith('conversation.input.dock', expect.any(Function))
-    expect(register).toHaveBeenCalledWith({ name: 'conversation.input.dock', id: 'todo', order: 0, locale: NS }, TodoDock)
+    expect(inject).toHaveBeenCalledWith('conversation.chat.tail', expect.any(Function))
+    expect(register).toHaveBeenCalledWith({ name: 'conversation.chat.tail', id: 'todo', order: 0, locale: NS }, TodoDock)
   })
 })

@@ -11,7 +11,7 @@ import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { foldSubagentDescriptor } from './descriptor.ts'
 import type { SubagentDescriptorData } from './descriptor.ts'
-import type { SubagentIdentityProjection, SubagentTimingProjection } from './projection-types.ts'
+import type { SubagentActivityProjection, SubagentIdentityProjection, SubagentTimingProjection } from './projection-types.ts'
 
 /** Fold state for a subagent's latest timing snapshot. */
 export interface TimingState {
@@ -191,3 +191,73 @@ export const subagentIdentityProjectionDefinition = {
   // would replay into a value the schema rejects, so it must refold instead.
   stateVersion: 2,
 } satisfies ProjectionDefinition<'subagent', IdentityState>
+
+/** Fold state for the subagent activity line. */
+export interface ActivityState {
+  /** Whether the fold has crossed a descriptor, i.e. this is a subagent session. */
+  descriptorSeen: boolean
+  /** Latest tool call of the open turn. */
+  activity?: SubagentActivityProjection | undefined
+}
+
+const activityValueSchema = z.object({
+  tool: z.string(),
+  detail: z.string().optional(),
+}).strict().transform(({ tool, detail }): SubagentActivityProjection => ({
+  tool, ...detail === undefined ? {} : { detail },
+}))
+
+const activityStateSchema: z.ZodType<ActivityState> = z.object({
+  descriptorSeen: z.boolean(),
+  activity: activityValueSchema.optional(),
+}).strict()
+
+/** Argument keys whose value best says what a call is doing, most telling first. */
+const DETAIL_KEYS = ['description', 'command', 'path', 'file_path', 'pattern', 'query', 'url', 'prompt'] as const
+const DETAIL_MAX = 80
+
+/**
+ * Pick a call's one-line detail from its raw arguments.
+ * @param raw - the call's JSON arguments, possibly malformed.
+ * @returns the first line of the first non-blank telling argument, capped; undefined when none.
+ */
+export function activityDetail(raw: string): string | undefined {
+  let args: unknown
+  try {
+    args = JSON.parse(raw)
+  } catch {
+    return undefined
+  }
+  if (typeof args !== 'object' || args === null) return undefined
+  for (const key of DETAIL_KEYS) {
+    const value = (args as Record<string, unknown>)[key]
+    if (typeof value !== 'string') continue
+    const line = value.trim().split(/\r?\n/u, 1)[0]?.trim() ?? ''
+    if (line !== '') return line.length > DETAIL_MAX ? `${line.slice(0, DETAIL_MAX - 1)}…` : line
+  }
+  return undefined
+}
+
+/**
+ * Fold the latest tool call of a subagent's open turn, for the live status
+ * line under its parent's delegation card. Only sessions with a descriptor
+ * fold calls, so ordinary Sessions publish nothing; a descriptor resets the
+ * state like {@link subagentTimingProjectionDefinition}, and `turn/end` clears it.
+ */
+export const subagentActivityProjectionDefinition = {
+  key: 'subagentActivity',
+  stateSchema: activityStateSchema,
+  init: () => ({ descriptorSeen: false }),
+  apply: (state, event) => {
+    if (event.type === 'subagent/descriptor') return { descriptorSeen: true }
+    if (!state.descriptorSeen) return state
+    if (event.type === 'turn/end' || event.type === 'turn/start') {
+      return state.activity === undefined ? state : { descriptorSeen: true }
+    }
+    if (event.type !== 'tool/call') return state
+    const detail = activityDetail(event.data.arguments)
+    return { descriptorSeen: true, activity: { tool: event.data.name, ...detail === undefined ? {} : { detail } } }
+  },
+  wire: { viewSchema: activityValueSchema.nullable(), view: state => state.activity ?? null },
+  stateVersion: 1,
+} satisfies ProjectionDefinition<'subagentActivity', ActivityState>

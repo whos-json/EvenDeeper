@@ -314,6 +314,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'conversation.input.dock': { kind: 'list'; scope: 'session'; owner: InputZone }
     /**
+     * Cards pinned under the Chat transcript's latest row, inside the scrolling column, such as the
+     * live task list; the Chat View declares and renders it.
+     */
+    'conversation.chat.tail': { kind: 'list'; scope: 'session' }
+    /**
      * Floating entries rendered inside the resident composer card; fixed overlays must portal to
      * the document body because the docked composer contains them.
      */

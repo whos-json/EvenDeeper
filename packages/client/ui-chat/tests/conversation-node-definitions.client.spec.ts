@@ -554,6 +554,18 @@ describe('built-in conversation node Definitions', () => {
     })
   })
 
+  it('places root delegation calls beside the Turn replies and other calls in the process', () => {
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'tool/call', { turn: 1, step: 1, callId: 'call-read', name: 'read', arguments: '{}' }),
+      at(4, 'tool/call', { turn: 1, step: 1, callId: 'call-agent', name: 'subagent', arguments: '{}' }),
+    ])
+    const tools = [...snapshot(value).nodes.values()].filter(item => item.kind === 'tool-call')
+    expect(tools.map(item => [(item.data as { root: { name: string } }).root.name, item.groupTree]))
+      .toEqual([['read', undefined], ['subagent', 'turn']])
+  })
+
   it('orders the opening User before its process control and later steering', () => {
     const steering = textMessage('steer-1', 'change direction')
     const value = assembler([

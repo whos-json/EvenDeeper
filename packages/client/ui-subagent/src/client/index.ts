@@ -12,6 +12,8 @@ import {
   SubagentReadOnlyComposer, type SubagentReadOnlyMatch,
 } from './SubagentReadOnlyComposer.tsx'
 import { registerSidebarChat, subagentChatAddress } from './sidebar-chat/index.tsx'
+import { SubagentToolCard, type SubagentToolCardInjected } from './SubagentToolCard.tsx'
+import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -171,6 +173,20 @@ export function apply(ctx: ClientContext): void {
       inject: catalogActions,
     }, SubagentHeaderLineage),
   )
+  // Shadows ui-tool's generic details row (priority 0) for delegation calls.
+  for (const key of ['subagent', 'subagent_fork']) {
+    ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+      name: 'tool.call.toolview',
+      key,
+      priority: -10,
+      locale: NS,
+      inject: (sessionId: SessionId): SubagentToolCardInjected => ({
+        hooks: { sessionList: ctx.sessions.list },
+        openChild: (address) => { ctx.uiWorkspace.openSession(address) },
+        refreshCatalog: () => { void ctx.sessions.refreshProjections(sessionId) },
+      }),
+    }, SubagentToolCard))
+  }
   ctx.slots.inject(
     'conversation.composer',
     () => ctx.slots.register({

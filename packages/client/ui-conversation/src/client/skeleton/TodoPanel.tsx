@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // The domain's client-namespace pure-type outlet: one import edge delivers
@@ -7,15 +7,15 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 // free of host value imports, so no host Context merge enters this program.
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import {
-  IconChecklistOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular,
+  IconChevronDownOutlineRegular, IconChevronUpOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { NS } from '../locales.ts'
 import css from './TodoPanel.module.css'
 
 export interface TodoPanelProps {
-  /** The session's current plan (empty renders nothing) — selected by the dock adapter. */
+  /** The session's current plan (empty renders nothing) — selected by the tail adapter. */
   todos: readonly TodoItem[]
-  /** The dock entry's locale seat, passed down as a plain prop. */
+  /** The tail entry's locale seat, passed down as a plain prop. */
   t: TodoDockProps['t']
 }
 
@@ -25,16 +25,25 @@ function assertNever(value: never): never {
   throw new Error(`unreachable todo status: ${String(value)}`)
 }
 
+/** Filled check whose tick is cut out of the disc, so it reads on any card background in every theme. */
+function DoneGlyph() {
+  const mask = useId()
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden className={css.glyphDone}>
+      <mask id={mask}>
+        <rect width="16" height="16" fill="white" />
+        <path d="M4.8 8.2l2.1 2.1 4.3-4.6" fill="none" stroke="black" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </mask>
+      <circle cx="8" cy="8" r="7" fill="currentColor" mask={`url(#${mask})`} />
+    </svg>
+  )
+}
+
 /** Decorative status marker: a filled check when done, a spinning ring while active, a dashed ring while pending. */
 function StatusGlyph({ status }: { status: TodoItem['status'] }) {
   switch (status) {
     case 'completed':
-      return (
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden className={css.glyphDone}>
-          <circle cx="8" cy="8" r="7" fill="currentColor" />
-          <path d="M4.8 8.2l2.1 2.1 4.3-4.6" fill="none" stroke="var(--dsw-specific-menu, #1f1f1f)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )
+      return <DoneGlyph />
     case 'in_progress':
       return (
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden className={css.glyphActive}>
@@ -78,6 +87,13 @@ function progressLabel(todos: readonly TodoItem[], t: TodoPanelProps['t']): stri
   ].join('\u2002·\u2002')
 }
 
+/** Card heading: what is being done now (the first active item's `activeForm`), else the plain title. */
+function headline(todos: readonly TodoItem[], t: TodoPanelProps['t']): string {
+  const active = todos.find(item => item.status === 'in_progress')
+  return active?.activeForm?.trim() || t('todo.title')
+}
+
+/** Live task-list card pinned under the latest Chat row, styled after a checklist card. */
 export function TodoPanel({ todos, t }: TodoPanelProps) {
   const [collapsed, setCollapsed] = useState(false)
   if (todos.length === 0) return null
@@ -91,8 +107,7 @@ export function TodoPanel({ todos, t }: TodoPanelProps) {
           aria-expanded={!collapsed}
           onClick={() => { setCollapsed(v => !v) }}
         >
-          <span className={css.lead} aria-hidden><IconChecklistOutlineRegular /></span>
-          <span className={css.title}>{t('todo.title')}</span>
+          <span className={css.title}>{headline(todos, t)}</span>
           <span className={css.progress}>{progressLabel(todos, t)}</span>
           <span className={css.chevron} aria-hidden>
             {collapsed ? <IconChevronUpOutlineRegular /> : <IconChevronDownOutlineRegular />}
@@ -115,8 +130,8 @@ export function TodoPanel({ todos, t }: TodoPanelProps) {
   )
 }
 
-/** Props for the projected todo dock. */
-export type TodoDockProps = PropsRuntime<'conversation.input.dock'> & PropsLocale<'conversation'>
+/** Props for the projected todo card. */
+export type TodoDockProps = PropsRuntime<'conversation.chat.tail'> & PropsLocale<'conversation'>
 
 /** Renders the current todo projection, or nothing when it is absent. */
 export function TodoDock({ useProjection, t }: TodoDockProps) {
@@ -124,12 +139,12 @@ export function TodoDock({ useProjection, t }: TodoDockProps) {
   return <TodoPanel todos={todos ?? []} t={t} />
 }
 
-/** Registers the projected todo dock. */
+/** Registers the projected todo card under the Chat transcript's latest row. */
 export const todoDockEntry = {
   name: 'conversation-todo-dock',
   inject: ['slots'],
   apply(ctx: Context): void {
-    ctx.slots.inject('conversation.input.dock', () =>
-      ctx.slots.register({ name: 'conversation.input.dock', id: 'todo', order: 0, locale: NS }, TodoDock))
+    ctx.slots.inject('conversation.chat.tail', () =>
+      ctx.slots.register({ name: 'conversation.chat.tail', id: 'todo', order: 0, locale: NS }, TodoDock))
   },
 }

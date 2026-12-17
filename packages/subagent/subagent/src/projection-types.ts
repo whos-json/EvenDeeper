@@ -66,6 +66,17 @@ export interface SubagentTimingProjection {
 }
 
 /**
+ * The tool call a descriptor-backed subagent session dispatched last in its
+ * open turn: the live status line of its parent's delegation card.
+ */
+export interface SubagentActivityProjection {
+  /** Wire tool name. */
+  readonly tool: string
+  /** First line of the call's most telling string argument (path, command, query…), capped; absent when none. */
+  readonly detail?: string
+}
+
+/**
  * Durable identity of one descriptor-backed subagent session: lifecycle mode
  * plus creation label, folded last-wins from `subagent/descriptor` events.
  * Label strength follows the descriptor schema: a continuable child always
@@ -110,5 +121,7 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
      * non-optional.
      */
     subagent: SubagentIdentityProjection | null
+    /** Latest tool call of the subagent's open turn; `null` between turns and outside subagent sessions. */
+    subagentActivity: SubagentActivityProjection | null
   }
 }

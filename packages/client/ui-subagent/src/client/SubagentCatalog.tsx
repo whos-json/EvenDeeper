@@ -118,7 +118,7 @@ function splitDuration(ms: number): DurationParts {
 }
 
 /** Format a duration with decreasing visual precision at larger scales. */
-function formatDuration(ms: number, t: TranslateNS<typeof NS>): string {
+export function formatDuration(ms: number, t: TranslateNS<typeof NS>): string {
   const { seconds, minutes, hours, days, totalMinutes, totalHours } = splitDuration(ms)
   if (days >= 365) {
     const years = Math.floor(days / 365)

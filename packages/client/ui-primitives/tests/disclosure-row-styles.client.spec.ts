@@ -26,6 +26,14 @@ describe('DisclosureRow.module.css font-size axis', () => {
     ]))
   })
 
+  it('sizes the trailing chevron on the same delta and turns it down while open', () => {
+    expect(declarations('.trailing')).toEqual(expect.arrayContaining([
+      'width: calc(12px + var(--dsh-content-font-delta, 0px))',
+      'height: calc(12px + var(--dsh-content-font-delta, 0px))',
+    ]))
+    expect(declarations('.root[data-open] > .header .trailing')).toEqual(['transform: rotate(90deg)'])
+  })
+
   it('moves the row height and leading box by the same delta', () => {
     expect(declarations('.row')).toEqual(expect.arrayContaining([
       'height: calc(24px + var(--dsh-content-font-delta, 0px))',

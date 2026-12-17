@@ -1,6 +1,6 @@
 import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from './icons/index.tsx'
+import { IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular } from './icons/index.tsx'
 import { TextShimmer } from './TextShimmer.tsx'
 import css from './DisclosureRow.module.css'
 
@@ -116,6 +116,7 @@ export const DisclosureRow = memo(function DisclosureRow({
             <TextShimmer className={clsx(css.title, titleClassName)}>{title}</TextShimmer>
             {(keepContentWhenOpen || !open) && collapsedContent}
           </TextShimmer>
+          {expandable && <IconChevronRightOutlineRegular className={css.trailing} aria-hidden />}
         </div>
         {headerAccessory}
       </div>
