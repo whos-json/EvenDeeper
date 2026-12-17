@@ -63,6 +63,8 @@ const overlays = {
   'check-artifacts': ['evendeeper', 'check-artifacts'],
   /** compaction pins the first user request's negative-requirement sentences in an <exclusions> manifest block (pin-exclusions.patch.yml). */
   'pin-exclusions': ['evendeeper', 'pin-exclusions'],
+  /** rrf ranking on top of live search, A/B against evendeeper-web (rrf-web.patch.yml is not needed: rrf.patch.yml only sets researchRrf). */
+  'rrf-web': ['evendeeper', 'searxng', 'rrf'],
   /** evendeeper with live search: a local SearXNG behind web_search / web_research (start it first, research/SEARXNG.md). */
   'evendeeper-web': ['evendeeper', 'searxng'],
 }[condition] ?? []
