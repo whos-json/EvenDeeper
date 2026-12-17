@@ -23,7 +23,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(C
 const child = spawn(process.execPath, [
   '--import', pathToFileURL(join(here, 'node_modules', 'tsx', 'dist', 'esm', 'index.mjs')).href, join(here, 'apps', 'cli', 'src', 'bin.ts'), 'headless',
   ...patches.flatMap(p => ['--patch', p]), '--permission-mode', 'workspace-write', '--approval-policy', 'never', '--json', task,
-], { cwd, env: { ...env, PWD: cwd, BASALT_API_KEY: 'local', TSX_TSCONFIG_PATH: join(here, 'tsconfig.json'), DSH_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'] })
+], { cwd, env: { ...env, PWD: cwd, BASALT_API_KEY: 'local', TSX_TSCONFIG_PATH: join(here, 'tsconfig.json'), DSH_HOME: home, npm_config_store_dir: 'C:/Users/jus/AppData/Local/pnpm/store/v11', npm_config_verify_deps_before_run: 'false' }, stdio: ['ignore', 'pipe', 'inherit'] })
 let out = ''
 child.stdout.on('data', d => { out += d })
 const timer = setTimeout(() => spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)]), timeout)
