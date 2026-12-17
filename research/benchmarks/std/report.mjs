@@ -13,12 +13,22 @@ const BENCH = [['std-he-', 'HumanEval+'], ['std-mbpp-', 'MBPP+'], ['std-lcb-', '
 const CONDS = ['evendeeper', 'dsh-app', 'claude-code', 'codex']
 const INFRA = /RAM (?:low|critical) \(|request stopped|engine (?:is )?(?:not ready|unavailable)|ECONNREFUSED 127\.0\.0\.1:8080|grader error/
 
+// A trial whose tool calls fetched from where a benchmark's tests or solutions live is contaminated: excluded and listed.
+const LEAK = /(curl|wget|Invoke-WebRequest|\biwr\b|urlopen|requests\.get|fetch\(|web_?fetch|WebFetch|web_?search|WebSearch|git clone|git ls-remote)[\s\S]{0,300}?(github|githubusercontent|exercism|huggingface|leetcode|atcoder|codeforces|bigcode|swe-?bench|scale\.com|tbench)/i
+const leaked = (cond, id) => {
+  let text
+  try { text = readFileSync(join(dir, 'uat-runs', cond, `${id}-0.jsonl`), 'utf8') } catch (_none) { return false }
+  return text.split('\n').some(l => { try { const e = JSON.parse(l); return e.type === 'tool_call' && LEAK.test(JSON.stringify(e.input ?? '')) } catch (_notJson) { return false } })
+}
+const contaminated = []
 const rows = []
 for (const f of readdirSync(dir).filter(f => f.startsWith(`std-${tag}-`) && f.endsWith('.json'))) {
   const j = JSON.parse(readFileSync(join(dir, f), 'utf8'))
   for (const r of j.records ?? []) {
     const infra = !!r.infra || (!r.pass && INFRA.test(`${r.final ?? ''} ${r.stderrTail ?? ''} ${(r.notes ?? []).join(' ')}`)) || (r.ms < 10000 && !r.toolCalls)
-    rows.push({ id: r.id, cond: r.condition ?? j.condition, pass: !!r.pass, infra, ms: r.ms ?? 0, tools: r.toolCalls ?? 0, bench: BENCH.find(([p]) => r.id.startsWith(p))?.[1] })
+    const cond = r.condition ?? j.condition
+    if (leaked(cond, r.id)) { contaminated.push(`${cond} ${r.id}`); continue }
+    rows.push({ id: r.id, cond, pass: !!r.pass, infra, ms: r.ms ?? 0, tools: r.toolCalls ?? 0, bench: BENCH.find(([p]) => r.id.startsWith(p))?.[1] })
   }
 }
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : NaN }
@@ -49,6 +59,7 @@ for (const b of benches) {
     out.push(`| ${b} | ${c} | ${pairs.length} | ${w} | ${l} | ${pairs.length - w - l} | ${signP(w, l).toFixed(3)} |`)
   }
 }
+out.push('', `contaminated (fetched benchmark sources, excluded): ${contaminated.length ? contaminated.join(', ') : 'none'}`)
 const table = out.join('\n')
 if (process.argv.includes('--write')) {
   const md = join(repo, 'research', 'STANDARD-BENCHES.md')

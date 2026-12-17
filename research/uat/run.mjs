@@ -292,7 +292,7 @@ const competitorVersion = competitor && (() => {
 function runCompetitor(cwd, prompt, worker, limitMs) {
   const home = join(uatRoot, `${condition}-home-${worker}`)
   // opencode takes its project folder from PWD, which the parent shell left pointing at the repo.
-  const env = { ...competitorEnv(home), PWD: cwd }
+  const env = { ...competitorEnv(home), PWD: cwd, ...caseEnv }
   return new Promise((resolve) => {
     const started = Date.now()
     competitor.prepare?.(cwd)
@@ -313,6 +313,9 @@ function runCompetitor(cwd, prompt, worker, limitMs) {
   })
 }
 
+/** Extra environment for the current case's harness run (a case's `env`, e.g. the std benches' offline proxy). */
+let caseEnv = {}
+
 function runHeadless(cwd, prompt, worker, limitMs = timeoutMs) {
   if (condition === 'claude-code') return runClaude(cwd, prompt, limitMs)
   if (competitor) return runCompetitor(cwd, prompt, worker, limitMs)
@@ -328,7 +331,7 @@ function runHeadless(cwd, prompt, worker, limitMs = timeoutMs) {
     const child = spawn(entry.exe, [
       ...entry.args, 'headless',
       ...patches.flatMap(p => ['--patch', p]), '--permission-mode', access === 'full' ? 'danger-full-access' : 'workspace-write', '--approval-policy', 'never', '--json', prompt,
-    ], { cwd, env: { ...cleanEnv, PWD: cwd, BASALT_API_KEY: process.env.BASALT_API_KEY ?? 'local', ...entry.env, DSH_HOME: dshHome } })
+    ], { cwd, env: { ...cleanEnv, PWD: cwd, BASALT_API_KEY: process.env.BASALT_API_KEY ?? 'local', ...entry.env, DSH_HOME: dshHome, ...caseEnv } })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', d => { stdout += d })
@@ -388,7 +391,7 @@ function runClaude(cwd, prompt, limitMs = timeoutMs) {
         HOME: claudeUserHome, USERPROFILE: claudeUserHome,
         // The local server serves its one model under any name; a name Claude Code recognises gets its full prompt and tools.
         ANTHROPIC_MODEL: claudeModel, ANTHROPIC_SMALL_FAST_MODEL: claudeModel, ANTHROPIC_DEFAULT_HAIKU_MODEL: claudeModel,
-        DISABLE_TELEMETRY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+        DISABLE_TELEMETRY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', ...caseEnv,
       },
     })
     let stdout = ''
@@ -478,6 +481,7 @@ async function runCase(c, rep, worker) {
     try {
       cwd = workspace(files, c.setup)
       // A case may carry its own timeoutMs (long complex tasks); --timeout is the default.
+      caseEnv = c.env ?? {}
       result = await runHeadless(cwd, toClaude(c.prompt), worker, c.timeoutMs ?? timeoutMs)
     } finally { release() }
     if (!INFRA.test(result.stdout + result.stderr) || attempts > INFRA_RETRIES) break

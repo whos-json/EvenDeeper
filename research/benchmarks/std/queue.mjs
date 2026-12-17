@@ -63,10 +63,22 @@ function runTb(cond, task, out) {
   return `${rec.pass ? 'PASS' : rec.infra ? 'INFRA' : 'FAIL'} std-tb-${task} ${Math.round((rec.ms ?? 0) / 1000)}s tools=${rec.toolCalls} ${rec.notes.join('; ').slice(0, 200)}`
 }
 
+/** Basalt restarts (tuning, rebuilds) happen under this queue: never start a trial against a server that isn't serving. */
+async function basaltUp() {
+  for (let said = false; ; said = true) {
+    try { if ((await (await fetch('http://127.0.0.1:8080/health', { signal: AbortSignal.timeout(5000) })).json()).loaded) return } catch (_down) { /* restarting */ }
+    if (!said) say(`${new Date().toISOString()} basalt not serving; waiting`)
+    await new Promise(r => setTimeout(r, 30_000))
+  }
+}
+/** A result that is nothing but infra (refusal, server down, launch crash) is re-run, not kept. */
+const onlyInfra = out => { try { return JSON.parse(readFileSync(out, 'utf8')).records.every(r => r.infra && !r.pass) } catch (_bad) { return true } }
+
 for (const item of items) {
   for (const cond of conds) {
     const out = join(dir, `std-${tag}-${cond}-${item.id}.json`)
-    if (existsSync(out)) continue
+    if (existsSync(out) && !onlyInfra(out)) continue
+    await basaltUp()
     say(`${new Date().toISOString()} ${cond} ${item.id}`)
     if (item.tb) { say(runTb(cond, item.tb, out)); reclaim(); continue }
     const r = spawnSync(process.execPath, ['research/uat/run.mjs', '--condition', cond, '--only', item.id, '--reps', '1', '--jobs', '1', '--out', out],

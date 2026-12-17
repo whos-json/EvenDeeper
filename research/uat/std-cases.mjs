@@ -19,6 +19,14 @@ if (process.platform === 'win32' && existsSync(dockerBin) && !process.env.PATH.i
 // Harness homes are throwaway; point docker at the real CLI config so its context still resolves.
 process.env.DOCKER_CONFIG ??= join(process.env.USERPROFILE ?? process.env.HOME ?? '', '.docker')
 
+/** Benchmark trials run offline: hidden tests and reference solutions are public on GitHub, and an agent with a shell can
+ *  fetch them (Claude Code did, for an exercism test). Every proxy variable points at a dead port; loopback (basalt) is exempt. */
+const DEAD = 'http://127.0.0.1:9'
+export const OFFLINE = { HTTP_PROXY: DEAD, HTTPS_PROXY: DEAD, ALL_PROXY: DEAD, http_proxy: DEAD, https_proxy: DEAD, all_proxy: DEAD, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', GIT_TERMINAL_PROMPT: '0', NODE_USE_ENV_PROXY: '1' }
+
+/** Benches that need no container get a dead docker endpoint too: `docker run` would reach the internet past the proxy. */
+const NO_DOCKER = { DOCKER_HOST: 'npipe:////./pipe/ed-std-no-docker' }
+
 const load = p => existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {}
 const ids = load(join(stdDir, 'tasks.json'))
 const pub = load(join(STD, 'cases.json'))
@@ -121,7 +129,8 @@ function startRepo(id, image, repoDir) {
     const cp = spawnSync('cmd', ['/d', '/s', '/c', `"docker run --rm --entrypoint tar ${image} -C ${repoDir} -chf - . 2>nul | "${winTar}" -xf - -C "${dir}""`], { encoding: 'utf8', timeout: 30 * MIN, windowsHide: true, windowsVerbatimArguments: true })
     if (!existsSync(join(dir, '.git'))) throw Error(`repo copy failed: ${(cp.stderr ?? cp.error?.message ?? '').slice(-300)}`)
     for (const [k, v] of [['core.filemode', 'false'], ['core.autocrlf', 'false'], ['core.longpaths', 'true']]) spawnSync('git', ['config', k, v], { cwd: dir })
-    const run = docker(['run', '-d', '--name', `ed-std-${id}`, '-v', `${dir.replaceAll('\\', '/')}:${repoDir}`, '-w', repoDir, '--entrypoint', 'sleep', image, 'infinity'])
+    // no network inside either, as in SWE-bench Pro's locked protocol (the agent phase is offline)
+    const run = docker(['run', '-d', '--network', 'none', '--name', `ed-std-${id}`, '-v', `${dir.replaceAll('\\', '/')}:${repoDir}`, '-w', repoDir, '--entrypoint', 'sleep', image, 'infinity'])
     if (run.status !== 0) throw Error(`container start failed: ${run.stderr.slice(-300)}`)
   }
 }
@@ -202,4 +211,4 @@ const tbBridge = {
 }
 
 export const stdCases = [...evalplus('humaneval-plus', 'he'), ...evalplus('mbpp-plus', 'mbpp'), ...lcb, ...bcb, ...poly,
-  ...swe('swe-verified', 'swev', '/testbed', gradeSweVerified), ...swe('swe-pro', 'swep', '/app', gradeSwePro)].map(c => ({ ...c, verify: reclaiming(c.verify) })).concat(tbBridge)
+  ...swe('swe-verified', 'swev', '/testbed', gradeSweVerified), ...swe('swe-pro', 'swep', '/app', gradeSwePro)].map(c => ({ ...c, env: c.bench.startsWith('swe') ? OFFLINE : { ...OFFLINE, ...NO_DOCKER }, verify: reclaiming(c.verify) })).concat(tbBridge)
