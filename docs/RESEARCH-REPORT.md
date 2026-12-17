@@ -19,6 +19,7 @@ a research fork of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-ha
 - first round, 15 behaviour tasks: original harness **73%** (62–82), EvenDeeper **92%** (84–96), +18.7 points (bootstrap CI 5.3–33.3). Claude Code scored 93%, but i later found that run was contaminated (see [surprises](#6-things-that-surprised-me)), so that number is out until the rerun.
 - i ran 10 different benchmarks and comparisons (behaviour UAT, benchmark-shaped tasks, continuation, browser checks, byte-level request diffs, cache ordering, benchmark hygiene, live checks, test suites) — all in [section 5](#5-results) with every number.
 - the biggest wins came from moving rules **out of the prompt and into code**: read-before-edit, permission rules, loop detection, a continuation check. nine papers i read since then found the same thing.
+- **update 2026-12-17:** after throwing out 143 of 760 trials that were model-server refusals or launch crashes, evendeeper vs claude code on matched cases is a tie (41 cases, 4 wins / 3 losses / 34 ties, p = 1.0). it did win the new assetto corsa track build (12/12, the only drivable track), and everyone aced live web research. details in [deep-analysis.md](../research/benchmarks/deep-analysis.md).
 - not done: a harder 18-task suite and the clean 3-way benchmark (DSH vs Claude Code vs EvenDeeper) haven't run yet. numbers below are labelled with how old they are.
 
 ## 1. the question

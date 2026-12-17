@@ -63,7 +63,7 @@ Each item links to its engineering spec in [docs/TECHNICAL.md](docs/TECHNICAL.md
 
 **Desktop app**
 
-- Claude Code wording in 8 languages ([mapping](research/UI-WORDING.md)), an open task card, notifications, keep-awake and the rest of the [settings parity list](research/SETTINGS-PARITY.md). Claude Code-style orange accents are in progress.
+- Claude Code wording in 8 languages ([mapping](research/UI-WORDING.md)), an open task card, notifications, keep-awake and the rest of the [settings parity list](research/SETTINGS-PARITY.md). Light and dark themes use violet for selection and mint for live following.
 
 **Benchmarks**
 
@@ -83,7 +83,16 @@ Every comparison runs the same local model (`qwen4-abliterated-nvfp4`, Qwen4-35B
 
 \*The Claude Code behaviour run was contaminated by its own config discovery; see [why it is struck out](docs/RESEARCH-REPORT.md#57-is-the-claude-code-comparison-even-clean). The behaviour difference is +18.7 points for EvenDeeper over DSH (case bootstrap 95% CI 5.3 to 33.3). Task counts are small, so intervals are wide.
 
-Still running: a two-repetition hard + complex matrix (first finished pair: EvenDeeper 81% vs the requirements re-check switch 65% over 52 runs each, so that switch stays off), and the frontier, Blender, UI/UX and breadth suites. Full results, method and caveats: [research report](docs/RESEARCH-REPORT.md#5-results) and [tuning log](research/TUNING.md).
+The earlier hard and complex matrix recorded 42/52 for EvenDeeper and 34/52 with the requirements re-check enabled. The [handoff](research/HANDOFF.md) identifies historical runs affected by model server refusals. Full results, method and caveats: [research report](docs/RESEARCH-REPORT.md#5-results) and [tuning log](research/TUNING.md).
+
+**honest status (2026-12-17, [deep analysis](research/benchmarks/deep-analysis.md)).** i pooled all 760 trials and dropped the 143 where the model server refused for low RAM or the harness crashed at launch. on matched cases vs claude code it's basically a tie: 41 cases, 93% vs 90%, 4 wins / 3 losses / 34 ties, sign test p = 1.0. vs the original harness it's 7 wins / 3 losses (p = 0.34). the old "blender / UI / breadth 4/28" run was mostly refusals, so i dropped it.
+
+| new case | EvenDeeper | original DSH | Claude Code | Codex |
+| --- | --- | --- | --- | --- |
+| [Assetto Corsa track build](research/uat/ac-cases.mjs), hidden kn5 verifier and a live drive in the game through CSP | **12/12** · 459 s | 10/12 · 405 s | 10/12 · 1367 s | 9/12 · 609 s |
+| [live web research](research/uat/web-cases.mjs), 20 products, 61 facts checked against endoflife.date / npm / k8s | **61/61** · 381 s (with SearXNG) | **61/61** · 256 s | 60/61 · 678 s | 57/61 · 1004 s |
+
+these are one run each. a 30-case matrix with the installed DSH app, Claude Code and Codex is running, and public benchmarks (SWE-bench, Terminal-Bench, Aider Polyglot, LiveCodeBench, BigCodeBench, EvalPlus) are being wired up.
 
 ## Quick start
 
@@ -187,3 +196,58 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Agent and documentation conventions are 
 ## License and credits
 
 [MIT](LICENSE). EvenDeeper is an independent research fork of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness); original package identifiers, provider references, the license and historical fixtures remain where needed. [Third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Latest benchmark handoff
+
+See the [handoff](research/HANDOFF.md) for the recovered benchmark matrix, interrupted reruns and remaining parity work. The [continuation experiment](research/benchmarks/continuation.md) compares the same scripted model traces with the stop policy on and off. The [browser fault matrix](research/benchmarks/browser-matrix.md) checks what a Save confirmation, a reload and two viewport sizes each catch.
+
+### Latest verification on dev
+
+The Web queue passed all six tests. The first combined Web run had 15 passes, one skip and a mismatch in a saved session. The canonical replay passed after refreshing three prompt and reminder records. The packed-worker boot test passed twice after fixing DNS resolution and excluding host-only Playwright automation and shell hooks from that browser-only build. Desktop and hosted Web retain those tools.
+
+The local Basalt model passed five workspace smoke cases covering a bug fix, a rename, a question that should leave files untouched, scope discipline and a multi-step plan. Both harnesses passed a fresh paired bug fix with ten tool calls each. This small sample cannot establish a coding advantage. The [handoff](research/HANDOFF.md) separates the completed paired frontier runs from older results with infrastructure failures.
+
+Across six paired tasks, EvenDeeper passed three file verifiers and the original passed one. **Each harness completed normally and passed verification on one task.** EvenDeeper completed the multi-library task and exited blocked on the other five. The original completed the async task, timed out on diff and failed verification on the other four. Each cell shows hidden assertions passed, elapsed seconds and tool calls. The model was the same, but output caps differed.
+
+| Task | EvenDeeper | Original |
+| --- | --- | --- |
+| SQL | 142/143 · 767 s · 100 calls | 114/143 · 402 s · 28 calls |
+| Regex | 344/402 · 1,269 s · 98 calls | 396/402 · 1,001 s · 54 calls |
+| Interpreter | **100/100** · 883 s · 134 calls | 99/100 · 634 s · 38 calls |
+| Diff | 4/41 · 547 s · 37 calls | 0/41 · 3,000 s timeout · 149 calls |
+| Async bugs | **46/46** · 222 s · 56 calls | **46/46** · 235 s · 28 calls |
+| Multi-library | **40/40** · 155 s · 60 calls | 24/40 · 176 s · 46 calls |
+
+Both harnesses encountered Windows workspace permission failures on all six tasks. These results measure performance under that constraint. EvenDeeper reported the wrong error for malformed SQL and missed zero-length regex matches. The original missed one interpreter diagnostic for an unfinished block. EvenDeeper used more time and tools on the first three tasks.
+
+The Claude presets now read personal agents from `~/.claude/agents` before EvenDeeper user and project definitions. Set `DSH_CLAUDE_USER_CONFIG=0` to skip the Claude user directory. Editing a definition in place refreshes the next lookup. Search now respects `!*.d.ts` alongside `*.ts` across the two glob fields.
+
+Claude Code parity is still open. EvenDeeper implements headless invocation, checklist continuation and much of the settings and tool shape. The configuration audit still records differences in permission modes, allow grants, project trust and settings precedence. The browser preview requires the agent to invoke its checks. Equivalent coding outcomes with matched models and budgets have yet to be measured. See the [config audit](research/parity/config.md) and [benchmark handoff](research/HANDOFF.md).
+
+### Select effort for Basalt
+
+In Desktop, add a custom OpenAI Chat Completions provider in Settings → Models. Set the base URL to `http://127.0.0.1:8080/v1`, use the local Basalt credential, and add model `qwen4-abliterated-nvfp4`. Configure effort mappings Off → `none`, Low → `low`, High → `high` and Extra high → `xhigh`. Select the model and effort in the composer. For a source Web launch, [the Basalt overlay](tools/profiles/basalt-effort.patch.yml) supplies the same route using `BASALT_API_KEY`.
+
+Double-click [start.bat](start.bat) at the repository root to launch the prepared Windows desktop build. You can also double-click the EvenDeeper shortcut beside it.
+
+### Watch the agent edit
+
+Click the crosshair in an active session to open Follow the agent. You can also use Ctrl+Alt+L on Windows or Cmd+Alt+L on macOS. The pane shows streamed file writes and edits before they settle on disk. Scroll in the code to pause and select Resume following to catch up.
+
+On Windows, all 43 Follow the agent unit tests passed. A headless browser replay also passed. It opened the pane mid-write, watched a streamed edit settle to disk, paused on scroll, resumed and closed with the shortcut. A scripted TypeScript replay checked two increasing partial writes before the file existed. During the edit, disk still held the original code. The replay then compared the saved file with the expected result. Models that return complete tool calls in one chunk cannot show intermediate typing. See the [browser test](apps/web/tests/follow-agent.e2e.ts).
+
+### Windows launcher diagnostics
+
+Run `start.bat --check` to check the prepared runtime without opening a window. A normal launch records Electron errors in `apps/desktop/.desktop-build/launcher-<process-id>.log` and displays its exit code if startup fails. This launcher keeps the built-in Windows desktop controller disabled.
+
+Installer packaging, locale and runtime verification passed 34 checks with two skips. The isolated Windows installer fixture passed 160 live checks across eight locales, including uninstall, report saving and installation takeover. Installing, launching and uninstalling the shipped app through its interactive installer remain separate checks.
+
+Check for updates opens the [latest EvenDeeper GitHub release](https://github.com/whos-json/EvenDeeper/releases/latest) for manual download. Until a release is published this leads to the releases list. The desktop startup suite passed 195 tests.
+
+### Windows executable
+
+After preparing the desktop build, run `.\tools\portable\build-launcher.ps1` in PowerShell. It builds the native EvenDeeper.exe launcher under Local AppData and creates an EvenDeeper shortcut in the checkout. Rebuild the shortcut after moving the folder or changing Electron versions. On the Windows test PC, the same launcher probe failed under Downloads with 0x80000003 and passed under Local AppData. Both the shortcut and start.bat opened a responsive desktop window.
+
+checked again on 2026-12-17: `EvenDeeper.cmd --check` exits 0, and a normal launch opens a responsive window. i typed a message into it over the devtools protocol and qwen4 replied in 4 s. if a screen grab of the window comes out blank except the menu bar, that's GDI `PrintWindow` missing GPU-composited content, not a dead app. use a CDP screenshot instead. no NSIS installer is built yet, and the portable zip is from the Dec 16 build. The EXE is a launcher for the prepared checkout and depends on its bundled runtime.
+
+The resumed Basalt workspace-sandbox runs passed bugfix and rename. Rename was followed by another RAM wait. The packed Web test now serves the image on Windows and reaches worker boot, where it reports missing native Playwright TLS support and missing preview settings. See the [handoff](research/HANDOFF.md).
