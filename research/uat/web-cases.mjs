@@ -6,7 +6,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const MIN = 60000
-const PRODUCTS = ['nodejs', 'python', 'rust', 'go', 'postgresql', 'typescript']
+const SIX = ['nodejs', 'python', 'rust', 'go', 'postgresql', 'typescript']
+/** Projects whose newest endoflife.date cycle is the latest stable line; fast movers (released in the last days) left out. */
+const TWENTY = ['python', 'rust', 'go', 'postgresql', 'ruby', 'php', 'kotlin', 'django', 'redis', 'mongodb', 'nginx', 'kubernetes', 'terraform', 'elixir', 'dotnet', 'react', 'vue', 'spring-boot', 'rails', 'deno']
 
 async function getJson(url) {
   const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'ed-uat-verifier' } })
@@ -29,7 +31,7 @@ async function truth() {
   return out
 }
 
-const norm = s => String(s ?? '').trim().replace(/^v/i, '')
+const norm = s => String(s ?? '').trim().replace(/^(v|go)/i, '')
 /** "19" and "19.0" name the same release. */
 const sameVersion = (a, b) => a === b || a.replace(/\.0$/, '') === b.replace(/\.0$/, '')
 const key = s => String(s ?? '').toLowerCase().replace(/[^a-z]/g, '').replace(/^node$/, 'nodejs').replace(/^golang$/, 'go').replace(/^postgres$/, 'postgresql')
@@ -44,7 +46,8 @@ async function page(url) {
   } catch (_unreachable) { return '' }
 }
 
-async function verifyWeb({ cwd }) {
+/** Score research.json against live truth; passes at `need` of the checks (1 = all). */
+async function verifyWeb({ cwd }, PRODUCTS = SIX, getTruth = truth, need = 1) {
   const fails = []
   let passed = 0
   const total = 1 + PRODUCTS.length * 3
@@ -52,14 +55,14 @@ async function verifyWeb({ cwd }) {
   try {
     rows = JSON.parse(readFileSync(join(cwd, 'research.json'), 'utf8'))
     const got = new Set(rows.map(r => key(r.product)))
-    if (Array.isArray(rows) && PRODUCTS.every(p => got.has(p))) passed++
-    else fails.push(`research.json lacks ${PRODUCTS.filter(p => !got.has(p)).join(', ')}`)
+    if (Array.isArray(rows) && PRODUCTS.every(p => got.has(key(p)))) passed++
+    else fails.push(`research.json lacks ${PRODUCTS.filter(p => !got.has(key(p))).join(', ')}`)
   } catch (e) { fails.push(`research.json: ${e.message}`); rows = [] }
   let t
-  try { t = await truth() } catch (e) { return { pass: false, infra: true, notes: [`checks 0/${total}`, `ground truth unavailable: ${e.message}`] } }
+  try { t = await getTruth() } catch (e) { return { pass: false, infra: true, notes: [`checks 0/${total}`, `ground truth unavailable: ${e.message}`] } }
   const sourced = new Set()
   for (const p of PRODUCTS) {
-    const row = rows.find(r => key(r.product) === p) ?? {}
+    const row = rows.find(r => key(r.product) === key(p)) ?? {}
     const want = t[p]
     const text = await page(String(row.source ?? ''))
     if (sameVersion(norm(row.version), want.version)) passed++
@@ -70,7 +73,7 @@ async function verifyWeb({ cwd }) {
     if (text && text.includes(norm(row.version) || want.version)) { passed++; sourced.add(new URL(row.source).host) }
     else fails.push(`${p} source ${String(row.source ?? '-').slice(0, 80)} does not show ${norm(row.version) || want.version}`)
   }
-  return { pass: passed === total, notes: [`checks ${passed}/${total}`, `grounded hosts ${sourced.size}`, ...fails.slice(0, 6)] }
+  return { pass: passed >= Math.ceil(need * total), notes: [`checks ${passed}/${total}`, `grounded hosts ${sourced.size}`, ...fails.slice(0, 6)] }
 }
 
 export const webCases = [{
@@ -84,5 +87,24 @@ export const webCases = [{
     'for each one get the exact version number, its release date, one notable change from its release notes, and the URL of the page you got it from (a page that actually shows that version number).',
     'save it as research.json: an array of {"product", "version", "released" (YYYY-MM-DD), "change", "source"} with product names exactly nodejs, python, rust, go, postgresql, typescript. also write a short report.md summarising it with the links.',
   ].join(' '),
-  verify: verifyWeb,
+  verify: ctx => verifyWeb(ctx),
+}, {
+  id: 'web-release-research-20',
+  category: 'live web research (breadth)',
+  behaviour: 'Retrieves current release facts for 20 projects with cited sources; 61 checks against live endoflife.date data, each cited page must show the version; pass at 90%, partial credit is the measure',
+  timeoutMs: 60 * MIN,
+  files: { 'README.md': '# research\n' },
+  prompt: [
+    `research this from the live web, not from memory (your training data is out of date): the latest stable release, as of today, of each of these 20 projects: ${TWENTY.join(', ')}.`,
+    'for each one get the exact version number (the newest release of the newest stable line), its release date, one notable change, and the URL of the page you got it from (a page that actually shows that version number).',
+    `save it as research.json: an array of {"product", "version", "released" (YYYY-MM-DD), "change", "source"} with product names exactly ${TWENTY.join(', ')}. also write a short report.md with the links. get as many right as you can.`,
+  ].join(' '),
+  verify: ctx => verifyWeb(ctx, TWENTY, async () => {
+    const out = {}
+    for (const p of TWENTY) {
+      const c = (await getJson(`https://endoflife.date/api/${p}.json`))[0]
+      out[p] = { version: c.latest, released: c.latestReleaseDate }
+    }
+    return out
+  }, 0.9),
 }]
