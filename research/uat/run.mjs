@@ -435,7 +435,20 @@ async function modelLock() {
   mkdirSync(uatRoot, { recursive: true })
   // a fresh process waits like a poller does, so the queue that just released doesn't always win the next turn
   await new Promise(r => setTimeout(r, Math.random() * 7000))
+  // UAT_MODEL_PRIORITY=1 queues go first: they leave a marker while waiting, and other queues hold back while one exists
+  const urgent = process.env.UAT_MODEL_PRIORITY === '1'
+  const want = join(uatRoot, `model.want-${process.pid}`)
+  if (urgent) writeFileSync(want, '')
+  const live = pid => { try { process.kill(pid, 0); return true } catch (_gone) { return false } }
+  const othersWant = () => readdirSync(uatRoot).filter(f => f.startsWith('model.want-')).some(f => {
+    const pid = Number(f.slice(11))
+    if (pid === process.pid) return false
+    if (live(pid)) return true
+    rmSync(join(uatRoot, f), { force: true })
+    return false
+  })
   for (;;) {
+    if (!urgent && othersWant()) { await new Promise(r => setTimeout(r, 5000)); continue }
     try { mkdirSync(lockDir); writeFileSync(join(lockDir, 'pid'), String(process.pid)); break } catch (_held) {
       let owner
       try { owner = Number(readFileSync(join(lockDir, 'pid'), 'utf8')) } catch (_noPid) { /* being written or removed */ }
@@ -446,6 +459,7 @@ async function modelLock() {
       else await new Promise(r => setTimeout(r, 3000 + Math.random() * 4000))
     }
   }
+  if (urgent) rmSync(want, { force: true })
   const release = () => rmSync(lockDir, { recursive: true, force: true })
   process.once('exit', release)
   return release

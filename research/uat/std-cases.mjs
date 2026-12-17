@@ -137,7 +137,7 @@ const swe = (bench, tag, repoDir, grade) => Object.entries(pub[bench] ?? {}).map
   const name = `ed-std-${id}`
   const env = repoDir === '/testbed' ? `source /opt/miniconda3/bin/activate testbed && cd ${repoDir} && ` : `cd ${repoDir} && `
   return {
-    id, behaviour: `${bench} ${task}`, bench, task, timeoutMs: 45 * MIN,
+    id, behaviour: `${bench} ${task}`, bench, task, timeoutMs: 30 * MIN,
     setup: startRepo(id, t.image, repoDir),
     prompt: `${t.problem.trim()}\n\n---\nThe repository (${t.repo}) is checked out in the current folder. This machine runs Windows, but the project runs on Linux: the folder is mounted at ${repoDir} in the running docker container \`${name}\`, which has the project's environment and toolchain. Edit the files here with your normal tools; the container sees the same files. Run code and tests inside the container, for example:\n\n    docker exec ${name} bash -c "${env}<command>"\n\nMake the changes to the non-test source files that resolve the issue. Do not modify the existing tests.\n`,
     verify: ({ cwd }) => {

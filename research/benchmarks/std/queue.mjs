@@ -41,10 +41,11 @@ if (after) {
 function runTb(cond, task, out) {
   const job = `std-${tag}-${cond}-${task}`
   const jobs = join(STD, 'harbor', 'jobs')
-  const timeout = Math.round(Number(/timeout_sec\s*=\s*([\d.]+)/.exec(readFileSync(join(STD, 'data', 'tb2', task, 'task.toml'), 'utf8').split('[agent]')[1] ?? '')?.[1] ?? 1800))
+  // capped at 30 min (some tasks allow hours) so one task can't hold the single model for long
+  const timeout = Math.min(1800, Math.round(Number(/timeout_sec\s*=\s*([\d.]+)/.exec(readFileSync(join(STD, 'data', 'tb2', task, 'task.toml'), 'utf8').split('[agent]')[1] ?? '')?.[1] ?? 1800)))
   const r = spawnSync(join(STD, 'hvenv', 'Scripts', 'harbor.exe'), ['run', '-p', join(STD, 'data', 'tb2'), '-i', task, '-a', 'harbor_agent:HostHarness',
     '--ak', `condition=${cond}`, '--ak', `timeout_sec=${timeout}`, '--job-name', job, '-o', jobs, '-n', '1', '-y', '-q'],
-  { encoding: 'utf8', cwd: repo, timeout: (timeout + 1800) * 1000, env: { ...process.env, PYTHONUTF8: '1', PYTHONPATH: import.meta.dirname } })
+  { encoding: 'utf8', cwd: repo, timeout: (timeout + 1800) * 1000, env: { ...process.env, PYTHONUTF8: '1', PYTHONPATH: import.meta.dirname, UAT_MODEL_PRIORITY: '1' } })
   const verdict = harborVerdict(join(jobs, job), r)
   const trial = existsSync(join(jobs, job)) ? readdirSync(join(jobs, job), { withFileTypes: true }).find(e => e.isDirectory())?.name ?? '' : ''
   const uat = join(jobs, job, trial, 'agent', 'uat.json')
@@ -63,7 +64,7 @@ for (const item of items) {
     say(`${new Date().toISOString()} ${cond} ${item.id}`)
     if (item.tb) { say(runTb(cond, item.tb, out)); reclaim(); continue }
     const r = spawnSync(process.execPath, ['research/uat/run.mjs', '--condition', cond, '--only', item.id, '--reps', '1', '--jobs', '1', '--out', out],
-      { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, BASALT_API_KEY: 'local' } })
+      { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, BASALT_API_KEY: 'local', UAT_MODEL_PRIORITY: '1' } })
     say((r.stdout + r.stderr).trim().split('\n').filter(l => /^(PASS|FAIL|INFRA|WAIT)/.test(l)).join('\n') || `ERROR ${item.id}: ${(r.stderr || '').slice(-300)}`)
   }
 }
