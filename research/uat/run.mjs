@@ -417,8 +417,8 @@ function readWorkspace(cwd, p) {
 const INFRA = /RAM (?:low|critical) \(|engine (?:is )?(?:not ready|unavailable)|ECONNREFUSED 127\.0\.0\.1:8080/
 const INFRA_RETRIES = 3
 
-/** Wait (up to 30 min) until the PC has room, so the model server's RAM guard doesn't refuse the run. */
-async function waitForRam(minGb = Number(process.env.UAT_MIN_FREE_GB ?? 7)) {
+/** Off by default (the user wants trials to run regardless of free RAM); set UAT_MIN_FREE_GB to wait up to 30 min for that much free memory. Refusals still get flagged as infra. */
+async function waitForRam(minGb = Number(process.env.UAT_MIN_FREE_GB ?? 0)) {
   const { freemem } = await import('node:os')
   for (let waited = 0; freemem() / 2 ** 30 < minGb && waited < 30 * 60_000; waited += 30_000) {
     if (waited % 300_000 === 0) console.log(`WAIT ${(freemem() / 2 ** 30).toFixed(1)} GB free, need ${minGb} GB`)
