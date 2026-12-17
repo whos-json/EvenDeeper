@@ -58,6 +58,7 @@ kind: "package-reference"
 | `roundBudget` | `0` | 每个根 Session 的委派次数；`0` 表示不限 |
 | `cutoffNotes` | `false` | 把部分（被截断的）报告追加到 ledger 笔记文件 |
 | `verifier` | `false` | 要求协调者在完成委派项前重跑其检查并通过 |
+| `scopeGuard` | `false` | 拒绝新增条目内容中没有 `requirement:` 行（指明缺少该条目会失败的需求）的 `todo_write` |
 | `finalizer` | `false` | 用完轮次预算后允许最后一个 worker 把工作带到最佳完整状态 |
 | `brainstorm` | `false` | 在大任务的第一个 worker 之前请求一个只读的方案与陷阱分析智能体 |
 | `exploreBudget` | `0` | coordinate 请求中两次委派之间根智能体允许的 `read`、`grep` 和 `glob` 调用数；`0` 表示不限（建议：4） |

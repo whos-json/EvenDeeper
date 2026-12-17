@@ -64,6 +64,8 @@ kind: "package-reference"
 | `globMaxResults` | `100` | 一次 `glob` 调用内联展示的最大路径数 |
 | `grepMaxMatches` | `250` | 一次 `grep` 调用内联保留的最大平铺匹配数；后续匹配写入格式化 spill 产物 |
 | `grepMaxLineBytes` | `2000` | 每条匹配行预览的字节上限，保留 UTF-8 边界 |
+| `groupErrors` | `false` | 为 `true` 时，超过 `groupErrorsMinBytes` 字节的 `grep` content 列表按错误签名分组，给出各组计数与其原始行的 `file:line` 偏移，而不是逐行列出 |
+| `groupErrorsMinBytes` | `2000` | `groupErrors` 分组取代逐行列表的平铺 content 列表大小（字节） |
 | `rawOutputMaxBytes` | `20000000` | 搜索将解析的完整原始 `rg` stdout 上限；更大的原始输出以 `SEARCH_RAW_OUTPUT_OVERFLOW` 失败 |
 | `timeoutMs` | `30000` | 附加到两个工具的协作式工具调用预算，通过 `exec.signal` 强制执行 |
 | `graceMs` | `3000` | subprocess seam 在 `timeoutMs` 之外授予的终止升级宽限期 |
@@ -200,11 +202,11 @@ glob 描述声明了配置的超过上限排序方式。生成的 [`glob` 和 `g
 
 #### 模型看到的内容
 
-`glob` 每行返回一个路径；`grep` 默认列出匹配路径，`count` 模式列出 `path:N` 行，`content` 模式在每个路径下分组展示 `Line <line>: <preview>` 匹配。被 `head_limit` 截断或越过 `offset` 的页面会在末尾给出下一次应传入的 `offset`。空搜索返回 `No files found` 或 `No matches found`。无法覆盖其全部目标的搜索会在末尾给出 ripgrep 对其无法搜索部分的诊断，以及一条说明结果不完整的提示。达到上限的结果以省略计数结尾，并附 spill locator 与后端检索提示，或说明完整结果无法保存。启用 `sampleOverCapGlobResults: true` 时，超过上限的 `glob` 页面按实际搜索根正下方的条目轮转取路径，页脚说明采样依据及其覆盖的顶层条目数；`false` 时页面是按修改时间排序的前部，并保留普通的上限结果页脚。spill 产物始终持有按修改时间排序的完整列表。
+`glob` 每行返回一个路径；`grep` 默认列出匹配路径，`count` 模式列出 `path:N` 行，`content` 模式在每个路径下分组展示 `Line <line>: <preview>` 匹配。启用 `groupErrors` 时，超过 `groupErrorsMinBytes` 字节的 `content` 列表改为按错误签名分组，每组给出其计数与原始行的 `file:line` 偏移。被 `head_limit` 截断或越过 `offset` 的页面会在末尾给出下一次应传入的 `offset`。空搜索返回 `No files found` 或 `No matches found`。无法覆盖其全部目标的搜索会在末尾给出 ripgrep 对其无法搜索部分的诊断，以及一条说明结果不完整的提示。达到上限的结果以省略计数结尾，并附 spill locator 与后端检索提示，或说明完整结果无法保存。启用 `sampleOverCapGlobResults: true` 时，超过上限的 `glob` 页面按实际搜索根正下方的条目轮转取路径，页脚说明采样依据及其覆盖的顶层条目数；`false` 时页面是按修改时间排序的前部，并保留普通的上限结果页脚。spill 产物始终持有按修改时间排序的完整列表。
 
 #### Token 影响
 
-内联路径与匹配受 `globMaxResults`、`grepMaxMatches` 与 `grepMaxLineBytes` 约束；调用及其保留结果在压缩（compaction）前留在历史中。
+内联路径与匹配受 `globMaxResults`、`grepMaxMatches` 与 `grepMaxLineBytes` 约束；启用 `groupErrors` 时，超过阈值的 `content` 列表按错误签名分组，进一步约束其内联大小；调用及其保留结果在压缩（compaction）前留在历史中。
 
 #### KV Cache 影响
 

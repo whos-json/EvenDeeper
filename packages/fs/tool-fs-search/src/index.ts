@@ -35,24 +35,27 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { GLOB_MAX_RESULTS, applyGlobTool } from './glob.ts'
-import { GREP_MAX_LINE_BYTES, GREP_MAX_MATCHES, applyGrepTool } from './grep.ts'
+import { GREP_GROUP_ERRORS_MIN_BYTES, GREP_MAX_LINE_BYTES, GREP_MAX_MATCHES, applyGrepTool } from './grep.ts'
 import { RAW_OUTPUT_MAX_BYTES, SEARCH_GRACE_MS, SEARCH_META_MAX_BYTES, SEARCH_STDERR_MAX_BYTES, SEARCH_TIMEOUT_MS } from './search-core.ts'
 
 export { GLOB_MAX_RESULTS, GLOB_VCS_EXCLUDES, applyGlobTool, buildGlobCommand, formatGlobOutput, parseGlobArgs, presentGlobCall, presentGlobResult, sampleAcrossTopLevel } from './glob.ts'
 export type { GlobInput, GlobSample, GlobToolCaps } from './glob.ts'
 export {
+  GREP_GROUP_ERRORS_MIN_BYTES,
   GREP_MAX_LINE_BYTES,
   GREP_MAX_MATCHES,
   applyGrepTool,
   buildGrepCommand,
   formatGrepMatches,
   formatGrepOutput,
+  groupGrepMatchesBySignature,
+  normalizeErrorSignature,
   parseGrepArgs,
   parseGrepMatches,
   presentGrepCall,
   presentGrepResult,
 } from './grep.ts'
-export type { GrepArgs, GrepInput, GrepOutputMode, GrepToolCaps } from './grep.ts'
+export type { GrepArgs, GrepInput, GrepOutputMode, GrepSignatureGroup, GrepToolCaps } from './grep.ts'
 export {
   RAW_OUTPUT_MAX_BYTES,
   SEARCH_GRACE_MS,
@@ -84,6 +87,10 @@ export interface Config {
   grepMaxMatches?: number
   /** Max bytes retained for one matched-line preview (the cut preserves UTF-8 boundaries). */
   grepMaxLineBytes?: number
+  /** When true, a `grep` content listing over `groupErrorsMinBytes` bytes is grouped by error signature with counts and raw-line offsets instead of listed line by line. */
+  groupErrors?: boolean
+  /** Flat content listing size (bytes) over which `groupErrors` grouping replaces the per-line listing. */
+  groupErrorsMinBytes?: number
   /** Max bytes of one search's serialized `presentationMeta`; trailing groups/paths drop past it so the persisted card stays bounded. */
   searchMetaMaxBytes?: number
   /** Max complete raw `rg` stdout bytes a search will parse; larger raw output fails with `SEARCH_RAW_OUTPUT_OVERFLOW`. */
@@ -107,6 +114,8 @@ export const Config: z<Config> = z.object({
   globMaxResults: z.number().default(GLOB_MAX_RESULTS),
   grepMaxMatches: z.number().default(GREP_MAX_MATCHES),
   grepMaxLineBytes: z.number().default(GREP_MAX_LINE_BYTES),
+  groupErrors: z.boolean().default(false),
+  groupErrorsMinBytes: z.number().default(GREP_GROUP_ERRORS_MIN_BYTES),
   searchMetaMaxBytes: z.number().default(SEARCH_META_MAX_BYTES),
   rawOutputMaxBytes: z.number().default(RAW_OUTPUT_MAX_BYTES),
   graceMs: z.number().default(SEARCH_GRACE_MS),
@@ -139,6 +148,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   assertPositiveInteger('globMaxResults', resolved.globMaxResults)
   assertPositiveInteger('grepMaxMatches', resolved.grepMaxMatches)
   assertPositiveInteger('grepMaxLineBytes', resolved.grepMaxLineBytes)
+  assertPositiveInteger('groupErrorsMinBytes', resolved.groupErrorsMinBytes)
   assertPositiveInteger('searchMetaMaxBytes', resolved.searchMetaMaxBytes)
   assertPositiveInteger('rawOutputMaxBytes', resolved.rawOutputMaxBytes)
   assertPositiveInteger('graceMs', resolved.graceMs)
@@ -164,5 +174,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     graceMs: resolved.graceMs,
     stderrMaxBytes: resolved.stderrMaxBytes,
     timeoutMs: resolved.timeoutMs,
+    groupErrors: resolved.groupErrors,
+    groupErrorsMinBytes: resolved.groupErrorsMinBytes,
   })
 }

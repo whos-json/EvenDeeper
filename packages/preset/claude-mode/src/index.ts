@@ -25,15 +25,15 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import type {} from '@deepseek-ai/dsh-agent-instructions'
 import { AgentCatalog, type CustomAgent } from './agents.ts'
-import { classifyTurn, type RouteDecision } from './classify.ts'
-import { CLAUDE_MODE_ERROR_NAME, ClaudeModeError, CoordinatorLedger, type ClaudeModeErrorCode, type Settlement } from './coordinator.ts'
+import { classifyTurn, type RouteDecision, type UncertaintySignal } from './classify.ts'
+import { CLAUDE_MODE_ERROR_NAME, ClaudeModeError, CoordinatorLedger, scopeGuardProblem, type ClaudeModeErrorCode, type Settlement } from './coordinator.ts'
 import { briefProblem, TurnBudget } from './lean.ts'
 import { digestReport, parseReport } from './report.ts'
 import { BUILT_IN_AGENT_TYPES, builtInPersona, composeChildPrompt, parseTypeHeader, type AgentAccess, type AgentTypeHeader, type BuiltInAgentType } from './types.ts'
 
-export { classifyTurn, type RouteDecision, type TurnRoute } from './classify.ts'
+export { classifyTurn, uncertaintyCauses, type RouteDecision, type TurnRoute, type UncertaintyCause, type UncertaintySignal } from './classify.ts'
 export { loadAgents, mapClaudeTools, parseAgentFile, AgentCatalog, type CustomAgent } from './agents.ts'
-export { ClaudeModeError, CLAUDE_MODE_ERROR_NAME, CoordinatorLedger, type ClaudeModeErrorCode, type CoordinatorLimits, type Settlement } from './coordinator.ts'
+export { ClaudeModeError, CLAUDE_MODE_ERROR_NAME, CoordinatorLedger, scopeGuardProblem, type ClaudeModeErrorCode, type CoordinatorLimits, type Settlement } from './coordinator.ts'
 export { briefProblem, escalationNotice, exploreRefusal, TurnBudget, type LeanLimits } from './lean.ts'
 export { digestReport, parseReport, reportSections, normalizeTask, REPORT_FORMAT, REPORT_HEADINGS, type ParsedReport, type ReportVerdict } from './report.ts'
 export { BUILT_IN_AGENT_TYPES, builtInPersona, composeChildPrompt, parseTypeHeader, renderTypeHeader, SUBAGENT_PERSONA, type AgentAccess, type AgentTypeHeader, type BuiltInAgentSpec, type BuiltInAgentType } from './types.ts'
@@ -80,6 +80,8 @@ export interface Config {
   presetTypes: Record<string, string>
   /** User agent directory (Claude Code `~/.claude/agents` equivalent); omitted reads none. */
   userAgentsDir?: string
+  /** Optional Claude Code user root for lower-priority agent definitions. */
+  claudeHome?: string
   /** Project agent directories relative to the project root. */
   projectAgentsDirs: string[]
   /** Coordinator ledger files. */
@@ -92,6 +94,10 @@ export interface Config {
   cutoffNotes: boolean
   /** Require the coordinator to rerun a delegated item's check, and pass, before marking it completed. */
   verifier: boolean
+  /** Refuse a `todo_write` that adds an item whose content carries no `requirement:` line naming the requirement that would fail without it. */
+  scopeGuard: boolean
+  /** Route a request by its uncertainty cause: retrieve a missing fact, run a discriminating check on conflicting claims, branch on competing approaches, fresh context on repeated contradiction. */
+  routeByUncertainty: boolean
   /** After the round budget, allow one final worker that produces the best complete state and an honest report. */
   finalizer: boolean
   /** Ask the coordinator to delegate one read-only brainstorm before the first worker of a large task. */
@@ -120,6 +126,7 @@ export const Config: z<Config> = z.object({
   maxRedelegations: z.natural().default(1),
   presetTypes: z.dict(z.string().min(1)).default({}),
   userAgentsDir: z.string(),
+  claudeHome: z.string().min(1),
   projectAgentsDirs: z.array(z.string()).default(['.claude/agents', '.evendeeper/agents']),
   ledger: z.object({
     enabled: z.boolean().default(false),
@@ -131,6 +138,8 @@ export const Config: z<Config> = z.object({
   roundBudget: z.natural().default(0),
   cutoffNotes: z.boolean().default(false),
   verifier: z.boolean().default(false),
+  scopeGuard: z.boolean().default(false),
+  routeByUncertainty: z.boolean().default(false),
   finalizer: z.boolean().default(false),
   brainstorm: z.boolean().default(false),
   exploreBudget: z.natural().default(0),
@@ -189,7 +198,7 @@ function tail(text: string, max: number): string {
  * @param ledgerDir - this Session's ledger directory relative to the project, when ledger files are on.
  * @returns the notice text.
  */
-export function routeNotice(decision: RouteDecision, config: Pick<Config, 'toolName' | 'maxParallelWorkers' | 'brainstorm' | 'ledger' | 'enforceCoordination'>, ledgerDir?: string): string {
+export function routeNotice(decision: RouteDecision, config: Pick<Config, 'toolName' | 'maxParallelWorkers' | 'brainstorm' | 'ledger' | 'enforceCoordination' | 'routeByUncertainty'>, ledgerDir?: string): string {
   const tool = `\`${config.toolName}\``
   const lines = ['<system-reminder>', `Claude mode route for this request: ${decision.route}.`]
   switch (decision.route) {
@@ -219,8 +228,37 @@ export function routeNotice(decision: RouteDecision, config: Pick<Config, 'toolN
       throw new Error(`unknown route ${String(unreachable)}`)
     }
   }
+  if (config.routeByUncertainty && decision.uncertainty !== undefined) lines.push(...uncertaintyLines(decision.uncertainty))
   lines.push('</system-reminder>')
   return lines.join('\n')
+}
+
+/**
+ * Model-facing routing guidance for the uncertainty causes one request carries.
+ * @param uncertainty - the detected causes, in routing-policy order.
+ * @returns the notice lines.
+ */
+function uncertaintyLines(uncertainty: readonly UncertaintySignal[]): string[] {
+  const lines = ['Route by the uncertainty cause, not by habit:']
+  for (const { cause } of uncertainty) {
+    switch (cause) {
+      case 'missing-fact':
+        lines.push('- A fact is missing: retrieve it first (read, search or run the check) before choosing an approach; do not guess it.')
+        break
+      case 'conflicting-evidence':
+        lines.push('- Claims conflict: run one discriminating check that separates them, and act on the result; do not average or pick arbitrarily.')
+        break
+      case 'competing-approaches':
+        lines.push('- Approaches compete: branch — delegate one read-only explore per approach and choose on evidence, not preference.')
+        break
+      default: {
+        const unreachable: never = cause
+        throw new Error(`unknown uncertainty cause ${String(unreachable)}`)
+      }
+    }
+  }
+  lines.push('- If the same contradiction returns after a fix, stop patching and restart the step from a fresh context.')
+  return lines
 }
 
 /**
@@ -376,7 +414,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const cwdOf = (session: Session): string | undefined => ctx.get('workingDirectory')?.get(session)
   const customAgents = (session: Session | undefined): Map<string, CustomAgent> => {
     const cwd = session === undefined ? process.cwd() : cwdOf(session) ?? process.cwd()
-    return catalog.read(config.userAgentsDir, projectRoot(cwd), config.projectAgentsDirs)
+    return catalog.read(config.userAgentsDir, projectRoot(cwd), config.projectAgentsDirs, config.claudeHome)
   }
   /** Ledger directory of a Session, relative to its project root. */
   const ledgerDir = (session: Session): string => `${config.ledger.dir}/${session.id}`
@@ -421,6 +459,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     return first === undefined ? undefined : parseTypeHeader(textOf(first.content))
   }
 
+  // Scope control: the todo contents this Session has already written, so a re-listed item is not new.
+  const scopeSeenOf = config.scopeGuard ? (await ctx.sessionProjections.register({
+    key: 'claudeModeScopeSeen',
+    stateVersion: 1,
+    stateSchema: zod.array(zod.string()),
+    init: () => [] as string[],
+    apply: (state, event) => {
+      if (event.type !== 'todo/write') return state
+      return [...new Set([...state, ...event.data.todos.map(todo => todo.content)])]
+    },
+  })).stateOf : undefined
+
   ctx.tools.guard((exec) => {
     const agent = exec.agent
     if (agent === undefined) return undefined
@@ -430,9 +480,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     }
     const tool = exec.name.toLowerCase()
     if (tool === 'todo_write') {
-      const ledger = ledgers.get(agent.session)
       const todos = (exec.arguments as { todos?: unknown }).todos
-      if (ledger === undefined || !Array.isArray(todos)) return undefined
+      if (!Array.isArray(todos)) return undefined
+      if (config.scopeGuard && scopeSeenOf !== undefined) {
+        const contents = todos.flatMap((todo) => {
+          const content = (todo as { content?: unknown }).content
+          return typeof content === 'string' ? [content] : []
+        })
+        const problem = scopeGuardProblem(scopeSeenOf(agent.session), contents)
+        if (problem !== undefined) return denial(`${problem} Resend todo_write with the full list.`, 'SCOPE_UNBOUND')
+      }
+      const ledger = ledgers.get(agent.session)
+      if (ledger === undefined) return undefined
       for (const todo of todos as { content?: unknown; status?: unknown }[]) {
         if (todo.status !== 'completed' || typeof todo.content !== 'string') continue
         const problem = ledger.completionProblem(todo.content)
@@ -527,7 +586,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       .map(message => textOf(message.content))
       .join('\n')
       .trim()
-    const route = request === '' ? undefined : classifyTurn(request, config.largeTextChars)
+    const route = request === '' ? undefined : classifyTurn(request, config.largeTextChars, config.routeByUncertainty)
     let turn = turns.get(agent.session)
     if (route !== undefined) {
       if (turn === undefined) turns.set(agent.session, turn = new TurnBudget(leanLimits))
@@ -721,4 +780,3 @@ function renderedHeader(text: string): string {
   if (header === undefined) return ''
   return text.replace(/^Agent [^\s]+ sent a message:\s*/, '').split('\n')[0] ?? ''
 }
-

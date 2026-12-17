@@ -81,6 +81,7 @@ All settings are optional. With context window `W`, effective request output cap
 | `manifestRequestChars` | `0` | Leading characters of the session's first user request kept in each checkpoint's `<original-request>` block, carried forward across repeated compaction; `0` omits the block. |
 | `manifestTodos` | `false` | List the pending and in-progress items of the `todos` projection in each checkpoint's `<open-todos>` block. |
 | `manifestGoal` | `false` | Carry the `goal` projection's objective and phase in each checkpoint's `<goal>` block. |
+| `manifestExclusions` | `false` | Pin the negative-requirement sentences of the session's first user request in each checkpoint's `<exclusions>` block. |
 | `summaryTemplate` | `freeform` | `freeform` uses the handoff instruction below; `structured` asks for fixed headings and updates an earlier summary with the newer turns. |
 
 Misconfiguration fails fast: unknown settings, duplicate per-model overrides, invalid token counts, both retention forms together, or a retention ratio at least as large as the threshold ratio reject the plugin at load. When the model is first used, `W − O − B` must be positive and the resolved retained budget must be below the trigger. Zero headroom requires an explicit positive `maxTokens`, globally or in that model policy. Small-window deployments must configure headroom that fits their capacity; lower `thresholdRatio` to compact earlier.

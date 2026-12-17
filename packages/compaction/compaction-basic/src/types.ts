@@ -61,6 +61,8 @@ export interface BasicCompactionConfig extends CompactionPolicyConfig {
   manifestTodos?: boolean
   /** Whether each checkpoint carries the `goal` projection's objective and phase in `<goal>`. Defaults to `false`. */
   manifestGoal?: boolean
+  /** Whether each checkpoint pins the negative-requirement sentences of the first user request in `<exclusions>`. Defaults to `false`. */
+  manifestExclusions?: boolean
   /**
    * Summary instruction: `freeform`, the four-point handoff list, or `structured`, fixed headings (Goal, Constraints,
    * Completed Actions, Active State, Blocked, Key Decisions, Errors & Fixes, Relevant Files, Critical Context) that
@@ -94,6 +96,7 @@ export type ResolvedConfig = ResolvedPolicyFields & ResolvedRetention & {
   readonly manifestRequestChars: number
   readonly manifestTodos: boolean
   readonly manifestGoal: boolean
+  readonly manifestExclusions: boolean
   readonly summaryTemplate: 'freeform' | 'structured'
 }
 

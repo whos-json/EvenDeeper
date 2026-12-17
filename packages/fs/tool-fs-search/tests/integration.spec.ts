@@ -221,6 +221,16 @@ describe('search tools over the real subprocess service + the packaged rg', () =
       expect(output).toContain('notes.md\nLine 1: alpha appears here too')
     })
 
+    it.each([
+      { include: '!*.d.ts', glob: '*.ts' },
+      { include: '*.ts', glob: '!*.d.ts' },
+      { glob: '!*.d.ts,*.ts' },
+    ])('keeps declaration files excluded from overlapping filters %j', async (filters) => {
+      await writeFile(join(dir, 'src', 'alpha.d.ts'), 'export declare const alpha: number\n')
+      const result = await call('grep', { pattern: 'alpha', ...filters }, agent())
+      expect(text(result)).toBe(`Found 1 file\n\n${join('src', 'alpha.ts')}`)
+    })
+
     it('greps a single FILE target', async () => {
       const result = await call('grep', { output_mode: 'content', pattern: 'alpha', path: 'notes.md' }, agent())
       expect(text(result)).toBe('Found 1 match\n\nnotes.md\nLine 1: alpha appears here too')

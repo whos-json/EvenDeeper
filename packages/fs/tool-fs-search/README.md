@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use `dsh-tool-fs-search` to give models `glob` file discovery and `grep` content search over a local workspace. Searches need no host `rg` installation or filesystem provider, return workdir-relative results, and include hidden and ignored files while excluding VCS metadata. Configurable caps bound inline output; with an optional spill store, capped results remain fully recoverable. A call that targets a non-local execution host searches that exec host's files instead. Choose the sibling `dsh-tool-fs` package for reading, writing, or editing files.
+Use `dsh-tool-fs-search` to give models `glob` file discovery and `grep` content search over a local workspace. Searches need no host `rg` installation or filesystem provider, return workdir-relative results, and include hidden and ignored files while excluding VCS metadata. In `grep`, exclusions in `include` or `glob` take priority across both fields. For example, `!*.d.ts,*.ts` searches TypeScript files and skips declarations. Configurable caps bound inline output; with an optional spill store, capped results remain fully recoverable. A call that targets a non-local execution host searches that exec host's files instead. Choose the sibling `dsh-tool-fs` package for reading, writing, or editing files.
 
 ## Table of Contents
 
@@ -64,6 +64,8 @@ Both tools opt into concurrent scheduling with sibling parallel-safe calls. A se
 | `globMaxResults` | `100` | Max paths one `glob` call shows inline |
 | `grepMaxMatches` | `250` | Max flat matches one `grep` call retains inline; later matches go to the formatted spill artifact |
 | `grepMaxLineBytes` | `2000` | Byte cap per matched-line preview, preserving UTF-8 boundaries |
+| `groupErrors` | `false` | When true, a `grep` content listing over `groupErrorsMinBytes` bytes is grouped by error signature with counts and `file:line` offsets instead of listed line by line |
+| `groupErrorsMinBytes` | `2000` | Flat content listing size (bytes) over which `groupErrors` grouping replaces the per-line listing |
 | `rawOutputMaxBytes` | `20000000` | Max complete raw `rg` stdout a search will parse; larger raw output fails with `SEARCH_RAW_OUTPUT_OVERFLOW` |
 | `timeoutMs` | `30000` | Cooperative tool-call budget on both tools, enforced through `exec.signal` |
 | `graceMs` | `3000` | Terminate-escalation grace the subprocess seam grants past `timeoutMs` |
@@ -200,11 +202,11 @@ Prefix-stable while tool visibility and definitions are unchanged. Registration 
 
 #### What the model sees
 
-`glob` returns one path per line; `grep` lists matching paths by default, `path:N` rows in `count` mode, or groups `Line <line>: <preview>` matches beneath each path in `content` mode. A page cut by `head_limit` or past an `offset` ends with the next `offset` to pass. Empty searches return `No files found` or `No matches found`. A search that could not cover all of its target ends with ripgrep's diagnostics for what it could not search and a note that the result is incomplete. A capped result ends with its omission count plus the spill locator and backend retrieval hint, or says the complete result could not be saved. With `sampleOverCapGlobResults: true`, an over-cap `glob` page takes paths round-robin across entries immediately beneath the actual search root, and the footer states the sampled basis and how many top-level entries it reached; with `false`, the page is the modification-time-ordered head and keeps the plain capped-result footer. The spill artifact always holds the complete list in modification-time order.
+`glob` returns one path per line; `grep` lists matching paths by default, `path:N` rows in `count` mode, or groups `Line <line>: <preview>` matches beneath each path in `content` mode. With `groupErrors` on, a `content` listing over `groupErrorsMinBytes` bytes instead groups its lines by error signature, each group stating its count and the `file:line` offsets of its raw lines. A page cut by `head_limit` or past an `offset` ends with the next `offset` to pass. Empty searches return `No files found` or `No matches found`. A search that could not cover all of its target ends with ripgrep's diagnostics for what it could not search and a note that the result is incomplete. A capped result ends with its omission count plus the spill locator and backend retrieval hint, or says the complete result could not be saved. With `sampleOverCapGlobResults: true`, an over-cap `glob` page takes paths round-robin across entries immediately beneath the actual search root, and the footer states the sampled basis and how many top-level entries it reached; with `false`, the page is the modification-time-ordered head and keeps the plain capped-result footer. The spill artifact always holds the complete list in modification-time order.
 
 #### Token effect
 
-Inline paths and matches are bounded by `globMaxResults`, `grepMaxMatches`, and `grepMaxLineBytes`; the call and retained result remain in history until compaction.
+Inline paths and matches are bounded by `globMaxResults`, `grepMaxMatches`, and `grepMaxLineBytes`; with `groupErrors` on, an over-threshold `content` listing is signature-grouped, bounding its inline size further; the call and retained result remain in history until compaction.
 
 #### KV Cache effect
 

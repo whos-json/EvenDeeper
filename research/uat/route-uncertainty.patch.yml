@@ -1,0 +1,10 @@
+# UAT overlay: Claude mode with uncertainty-cause routing on (A/B against claude-mode.patch.yml): a request carrying
+# disputed/conflicting wording gets its uncertainty cause detected and the route notice chooses retrieve, a discriminating
+# check, branch or fresh context by cause. Apply after claude-mode.patch.yml. A patch replaces the row's whole config,
+# so every key is restated.
+- id: claude-mode
+  config:
+    provider: spawn
+    toolName: agent
+    maxParallelWorkers: 3
+    routeByUncertainty: true

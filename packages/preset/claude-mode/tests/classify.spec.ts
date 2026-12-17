@@ -28,4 +28,12 @@ describe('classifyTurn', () => {
   it('names the matched signals', () => {
     expect(classifyTurn('Why does this fail?').signals).toEqual(['question-mark'])
   })
+
+  it('attaches uncertainty causes only when uncertainty routing is on', () => {
+    const text = 'The README says the flag defaults to on, but the code disagrees; which approach should I take?'
+    expect(classifyTurn(text).uncertainty).toBeUndefined()
+    const decision = classifyTurn(text, 600, true)
+    expect(decision.route).toBe('answer')
+    expect(decision.uncertainty?.map(u => u.cause)).toEqual(['conflicting-evidence', 'competing-approaches'])
+  })
 })

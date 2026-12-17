@@ -16,7 +16,7 @@ import { addWhenRouteReady } from './readiness.ts'
 import { readableText } from './fetch.ts'
 import { searchMetaFromResult, withSetupGuidance } from './search.ts'
 
-/** Deployment limits of `web_research`. */
+/** Deployment settings of `web_research`. */
 export interface ResearchLimits {
   /** Largest number of queries one call accepts. */
   readonly maxQueries: number
@@ -36,6 +36,8 @@ export interface ResearchLimits {
   readonly passagesPerSource: number
   /** Source characters converted per page. */
   readonly maxSourceChars: number
+  /** Rank candidates by reciprocal rank fusion instead of query/provider agreement. */
+  readonly rrf: boolean
 }
 
 /** Default `web_research` limits; each one is a `research*` plugin config field. */
@@ -49,6 +51,7 @@ export const WEB_RESEARCH_DEFAULTS: ResearchLimits = {
   passageBudgetChars: 8000,
   passagesPerSource: 3,
   maxSourceChars: 1_000_000,
+  rrf: false,
 }
 
 /** Model-facing `web_research` arguments. */
@@ -108,6 +111,9 @@ export interface ResearchHit {
 /** Query parameters that only track a click, never select content. */
 const TRACKING_PARAM = /^(utm_.*|gclid|dclid|fbclid|msclkid|yclid|mc_cid|mc_eid|igshid|_hsenc|_hsmi|ref_src|spm|share_source)$/iu
 
+/** Reciprocal rank fusion constant: one list contributes `1 / (RRF_K + rank)` per returned URL. */
+const RRF_K = 60
+
 /**
  * Normalize a result URL for deduplication: http(s) only, no fragment, no tracking parameters, and
  * no trailing slash on a non-root path.
@@ -139,28 +145,33 @@ export function siteOf(url: string): string {
 
 /**
  * Merge search hits into ranked candidates: dedupe by normalized URL, rank by how many queries plus
- * providers returned each URL and then by best position, and keep at most `perDomain` per site.
+ * providers returned each URL (or, with `rrf`, by the reciprocal rank fusion score — the sum of
+ * `1 / (60 + rank)` over every result list that returned the URL — with best position and first-seen
+ * order as tie-breakers), and keep at most `perDomain` per site. The candidate fields are the same
+ * either way.
  * @param hits - every search hit, in any order.
  * @param perDomain - the per-site cap.
+ * @param rrf - rank by reciprocal rank fusion instead of query/provider agreement. Defaults to false.
  * @returns the ranked candidates.
  */
-export function rankCandidates(hits: readonly ResearchHit[], perDomain: number): ResearchCandidate[] {
-  const byUrl = new Map<string, { first: WebSearchSource; queries: Set<string>; providers: Set<string>; bestRank: number; order: number }>()
+export function rankCandidates(hits: readonly ResearchHit[], perDomain: number, rrf = false): ResearchCandidate[] {
+  const byUrl = new Map<string, { first: WebSearchSource; queries: Set<string>; providers: Set<string>; bestRank: number; order: number; rrf: number }>()
   for (const hit of hits) {
     const url = normalizeUrl(hit.source.url)
     if (url === undefined) continue
     const entry = byUrl.get(url)
     if (entry === undefined) {
       const order = byUrl.size
-      byUrl.set(url, { first: hit.source, queries: new Set([hit.query]), providers: new Set([hit.provider]), bestRank: hit.rank, order })
+      byUrl.set(url, { first: hit.source, queries: new Set([hit.query]), providers: new Set([hit.provider]), bestRank: hit.rank, order, rrf: 1 / (RRF_K + hit.rank) })
       continue
     }
     entry.queries.add(hit.query)
     entry.providers.add(hit.provider)
     entry.bestRank = Math.min(entry.bestRank, hit.rank)
+    entry.rrf += 1 / (RRF_K + hit.rank)
   }
   const ranked = [...byUrl.entries()].sort(([, a], [, b]) =>
-    (b.queries.size + b.providers.size) - (a.queries.size + a.providers.size) || a.bestRank - b.bestRank || a.order - b.order)
+    (rrf ? b.rrf - a.rrf : (b.queries.size + b.providers.size) - (a.queries.size + a.providers.size)) || a.bestRank - b.bestRank || a.order - b.order)
   const perSite = new Map<string, number>()
   const candidates: ResearchCandidate[] = []
   for (const [url, entry] of ranked) {
@@ -364,7 +375,7 @@ export async function runResearch(
   const hits = succeeded.flatMap(({ query, results }) => results.flatMap(({ provider, result }) =>
     result.sources.map((source, rank) => ({ query, provider, rank, source }))))
   const providers = [...new Set(succeeded.flatMap(({ results }) => results.map(entry => entry.provider)))]
-  const candidates = rankCandidates(hits, limits.perDomain)
+  const candidates = rankCandidates(hits, limits.perDomain, limits.rrf)
   const toRead = candidates.slice(0, limits.readPages)
   const reads = await mapWithLimit(toRead, limits.concurrency, async (candidate) => {
     try {

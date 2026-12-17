@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-tool-todo` 为 agent（智能体）提供一份可用于规划的结构化任务列表：把多步工作拆成具体任务、标记正在进行的工作、完成后逐项勾掉。列表跨轮次、跨重新打开的会话持续存在。一个开关控制是否允许多个任务同时 `in_progress`，可选的 `continueUntilDone` 开关在仍有未完成 todo 时让轮次继续，可选的 `reminder` 策略（默认关闭）则在列表未更新且经历指定条数 assistant 步骤后注入有界列表片段，并在配置后提示建立第一份列表。可选的 `stopGate` 在本轮没有修改、修改的文件无法解析或项目检查失败时，每轮拦下一次停止。每次更新整体替换列表，只有拥有该列表的 agent 会话才能修改。
+`dsh-tool-todo` 为 agent（智能体）提供一份可用于规划的结构化任务列表：把多步工作拆成具体任务、标记正在进行的工作、完成后逐项勾掉。列表跨轮次、跨重新打开的会话持续存在。一个开关控制是否允许多个任务同时 `in_progress`，可选的 `continueUntilDone` 开关在仍有未完成 todo 时让轮次继续，可选的 `reminder` 策略（默认关闭）则在列表未更新且经历指定条数 assistant 步骤后注入有界列表片段，并在配置后提示建立第一份列表。可选的 `stopGate` 在本轮没有修改、修改的文件无法解析、报告写入的文件在磁盘上为空或缺失、或项目检查失败时，每轮拦下一次停止。每次更新整体替换列表，只有拥有该列表的 agent 会话才能修改。
 
 ## 目录
 
@@ -55,6 +55,7 @@ kind: "package-reference"
       enabled: false
       parse: true
       checks: true
+      checkArtifacts: false
       maxRetries: 1
       parseTimeoutMs: 5000
 ```
@@ -69,9 +70,10 @@ kind: "package-reference"
 | `reminder.emptyListIntervalSteps` | `0` | 空列表提醒之前没有未完成列表的 assistant 消息数；`0` 表示关闭 |
 | `reminder.emptyListMaxPerTurn` | `2` | 不存在未完成列表时每轮的提醒数，多交付物提醒也计入 |
 | `reminder.promptNudge` | `false` | 在进入的用户文本列出多个交付物的步骤上注入多交付物提醒 |
-| `stopGate.enabled` | `false` | 本轮没有修改、修改的文件无法解析或检查失败时，每轮拦下一次停止尝试 |
+| `stopGate.enabled` | `false` | 本轮没有修改、修改的文件无法解析、报告写入的文件为空或缺失、或检查失败时，每轮拦下一次停止尝试 |
 | `stopGate.parse` | `true` | 停止前解析修改过的 `.json`、`.js`/`.mjs`/`.cjs` 与 `.py` 文件 |
 | `stopGate.checks` | `true` | 最近一次测试、构建或类型检查命令失败且其后没有运行任何命令时拦下停止 |
+| `stopGate.checkArtifacts` | `false` | 报告写入成功的文件在磁盘上为 0 字节或缺失时，停止前将其记为发现 |
 | `stopGate.maxRetries` | `1` | 允许停止前每轮的闸门消息数 |
 | `stopGate.parseTimeoutMs` | `5000` | 一个解析子进程在被跳过前最多运行的毫秒数 |
 
@@ -109,6 +111,7 @@ agent 每次更新都发送完整列表；新列表替换旧列表，因此没�
 
 - **没有修改**——本轮用户消息要求修改（fix、add、implement 等编辑动词，且不是提问句式），但没有任何文件工具结果修改过文件。仅通过 shell 命令完成的修改不会被看到。
 - **解析失败**——启用 `parse` 时，本轮通过 `write`、`edit` 或 `apply_patch` 修改且仍存在的每个文件都会被解析：`.json` 用 `JSON.parse`；挂载了 `subprocess` 服务时，`.js`、`.mjs`、`.cjs` 用 `node --check`，`.py` 在 PATH 上有 `python3` 或 `python` 时用 `python -m py_compile`。每个子进程最多运行 `parseTimeoutMs`；超时、缺少解释器，或输出中没有 `SyntaxError`、`IndentationError` 或 `TabError` 行时都不算发现。
+- **空产物**——启用 `checkArtifacts` 时，停止前检查本轮通过 `write`、`edit` 或 `apply_patch` 修改的每个文件在磁盘上的状态：写入报告了内容，但文件为 0 字节或已不存在，即为一条发现。
 - **检查失败**——启用 `checks` 时，本轮最近一条看起来是测试、构建或类型检查的 shell 命令（npm、pnpm、yarn 或 bun 的 test 或 build、pytest、`node --test`、tsc、vitest、jest、cargo test、go test、make test 等）以非零退出，且其后没有运行其他 shell 命令。
 
 同一轮注入 `maxRetries` 条闸门消息后，允许停止。取消不会追加任何内容。闸门默认关闭。
@@ -137,7 +140,7 @@ agent 每次更新都发送完整列表；新列表替换旧列表，因此没�
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：`Config` schema、工具注册、`todos` 投影单元、`MessageSourceMap` 扩充 |
-| [`src/stop-gate.ts`](src/stop-gate.ts) | 可选的停止前验证闸门：没有修改、解析失败与检查失败三类发现 |
+| [`src/stop-gate.ts`](src/stop-gate.ts) | 可选的停止前验证闸门：没有修改、解析失败、空产物与检查失败四类发现 |
 | [`src/reminder.ts`](src/reminder.ts) | 仅限宿主的 `todoReminder` 投影注册、pre-step 提醒触发与有界片段渲染 |
 | [`src/types.ts`](src/types.ts) | `todos` 投影键声明及其载荷类型的唯一归属地 |
 | [`src/client.ts`](src/client.ts) | 客户端命名空间对类型出口的再导出 |
@@ -302,7 +305,7 @@ Fix this and verify, or, if it is intended or no file change was needed, say so 
 - **条目形状刻意保持最小**——`content` 加三态 `status`；整表替换不需要稳定 id、优先级或 active-form 字段。
 - **整表替换是唯一操作**——没有部分更新、没有回读工具、没有逐项编辑；模型每次调用都必须重新发送完整列表。
 - **提醒仅提供建议且默认关闭**——默认 `reminder.enabled: false`；启用后，过时列表提醒仅在写入未完成 `todo/write` 并经过 `intervalSteps` 条 assistant 消息后建议更新，空列表提醒与多交付物提醒只建议建立第一份列表，它们都不会阻止最终回答，也不会据此判定任务已完成；过时列表提醒可能省略活跃交界以外的条目。
-- **停止闸门读取工具结果，而非工作区**——它只从文件工具结果看到文件修改，以词法识别检查命令与修改请求，并且在 `maxRetries` 条消息后无论发现是否修复都允许停止。
+- **停止闸门读取工具结果，而非工作区**——它只从文件工具结果看到文件修改；`checkArtifacts` 只把这些报告写入的同一路径对照磁盘核实，不会发现其他修改；它以词法识别检查命令与修改请求，并且在 `maxRetries` 条消息后无论发现是否修复都允许停止。
 - **多交付物检测基于词法**——列表行、文件名与顺序词计数会漏掉纯叙述的请求，也可能在粘贴的、并非任务集合的列表上触发。
 
 <a id="dev-note"></a>

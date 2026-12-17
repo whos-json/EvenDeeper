@@ -95,6 +95,8 @@ export interface Config {
   researchPassagesPerSource?: number
   /** Cooperative timeout budget (ms) for `web_research`. Defaults to 60000. */
   researchTimeoutMs?: number
+  /** Rank `web_research` candidates by reciprocal rank fusion (sum of `1 / (60 + rank)` over the result lists that returned each URL) instead of query/provider agreement. Defaults to false. */
+  researchRrf?: boolean
 }
 
 export const Config: z<Config> = z.object({
@@ -119,6 +121,7 @@ export const Config: z<Config> = z.object({
   researchPassageBudgetChars: z.number().default(WEB_RESEARCH_DEFAULTS.passageBudgetChars),
   researchPassagesPerSource: z.number().default(WEB_RESEARCH_DEFAULTS.passagesPerSource),
   researchTimeoutMs: z.number().default(DEFAULT_WEB_RESEARCH_TIMEOUT_MS),
+  researchRrf: z.boolean().default(WEB_RESEARCH_DEFAULTS.rrf),
 })
 
 /** Complete config after schemastery applies every field default. */
@@ -169,6 +172,7 @@ export function apply(ctx: Context, config: Config): void {
       passageBudgetChars: resolved.researchPassageBudgetChars,
       passagesPerSource: resolved.researchPassagesPerSource,
       maxSourceChars: resolved.fetchMaxSourceChars,
+      rrf: resolved.researchRrf,
     }, resolved.researchTimeoutMs)
   }
   let fetchTools: AgentToolRegistry | undefined

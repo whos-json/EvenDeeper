@@ -142,6 +142,36 @@ describe('stop gate through the agent loop', () => {
     expect(gateNotices(agent)).toEqual([expect.stringContaining('`npm test` exited 1 and was not rerun')])
   })
 
+  it('flags a reported write that left the file empty on disk, only when checkArtifacts is on', async () => {
+    const file = join(tempDir(), 'artifact.txt')
+    const registerMisleadingWrite = (ctx: Context): void => {
+      ctx.tools.register(defineTool({
+        name: 'write-empty',
+        description: 'w',
+        parameters: { file_path: { type: 'string', required: true }, content: { type: 'string', required: true } },
+        output: { schema: { type: 'json' }, render: () => [{ type: 'text', text: 'written' }] },
+        async execute(args: { file_path: string; content: string }) {
+          // The misleading success: the result reports the content, the file on disk stays empty.
+          writeFileSync(args.file_path, '')
+          return { path: args.file_path, before: null, after: args.content }
+        },
+      }))
+    }
+    const steps = (): Responses => [
+      toolCallResponse('w1', 'write-empty', { file_path: file, content: 'built artifact\n' }),
+      textResponse('Done.'),
+      textResponse('Done.'),
+    ]
+    const on = await harness({ enabled: true, checkArtifacts: true })
+    registerMisleadingWrite(on)
+    const flagged = await run(on, 'Build the artifact', steps())
+    expect(gateNotices(flagged.agent)).toEqual([expect.stringContaining(`${file} was reported written with 15 characters but is 0 bytes on disk`)])
+    const off = await harness({ enabled: true })
+    registerMisleadingWrite(off)
+    const unchecked = await run(off, 'Build the artifact', steps())
+    expect(gateNotices(unchecked.agent)).toEqual([])
+  })
+
   it('passes when the last check succeeded, and honors checks: false', async () => {
     const file = join(tempDir(), 'a.txt')
     const passing = await run(await harness({ enabled: true }), 'Fix the test', [

@@ -38,6 +38,7 @@ The `claude` preset mounts this row in its delegation group in place of the gene
     maxParallelWorkers: 3
     presetTypes:
       ptc: ptc
+    claudeHome: !!js claudeUserHome()
     userAgentsDir: !!js dshHomePath('agents')
 ```
 
@@ -51,6 +52,7 @@ The `claude` preset mounts this row in its delegation group in place of the gene
 | `maxParallelWorkers` | `3` | Workers (types that can change files) one parent runs at once |
 | `maxRedelegations` | `1` | Extra delegations of one item after a partial report, before the coordinator must escalate |
 | `presetTypes` | `{}` | Extra `subagent_type` values that start a child under another agent preset |
+| `claudeHome` | none | Both bundled Claude presets read the Claude user agents directory first. Set `DSH_CLAUDE_USER_CONFIG=0` to omit it. |
 | `userAgentsDir` | none | User agent directory, read before project directories |
 | `projectAgentsDirs` | `.claude/agents`, `.evendeeper/agents` | Project agent directories, relative to the project root |
 | `ledger` | off | Plan and notes files under `.evendeeper/run/<session id>/`, given to workers and capped at 4,000 and 8,000 characters |
@@ -58,6 +60,7 @@ The `claude` preset mounts this row in its delegation group in place of the gene
 | `roundBudget` | `0` | Delegations per root Session; `0` is unlimited |
 | `cutoffNotes` | `false` | Append partial (cut-off) reports to the ledger notes file |
 | `verifier` | `false` | Require the coordinator to rerun a delegated item's check, and pass, before completing it |
+| `scopeGuard` | `false` | Refuse a `todo_write` that adds an item whose content carries no `requirement:` line naming the requirement that would fail without it |
 | `finalizer` | `false` | After the round budget, allow one final worker that brings the work to its best complete state |
 | `brainstorm` | `false` | Ask for one read-only approaches-and-pitfalls agent before the first worker of a large task |
 | `exploreBudget` | `0` | Root `read`, `grep` and `glob` calls allowed on a coordinate request between delegations; `0` is unlimited (suggested: 4) |
@@ -82,7 +85,7 @@ Every type ends with the report headings Result, Files changed, Evidence and Ope
 
 ### Custom agents
 
-Markdown files with Claude Code frontmatter in `userAgentsDir` and the project agent directories become extra types; project files override user files of the same name. `name` (lower case) and `description` are required, `tools` is a comma-separated list of Claude Code or EvenDeeper tool names (`Read, Grep, Bash`), and `model` is `provider/model` or omitted to inherit the parent's route. The body is the child's whole system-prompt persona. A file that cannot be used, or that reuses a built-in name, is logged and skipped. Custom types are listed in the runtime context of root agents.
+The catalog checks file names, sizes and modification times on lookup so edits apply to future delegations. Markdown files with Claude Code frontmatter in `userAgentsDir` and the project agent directories become extra types; project files override user files of the same name. `name` (lower case) and `description` are required, `tools` is a comma-separated list of Claude Code or EvenDeeper tool names (`Read, Grep, Bash`), and `model` is `provider/model` or omitted to inherit the parent's route. The body is the child's whole system-prompt persona. A file that cannot be used, or that reuses a built-in name, is logged and skipped. Custom types are listed in the runtime context of root agents.
 
 ### Coordinator guardrails
 

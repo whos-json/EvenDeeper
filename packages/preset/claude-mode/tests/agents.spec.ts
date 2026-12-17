@@ -64,4 +64,21 @@ describe('custom agent files', () => {
     const catalog = new AgentCatalog(new Set(), () => undefined)
     expect([...catalog.read(undefined, root, ['.claude/agents', '.evendeeper/agents']).keys()].sort()).toEqual(['a', 'b'])
   })
+
+  it('refreshes edited user agents and preserves local overrides and opt-out', () => {
+    const home = tempDir()
+    const local = tempDir()
+    mkdirSync(join(home, 'agents'))
+    const file = join(home, 'agents', 'review.md')
+    const define = (description: string) => `---\nname: review\ndescription: ${description}\n---\nInspect changes.\n`
+    writeFileSync(file, define('original'))
+    const catalog = new AgentCatalog(new Set(), () => undefined)
+    expect(catalog.read(local, undefined, []).has('review')).toBe(false)
+    const read = () => catalog.read(local, undefined, [], home).get('review')?.description
+    expect(read()).toBe('original')
+    writeFileSync(file, define('edited in place'))
+    expect(read()).toBe('edited in place')
+    writeFileSync(join(local, 'review.md'), define('local'))
+    expect(read()).toBe('local')
+  })
 })

@@ -1,0 +1,6 @@
+# UAT overlay: compaction pinning of exclusions (technique 28, compaction-basic manifestExclusions), on top of evendeeper.patch.yml.
+# A patch row replaces the target row's whole config; the base compaction-basic row carries no config, so only the switch is set here and every other field keeps its default.
+- id: compaction-basic
+  name: '@deepseek-ai/dsh-compaction-basic'
+  config:
+    manifestExclusions: true

@@ -335,6 +335,7 @@ describe('config validation', () => {
     ['globMaxResults', { globMaxResults: 0 }],
     ['grepMaxMatches', { grepMaxMatches: -1 }],
     ['grepMaxLineBytes', { grepMaxLineBytes: 1.5 }],
+    ['groupErrorsMinBytes', { groupErrorsMinBytes: 0 }],
     ['rawOutputMaxBytes', { rawOutputMaxBytes: 0 }],
     ['graceMs', { graceMs: 0 }],
     ['stderrMaxBytes', { stderrMaxBytes: -1 }],
@@ -1177,6 +1178,65 @@ describe('grep results', () => {
     expect(text(await call(ctx, 'grep', { output_mode: 'content', pattern: 'hit' }))).toBe('Found 1 match\n\na.ts\nLine 1: hit')
   })
 
+  it('groups an over-threshold content listing by error signature under groupErrors', async () => {
+    // 20 ERROR lines differing only in timestamp, worker, job number, and id,
+    // plus two distinct one-off errors and one context line.
+    const errorLine = (lineNumber: number): string => `2026-11-30T22:${String(lineNumber % 60).padStart(2, '0')}:00.000Z ERROR [worker-${lineNumber % 7}] job ${4400 + lineNumber} failed id=E-7Q4K-${1100 + lineNumber}, retrying`
+    const stdout = [
+      ...Array.from({ length: 20 }, (_, i) => matchLine('app.log', 100 + i, errorLine(100 + i))),
+      matchLine('app.log', 120, '2026-11-30T22:19:00.000Z ERROR [worker-7] disk full on /data'),
+      matchLine('app.log', 121, '2026-11-30T22:20:00.000Z ERROR connection reset by peer'),
+      JSON.stringify({ type: 'context', data: { path: { text: 'app.log' }, lines: { text: '2026-11-30T22:21:00.000Z INFO heartbeat ok\n' }, line_number: 122 } }),
+      '',
+    ].join('\n')
+    const offsets = Array.from({ length: 20 }, (_, i) => `app.log:${100 + i}`).join(', ')
+    const note = 'Grouped the matches into 4 error-signature groups (most-repeated first); each group lists its count and the file:line offsets of its raw lines, so the raw output stays retrievable. Read a file at those offsets for the ungrouped text.'
+    const on = await setup({ config: { groupErrors: true, groupErrorsMinBytes: 200 } })
+    on.subprocess.handler = () => runResult(stdout)
+    expect(text(await call(on.ctx, 'grep', { pattern: 'ERROR', output_mode: 'content' }, { agent: agent('/w') }))).toBe([
+      'Found 23 matches',
+      '',
+      note,
+      '',
+      '×20  <N>-<N>-<ID>:<N>:<N>.<ID> ERROR [worker-<N>] job <N> failed id=E-<ID>-<N>, retrying',
+      `  ${offsets}`,
+      '',
+      '×1  <N>-<N>-<ID>:<N>:<N>.<ID> ERROR [worker-<N>] disk full on /data',
+      '  app.log:120',
+      '',
+      '×1  <N>-<N>-<ID>:<N>:<N>.<ID> ERROR connection reset by peer',
+      '  app.log:121',
+      '',
+      '×1  <N>-<N>-<ID>:<N>:<N>.<ID> INFO heartbeat ok',
+      '  app.log:122-',
+    ].join('\n'))
+
+    // With the switch off (the default), the same result lists the lines flat.
+    const off = await setup()
+    off.subprocess.handler = () => runResult(stdout)
+    const flat = text(await call(off.ctx, 'grep', { pattern: 'ERROR', output_mode: 'content' }, { agent: agent('/w') }))
+    expect(flat).toContain('Found 23 matches\n\napp.log\nLine 100: 2026-11-30T22:40:00.000Z ERROR [worker-2] job 4500 failed id=E-7Q4K-1200, retrying')
+    expect(flat).not.toContain('×')
+
+    // The switch alone does not group: an under-threshold listing stays flat.
+    const small = await setup({ config: { groupErrors: true, groupErrorsMinBytes: 100000 } })
+    small.subprocess.handler = () => runResult(`${matchLine('app.log', 1, errorLine(1))}\n`)
+    expect(text(await call(small.ctx, 'grep', { pattern: 'ERROR', output_mode: 'content' }, { agent: agent('/w') })))
+      .toBe('Found 1 match\n\napp.log\nLine 1: 2026-11-30T22:01:00.000Z ERROR [worker-1] job 4401 failed id=E-7Q4K-1101, retrying')
+
+    // One signature keeps the singular group wording; a short mixed run stays.
+    const singular = await setup({ config: { groupErrors: true, groupErrorsMinBytes: 1 } })
+    singular.subprocess.handler = () => runResult([matchLine('app.log', 5, 'retry 4k buffer overflow at 7Q4K'), matchLine('app.log', 6, 'retry 4k buffer overflow at 9Z2W'), ''].join('\n'))
+    expect(text(await call(singular.ctx, 'grep', { pattern: 'retry', output_mode: 'content' }, { agent: agent('/w') }))).toBe([
+      'Found 2 matches',
+      '',
+      'Grouped the matches into 1 error-signature group (most-repeated first); each group lists its count and the file:line offsets of its raw lines, so the raw output stays retrievable. Read a file at those offsets for the ungrouped text.',
+      '',
+      '×2  retry 4k buffer overflow at <ID>',
+      '  app.log:5, app.log:6',
+    ].join('\n'))
+  })
+
   it('relativizes absolute match paths against the resolved workdir', async () => {
     const { ctx, subprocess } = await setup()
     subprocess.handler = () => runResult(`${matchLine('/sessions/s1/deep/a.ts', 2, 'hit')}\n`)
@@ -1353,7 +1413,7 @@ describe('grep results', () => {
 
     expect(text(await call(ctx, 'grep', { pattern: 'foo', glob: '*.ts *.tsx,*.{js,jsx}', include: '!*.d.ts', output_mode: 'content', context: 1 })))
       .toBe('Found 2 matches\n\na.ts\nLine 3: foo bar foo\nLine 4- next')
-    expect(argv(0)).toEqual(['--json', '--regexp=foo', '--context=1', '--glob=!*.d.ts', '--glob=*.ts', '--glob=*.tsx', '--glob=*.{js,jsx}'])
+    expect(argv(0)).toEqual(['--json', '--regexp=foo', '--context=1', '--glob=*.ts', '--glob=*.tsx', '--glob=*.{js,jsx}', '--glob=!*.d.ts'])
     // -C wins over context; context outside content mode is dropped like -C.
     await call(ctx, 'grep', { pattern: 'foo', output_mode: 'content', '-C': 2, context: 1 })
     expect(argv(1)).toEqual(['--json', '--regexp=foo', '--context=2'])

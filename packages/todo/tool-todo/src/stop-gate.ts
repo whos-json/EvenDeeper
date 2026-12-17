@@ -1,12 +1,14 @@
 /**
  * Pre-stop verification gate. When a model-direct turn tries to end, the gate
  * checks the turn's own tool results: an edit request with no successful file
- * change, an edited file that fails a cheap parse, or a failed project check
- * command with no later command. Any finding steers one continuation reminder
- * naming every failure; after `maxRetries` reminders in one turn the stop is
- * allowed. Activated by `dsh-tool-todo` when `config.stopGate.enabled` is true.
+ * change, an edited file that fails a cheap parse, a reported write whose file
+ * is empty on disk, or a failed project check command with no later command.
+ * Any finding steers one continuation reminder naming every failure; after
+ * `maxRetries` reminders in one turn the stop is allowed. Activated by
+ * `dsh-tool-todo` when `config.stopGate.enabled` is true.
  */
 
+import { statSync } from 'node:fs'
 import { dirname, extname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -26,6 +28,8 @@ export interface ResolvedStopGateConfig {
   parse: boolean
   /** Hold a stop whose latest project check command failed with no later command. */
   checks: boolean
+  /** Flag a reported write whose file holds no content on disk before the stop. */
+  checkArtifacts: boolean
   /** Ask once for a requirements re-check on the first stop of a substantial change turn. */
   review: boolean
   /** Gate reminders per turn before the stop is allowed. */
@@ -107,6 +111,35 @@ function changedFiles(result: Readonly<ToolExecutionResult>): [string, string | 
 
 function userText(message: UserMessage): string {
   return message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
+}
+
+/** Disk size of a changed file; undefined when the file cannot be stat'd (missing or inaccessible). */
+function diskSize(path: string): number | undefined {
+  try {
+    return statSync(path).size
+  } catch (_unreadable) {
+    // A write target that cannot be stat'd did not survive the write that reported it.
+  }
+}
+
+/**
+ * Findings for the turn's changed files: a successful write that reported content
+ * but left an empty or missing file on disk, so the claimed success is misleading.
+ * @param files - the turn's latest content per changed file path.
+ * @returns one finding per reported write whose file holds no content on disk.
+ */
+function emptyArtifactFindings(files: Map<string, string | null>): string[] {
+  const findings: string[] = []
+  for (const [path, content] of files) {
+    if (content === null || content.length === 0) continue
+    const size = diskSize(path)
+    if (size === 0) {
+      findings.push(`${path} was reported written with ${content.length} characters but is 0 bytes on disk; re-check the artifact and rewrite it if the content is missing`)
+    } else if (size === undefined) {
+      findings.push(`${path} was reported written with ${content.length} characters but does not exist on disk; rewrite it if the file was lost`)
+    }
+  }
+  return findings
 }
 
 /**
@@ -241,6 +274,7 @@ export function installStopGate(ctx: Context, config: ResolvedStopGateConfig): v
       failures.push('the request asked for changes, but no file was changed in this turn')
     }
     if (config.parse) failures.push(...await parseFailures(state.files, signal))
+    if (config.checkArtifacts) failures.push(...emptyArtifactFindings(state.files))
     if (config.checks && state.lastCheck !== undefined && state.lastCheck.exitCode !== 0 && !state.ranAfterCheck) {
       failures.push(`the last project check \`${state.lastCheck.command.slice(0, DETAIL_CHARS)}\` exited ${state.lastCheck.exitCode} and was not rerun`)
     }

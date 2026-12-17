@@ -2,7 +2,8 @@
  * Coordinator ledger for one parent Session: which ledger items were delegated,
  * how their reports settled, and the guardrails that keep a small model from
  * losing track (parallel worker cap, bounded re-delegation, completion only
- * with evidence, and the optional no-progress, round-budget and verifier checks).
+ * with evidence, and the optional no-progress, round-budget, verifier and
+ * scope-control checks).
  * State is in memory and starts empty after a restart.
  * @module @deepseek-ai/dsh-claude-mode/coordinator
  */
@@ -24,6 +25,7 @@ import { normalizeTask, type ParsedReport, type ReportVerdict } from './report.t
  * - `COORDINATED_EDIT`: the root agent called a file-editing tool on an enforced coordinate route.
  * - `EXPLORE_BUDGET`: the root agent spent its exploration budget on a coordinate route without delegating.
  * - `THIN_BRIEF`: a worker brief is shorter than the configured minimum.
+ * - `SCOPE_UNBOUND`: a new todo item carries no `requirement:` line naming the requirement it serves.
  */
 export type ClaudeModeErrorCode =
   | 'UNKNOWN_AGENT_TYPE'
@@ -38,6 +40,7 @@ export type ClaudeModeErrorCode =
   | 'COORDINATED_EDIT'
   | 'EXPLORE_BUDGET'
   | 'THIN_BRIEF'
+  | 'SCOPE_UNBOUND'
 
 /** Name recorded in the structured error identity of Claude mode refusals. */
 export const CLAUDE_MODE_ERROR_NAME = 'ClaudeModeError'
@@ -201,4 +204,24 @@ export class CoordinatorLedger {
       ? `"${item.label}" came back partial. Re-delegate its Remaining part, or run the check yourself, before marking it completed.`
       : `The report for "${item.label}" has no Evidence that a check ran. Run the check yourself or re-delegate with the check named, before marking it completed.`
   }
+}
+
+/** A todo item content line binding the item to the requirement it serves. */
+const REQUIREMENT_LINE = /^[ \t]*requirement:[ \t]*\S/im
+
+/**
+ * Refusal for a `todo_write` list whose new items name no requirement, or undefined when every new item is
+ * bound. Scope control: a task that names no requirement that would fail without it is an optional suggestion,
+ * so its content must carry a `requirement:` line. An item whose normalized content already appears in
+ * `known` is not new.
+ * @param known - contents of the todo items the Session has already written.
+ * @param contents - contents of the items in the written list.
+ * @returns the model-facing refusal naming each unbound item.
+ */
+export function scopeGuardProblem(known: readonly string[], contents: readonly string[]): string | undefined {
+  const seen = new Set(known.map(normalizeTask))
+  const unbound = contents.filter(content => !seen.has(normalizeTask(content)) && !REQUIREMENT_LINE.test(content))
+  if (unbound.length === 0) return undefined
+  const listed = unbound.map(content => `"${(content.split('\n')[0] ?? '').slice(0, 80)}"`).join(', ')
+  return `New todo item${unbound.length === 1 ? '' : 's'} ${listed} ${unbound.length === 1 ? 'names' : 'name'} no requirement. Every task must name the requirement that would fail without it: add a line \`requirement: <the requirement>\` to the item's content, or drop the item as an optional suggestion.`
 }

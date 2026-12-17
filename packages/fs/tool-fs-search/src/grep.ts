@@ -36,6 +36,13 @@ export const GREP_MAX_MATCHES = 250
  */
 export const GREP_MAX_LINE_BYTES = 2000
 
+/**
+ * Default flat content-listing size, in bytes, over which the `groupErrors`
+ * post-processing replaces the per-line listing with signature groups (the
+ * `groupErrorsMinBytes` config).
+ */
+export const GREP_GROUP_ERRORS_MIN_BYTES = 2000
+
 /** Resolved grep-tool caps — plugin config after defaulting (see `Config` in index.ts). */
 export interface GrepToolCaps {
   /** Max flat matches retained inline; later matches go to the formatted spill file. */
@@ -52,6 +59,10 @@ export interface GrepToolCaps {
   stderrMaxBytes: number
   /** Cooperative tool-call budget (ms) attached as `ToolDefinition.timeoutMs`. */
   timeoutMs: number
+  /** When true, an over-threshold content listing is grouped by error signature. */
+  groupErrors: boolean
+  /** Flat content listing size (bytes) over which `groupErrors` grouping replaces the per-line listing. */
+  groupErrorsMinBytes: number
 }
 
 /** What one `grep` call returns: matching file paths, matching lines, or per-file match counts. */
@@ -197,7 +208,10 @@ export function buildGrepCommand(input: GrepInput): string[] {
   if (input.before !== undefined) parts.push(`--before-context=${input.before}`)
   if (input.context !== undefined) parts.push(`--context=${input.context}`)
   if (input.type !== undefined) parts.push(`--type=${input.type}`)
-  for (const glob of input.globs ?? []) parts.push(`--glob=${glob}`)
+  // Ripgrep honors the last matching glob. Exclusions apply across both aliases.
+  const globs = input.globs ?? []
+  for (const glob of globs) if (!glob.startsWith('!')) parts.push(`--glob=${glob}`)
+  for (const glob of globs) if (glob.startsWith('!')) parts.push(`--glob=${glob}`)
   if (input.path !== undefined) parts.push('--', input.path)
   return parts
 }
@@ -305,21 +319,111 @@ export function formatGrepMatches(matches: GrepMatch[], lineNumbers = true): str
 }
 
 /**
+ * Normalize one matched line into its error signature: every maximal
+ * alphanumeric run becomes `<N>` (digits only) or `<ID>` (a mixed digits-and-
+ * letters run of at least three characters — timestamps' letter-bearing
+ * segments, ids, hashes); letters-only words and shorter mixed runs stay.
+ * Whitespace then collapses. Lines differing only in timestamps, counters, or
+ * ids share one signature.
+ *
+ * @param line - one matched or context line's text.
+ * @returns the normalized signature.
+ */
+export function normalizeErrorSignature(line: string): string {
+  return line
+    .replace(/[0-9A-Za-z]+/g, run => {
+      const hasDigit = /[0-9]/.test(run)
+      const hasLetter = /[A-Za-z]/.test(run)
+      if (hasDigit && hasLetter) return run.length >= 3 ? '<ID>' : run
+      return hasDigit ? '<N>' : run
+    })
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** One group of retained lines sharing a normalized error signature. */
+export interface GrepSignatureGroup {
+  /** The normalized signature shared by the group's lines. */
+  signature: string
+  /** How many retained lines carry the signature. */
+  count: number
+  /** `path:lineNumber` locator of each raw line, in retained order; a context line's locator ends with `-`, as `Line N-` marks it. */
+  offsets: string[]
+}
+
+/**
+ * Group retained content lines by normalized error signature, most-repeated
+ * first (ties keep first-seen order): the data step of the `groupErrors`
+ * post-processing. Each group keeps its raw lines' `path:line` offsets, so
+ * every raw line stays retrievable.
+ *
+ * @param matches - the retained matches and context lines to group.
+ * @returns the signature groups, ordered by count then first appearance.
+ */
+export function groupGrepMatchesBySignature(matches: GrepMatch[]): GrepSignatureGroup[] {
+  const groups = new Map<string, GrepSignatureGroup>()
+  for (const match of matches) {
+    const signature = normalizeErrorSignature(match.line)
+    const offset = `${match.path}:${match.lineNumber}${match.context === true ? '-' : ''}`
+    const group = groups.get(signature)
+    if (group !== undefined) {
+      group.count += 1
+      group.offsets.push(offset)
+    } else {
+      groups.set(signature, { signature, count: 1, offsets: [offset] })
+    }
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count)
+}
+
+/**
+ * The grouped content body: a note on the grouping, then one block per
+ * signature — the repeat count, the normalized signature, and the indented
+ * `path:line` offsets of its raw lines — most-repeated first.
+ *
+ * @param matches - the retained matches and context lines to group.
+ * @returns the grouped body text.
+ */
+function formatGroupedGrepMatches(matches: GrepMatch[]): string {
+  const groups = groupGrepMatchesBySignature(matches)
+  const note = `Grouped the matches into ${groups.length} ${groups.length === 1 ? 'error-signature group' : 'error-signature groups'} (most-repeated first); each group lists its count and the file:line offsets of its raw lines, so the raw output stays retrievable. Read a file at those offsets for the ungrouped text.`
+  return `${note}\n\n${groups.map(group => `×${group.count}  ${group.signature}\n  ${group.offsets.join(', ')}`).join('\n\n')}`
+}
+
+/**
+ * The content body for retained rows: the flat per-line listing, or — with
+ * `groupErrors` on and the flat listing over `groupErrorsMinBytes` bytes —
+ * the signature-grouped listing.
+ *
+ * @param matches - the retained matches and context lines to render.
+ * @param lineNumbers - prefix each flat row with its line number (`-n`).
+ * @param caps - the deployment's grep caps carrying the grouping switch.
+ * @returns the body text.
+ */
+function formatGrepContentBody(matches: GrepMatch[], lineNumbers: boolean, caps: GrepToolCaps): string {
+  const flat = formatGrepMatches(matches, lineNumbers)
+  if (!caps.groupErrors || Buffer.byteLength(flat, 'utf8') <= caps.groupErrorsMinBytes) return flat
+  return formatGroupedGrepMatches(matches)
+}
+
+/**
  * Format the model-facing `grep` result: a found-count header, the retained
- * matches grouped by file, then — when the result was capped — a footer
+ * matches grouped by file — or, with `caps` and `groupErrors` on over the size
+ * threshold, by error signature — then, when the result was capped, a footer
  * carrying either the formatted-spill recovery locator or the could-not-save
  * explanation. The omitted count is a budget fact: the search itself completed.
  *
  * @param retained - the retention outcome over every parsed match.
  * @param spillRef - the saved complete-result reference, or `undefined` when unsaved.
  * @param lineNumbers - prefix each row with its line number (`-n`, default true).
+ * @param caps - the deployment's grep caps; when given, an over-threshold listing is signature-grouped.
  * @returns the model-facing text.
  */
-export function formatGrepOutput(retained: RetainedItems<GrepMatch>, spillRef: SpillRef | undefined, lineNumbers = true): string {
+export function formatGrepOutput(retained: RetainedItems<GrepMatch>, spillRef: SpillRef | undefined, lineNumbers = true, caps?: GrepToolCaps): string {
   const header = retained.truncated
     ? `Found ${retained.kept} of ${retained.seen} matches`
     : `Found ${retained.seen} ${matchNoun(retained.seen)}`
-  const body = formatGrepMatches(retained.items, lineNumbers)
+  const body = caps === undefined ? formatGrepMatches(retained.items, lineNumbers) : formatGrepContentBody(retained.items, lineNumbers, caps)
   if (!retained.truncated) return `${header}\n\n${body}`
   const recovery = spillRef !== undefined
     ? `Full grep result stored at: ${spillRef.locator}. ${spillRef.retrievalHint}`
@@ -369,7 +473,8 @@ function pageFooter(offset: number, kept: number, seen: number): string {
 /**
  * Format the model-facing `grep` text for the call's `output_mode`, `offset`, and `head_limit`:
  * `files_with_matches` lists matching paths, `count` lists `path:N` rows, `content` lists matching
- * (and context) lines grouped by file.
+ * (and context) lines grouped by file — or, with `caps.groupErrors` on and the flat listing over
+ * `caps.groupErrorsMinBytes` bytes, grouped by error signature with counts and raw-line offsets.
  * @param args - the call's validated arguments.
  * @param matches - every parsed match and context line.
  * @param caps - the deployment's grep caps.
@@ -383,8 +488,8 @@ export function formatGrepResult(args: GrepArgs, matches: GrepMatch[], caps: Gre
     const lineNumbers = args['-n'] !== false
     const retained = retainGrepMatches(matches.slice(offset), limit, caps.maxLineBytes)
     if (retained.seen === 0) return emptyGrep(matches.length, offset)
-    if (!retained.truncated || grepSpillsOverCap(args)) return formatGrepOutput(retained, spillRef, lineNumbers)
-    return `Found ${offset + retained.seen} lines\n\n${formatGrepMatches(retained.items, lineNumbers)}\n\n${pageFooter(offset, retained.kept, retained.seen)}`
+    if (!retained.truncated || grepSpillsOverCap(args)) return formatGrepOutput(retained, spillRef, lineNumbers, caps)
+    return `Found ${offset + retained.seen} lines\n\n${formatGrepContentBody(retained.items, lineNumbers, caps)}\n\n${pageFooter(offset, retained.kept, retained.seen)}`
   }
   const counts = fileCounts(matches)
   const entries = args.output_mode === 'count' ? [...counts].map(([path, count]) => `${path}:${count}`) : [...counts.keys()]

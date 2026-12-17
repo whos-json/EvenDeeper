@@ -81,6 +81,7 @@ kind: "package-reference"
 | `manifestRequestChars` | `0` | 每个检查点 `<original-request>` 块保留的会话首条用户请求开头字符数，多次压缩时向前携带；`0` 省略该块。 |
 | `manifestTodos` | `false` | 在每个检查点的 `<open-todos>` 块中列出 `todos` 投影里待办与进行中的条目。 |
 | `manifestGoal` | `false` | 在每个检查点的 `<goal>` 块中携带 `goal` 投影的目标与阶段。 |
+| `manifestExclusions` | `false` | 在每个检查点的 `<exclusions>` 块中固定会话首条用户请求里的否定要求句。 |
 | `summaryTemplate` | `freeform` | `freeform` 使用下方的交接指令；`structured` 要求固定标题，并用新的轮次更新先前摘要。 |
 
 配置错误会快速失败：未知设置、重复的按模型覆盖、无效 token 数、两种保留形式同时出现，或保留比例不小于阈值比例，都会在加载时拒绝插件。模型首次使用时，`W − O − B` 必须为正，且解析出的保留预算必须低于触发阈值。余量为零时，必须在全局或对应模型策略中显式设置正数 `maxTokens`。小窗口部署必须配置适合其容量的余量；降低 `thresholdRatio` 可以提早压缩。

@@ -349,6 +349,7 @@ describe('compact configuration and defaults', () => {
       manifestRequestChars: 0,
       manifestTodos: false,
       manifestGoal: false,
+      manifestExclusions: false,
       summaryTemplate: 'freeform',
     })
     expect(Object.isFrozen(resolved)).toBe(true)
@@ -2951,6 +2952,25 @@ describe('checkpoint file and failure manifest', () => {
     const twice = checkpointText(session)
     expect(twice).toContain(`\n${'request 1 '.repeat(3)}…\n</original-request>`)
     expect(twice).not.toContain('request 3')
+  })
+
+  it('pins negative requirements of the first user request in <exclusions> only when manifestExclusions is set', async () => {
+    const text = `Migrate the ledger to SQLite. Do not touch the CSV exporter. Keep generated files out of scope. ${'ledger noise '.repeat(200)}`
+    const build = async (config: BasicCompactionConfig, ctx: Context): Promise<string> => {
+      const session = await conversation(ctx, 2, text)
+      const nodes = [...session.surface.nodes]
+      await service(config, ctx).compactRegion(nodes[0]!, nodes.at(-1)!, agent(session, MODEL), SIGNAL)
+      return checkpointText(session)
+    }
+    const on = await build({ auto: false, manifestExclusions: true }, fixtureCtx)
+    expect(on).toContain('<exclusions>')
+    expect(on).toContain('- Do not touch the CSV exporter.')
+    expect(on).toContain('- Keep generated files out of scope.')
+    expect(on).not.toContain('- Migrate the ledger to SQLite.')
+    const offCtx = createContext()
+    onTestFinished(async () => { await offCtx.fiber.dispose() })
+    const off = await build({ auto: false }, offCtx)
+    expect(off).not.toContain('<exclusions>')
   })
 
   it('lists open todos and the active goal only when enabled', async () => {

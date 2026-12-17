@@ -1,0 +1,9 @@
+# UAT overlay: Claude mode with the scope-control guard on (A/B against claude-mode.patch.yml): a todo_write that
+# adds a new item whose content carries no `requirement:` line naming the requirement that would fail without it
+# is refused with a steer. Apply after claude-mode.patch.yml. A patch replaces the row's whole config, so every key is restated.
+- id: claude-mode
+  config:
+    provider: spawn
+    toolName: agent
+    maxParallelWorkers: 3
+    scopeGuard: true

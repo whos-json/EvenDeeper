@@ -137,7 +137,7 @@ export function loadAgents(
 
 /**
  * Cache of {@link loadAgents} results keyed by directory list, refreshed when a
- * directory's modification time changes.
+ * definition is added, removed or edited.
  */
 export class AgentCatalog {
   private readonly cache = new Map<string, { stamp: string; agents: Map<string, CustomAgent> }>()
@@ -153,17 +153,22 @@ export class AgentCatalog {
    * @param userDir - user agent directory, or undefined for none.
    * @param projectRoot - project root, or undefined for none.
    * @param projectDirs - project agent directories relative to the root.
+   * @param claudeHome - optional user configuration root, read before EvenDeeper user definitions.
    * @returns agents by name; project files override user files.
    */
-  read(userDir: string | undefined, projectRoot: string | undefined, projectDirs: readonly string[]): Map<string, CustomAgent> {
+  read(userDir: string | undefined, projectRoot: string | undefined, projectDirs: readonly string[], claudeHome?: string): Map<string, CustomAgent> {
     const dirs = [
+      ...claudeHome === undefined ? [] : [join(claudeHome, 'agents')],
       ...userDir === undefined ? [] : [userDir],
       ...projectRoot === undefined ? [] : projectDirs.map(dir => join(projectRoot, dir)),
     ]
     const key = dirs.join('\0')
     const stamp = dirs.map((dir) => {
       try {
-        return String(statSync(dir).mtimeMs)
+        return JSON.stringify(readdirSync(dir).filter(name => name.endsWith('.md')).sort().map(name => {
+          const file = statSync(join(dir, name), { bigint: true, throwIfNoEntry: false })
+          return [name, file?.mtimeNs.toString(), file?.size.toString()]
+        }))
       } catch (error) {
         // A missing directory has no agents; its absence is part of the stamp.
         return (error as NodeJS.ErrnoException).code ?? 'error'

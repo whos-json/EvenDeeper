@@ -15,11 +15,27 @@ import { looksMultiDeliverable } from '@deepseek-ai/dsh-tool-todo'
  */
 export type TurnRoute = 'answer' | 'direct' | 'coordinate'
 
+/**
+ * Cause of uncertainty in one request, routed adaptively: a missing fact is
+ * retrieved, conflicting claims are settled by a discriminating check, and
+ * competing approaches are branched and compared on evidence.
+ */
+export type UncertaintyCause = 'missing-fact' | 'conflicting-evidence' | 'competing-approaches'
+
+/** One detected uncertainty cause and the lexical signals that produced it. */
+export interface UncertaintySignal {
+  readonly cause: UncertaintyCause
+  /** Short signal names, such as `not-sure` or `versus`, for logs and tests. */
+  readonly signals: readonly string[]
+}
+
 /** One routing decision and the signals that produced it. */
 export interface RouteDecision {
   readonly route: TurnRoute
   /** Short signal names, such as `list-items` or `question-mark`, for logs and tests. */
   readonly signals: readonly string[]
+  /** Uncertainty causes carried by the request; present only when routing was asked to detect them. */
+  readonly uncertainty?: readonly UncertaintySignal[]
 }
 
 const alternatives = (words: readonly string[]): string => words.join('|')
@@ -45,14 +61,28 @@ const CONJOINED_ACTION = new RegExp(`(?:,|;|\\band\\b|\\bthen\\b)\\s+(?:also\\s+
   'add', 'implement', 'build', 'create', 'write', 'fix', 'update', 'refactor', 'rename', 'remove', 'delete', 'replace', 'migrate',
   'test', 'document', 'wire', 'integrate',
 ])})\\b`, 'gi')
+const MISSING_FACT = new RegExp(`\\b(?:${alternatives([
+  "not sure", "don'?t know", "dunno", 'no idea', 'unsure', 'unclear', 'unknown', "can'?t tell", "cannot tell",
+  'figure out', 'find out', 'determine', 'look into', 'track down',
+])})\\b`, 'i')
+const CONFLICTING_CLAIM = new RegExp(`\\b(?:${alternatives([
+  'contradict\\w*', 'conflicting', 'conflict\\w*', 'disagree\\w*', 'inconsisten\\w*', 'disputed', "doesn'?t match",
+  'does not match', "doesn'?t agree", 'does not agree', 'mismatch\\w*', 'clash\\w*',
+])})\\b`, 'i')
+const COMPETING_APPROACH = new RegExp(`\\b(?:${alternatives([
+  'versus', 'vs', 'either .{1,60} or', 'or should i', 'which (?:approach|way|option|library|tool|method|strategy|one)',
+  'two (?:ways|approaches|options|methods)', 'alternative(?:s|ly)?',
+])})\\b`, 'i')
 
 /**
  * Classify the text of one user request.
  * @param text - the user's request as typed.
  * @param largeTextChars - length at or above which a request with a change verb counts as large.
+ * @param routeByUncertainty - when true, attach the request's uncertainty causes so the route notice can
+ *   choose retrieve, a discriminating check, branch or fresh context by cause.
  * @returns the route and the matched signals.
  */
-export function classifyTurn(text: string, largeTextChars = 600): RouteDecision {
+export function classifyTurn(text: string, largeTextChars = 600, routeByUncertainty = false): RouteDecision {
   const trimmed = text.trim()
   const signals: string[] = []
   let score = 0
@@ -63,12 +93,31 @@ export function classifyTurn(text: string, largeTextChars = 600): RouteDecision 
   if ((trimmed.match(LIST_ITEM)?.length ?? 0) >= 5) { signals.push('long-list'); score += 2 }
   if (LARGE_SCOPE.test(trimmed) && changes) { signals.push('large-scope'); score += 2 }
   if (changes && trimmed.length >= largeTextChars) { signals.push('long-request'); score += 2 }
-  if (score >= 2) return { route: 'coordinate', signals }
+  const uncertainty = routeByUncertainty ? uncertaintyCauses(trimmed) : undefined
+  const withUncertainty = <T extends object>(decision: T): T | (T & { uncertainty: readonly UncertaintySignal[] }) =>
+    uncertainty === undefined || uncertainty.length === 0 ? decision : { ...decision, uncertainty }
+  if (score >= 2) return withUncertainty({ route: 'coordinate', signals })
   const question = trimmed.endsWith('?') || QUESTION_START.test(trimmed)
   // "Can you fix X?" is a request; "How does X work?" and "How do I add X?" ask for an answer.
   const request = changes && (POLITE_REQUEST.test(trimmed) || IMPERATIVE.test(trimmed) || !question)
   if (question && !request) {
-    return { route: 'answer', signals: [trimmed.endsWith('?') ? 'question-mark' : 'question-word'] }
+    return withUncertainty({ route: 'answer', signals: [trimmed.endsWith('?') ? 'question-mark' : 'question-word'] })
   }
-  return { route: 'direct', signals: [...signals, changes ? 'single-change' : 'default'] }
+  return withUncertainty({ route: 'direct', signals: [...signals, changes ? 'single-change' : 'default'] })
+}
+
+/**
+ * Detect the uncertainty causes carried by one request from lexical signals alone.
+ * @param text - the user's request as typed.
+ * @returns one entry per cause present, in routing-policy order; empty when the request states no uncertainty.
+ */
+export function uncertaintyCauses(text: string): readonly UncertaintySignal[] {
+  const found: UncertaintySignal[] = []
+  const missingFact = MISSING_FACT.exec(text)
+  if (missingFact !== null) found.push({ cause: 'missing-fact', signals: [missingFact[0].toLowerCase()] })
+  const conflicting = CONFLICTING_CLAIM.exec(text)
+  if (conflicting !== null) found.push({ cause: 'conflicting-evidence', signals: [conflicting[0].toLowerCase()] })
+  const competing = COMPETING_APPROACH.exec(text)
+  if (competing !== null) found.push({ cause: 'competing-approaches', signals: [competing[0].toLowerCase()] })
+  return found
 }

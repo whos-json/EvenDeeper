@@ -68,8 +68,9 @@ export interface ReminderConfig {
 
 /**
  * Pre-stop verification gate configuration. When a model-direct turn tries to end, an edit request with no
- * successful file change, an edited file that fails a cheap parse, or a failed project check command with no later
- * command steers one continuation reminder naming every finding; after `maxRetries` reminders the stop is allowed.
+ * successful file change, an edited file that fails a cheap parse, a reported write whose file is empty on disk,
+ * or a failed project check command with no later command steers one continuation reminder naming every finding;
+ * after `maxRetries` reminders the stop is allowed.
  */
 export interface StopGateConfig {
   /** Whether the gate runs; defaults to false. */
@@ -86,6 +87,11 @@ export interface StopGateConfig {
    * ran after it; defaults to true.
    */
   checks?: boolean
+  /**
+   * Whether each file the turn changed through a successful write is checked on disk before the stop and
+   * flagged when it is empty or missing although the write reported content; defaults to false.
+   */
+  checkArtifacts?: boolean
   /**
    * Whether the first stop of a substantial change turn (two or more files changed, or a request of
    * 300+ characters) asks once for a requirements re-check against the request and any
@@ -144,6 +150,7 @@ export const Config: z<Config> = z.object({
     enabled: z.boolean().default(false),
     parse: z.boolean().default(true),
     checks: z.boolean().default(true),
+    checkArtifacts: z.boolean().default(false),
     review: z.boolean().default(false),
     maxRetries: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(1),
     parseTimeoutMs: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(5_000),

@@ -158,6 +158,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     manifestRequestChars: z.number().step(1).min(0),
     manifestTodos: z.boolean(),
     manifestGoal: z.boolean(),
+    manifestExclusions: z.boolean(),
     summaryTemplate: z.union(['freeform', 'structured'] as const),
   })
 
@@ -542,6 +543,7 @@ export class BasicCompactionEngine extends CompactionEngine {
         files: this.config.manifestFiles,
         outputChars: this.config.manifestOutputChars,
         requestChars: this.config.manifestRequestChars,
+        exclusions: this.config.manifestExclusions,
       },
       task: agent => this.manifestTask(agent),
       summarize: (input, owner, abort) => this.summarize(input, owner, abort),

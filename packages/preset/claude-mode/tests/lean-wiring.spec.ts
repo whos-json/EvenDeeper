@@ -199,3 +199,18 @@ describe('output-limit continuation', () => {
     expect((await mount({ maxTokensContinuations: 0 })).hasTurnStopping()).toBe(false)
   })
 })
+
+describe('scope-control guard', () => {
+  it('refuses a new todo item with no requirement line and allows a bound one, off by default', async () => {
+    const on = await mount({ scopeGuard: true })
+    const list = (content: string) => [{ content, status: 'pending' }]
+    const bound = 'Add caching\nrequirement: dashboards load in time'
+    expect(on.call('todo_write', { todos: list('Add caching') })?.info).toEqual({ name: 'ClaudeModeError', code: 'SCOPE_UNBOUND' })
+    expect(on.call('todo_write', { todos: list(bound) })).toBeUndefined()
+    on.feed({ type: 'todo/write', data: { todos: [{ content: bound, status: 'pending' }] } })
+    expect(on.call('todo_write', { todos: list('Add tests') })?.info).toEqual({ name: 'ClaudeModeError', code: 'SCOPE_UNBOUND' })
+    expect(on.call('todo_write', { todos: list(bound) })).toBeUndefined()
+    const off = await mount({})
+    expect(off.call('todo_write', { todos: list('Add caching') })).toBeUndefined()
+  })
+})

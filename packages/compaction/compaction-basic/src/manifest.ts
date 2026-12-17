@@ -1,10 +1,11 @@
 /**
  * Loss-aware checkpoint manifest: optionally the session's first user request,
- * the active goal, and the open todos; then the file paths the condensed
- * span's tool calls touched, with their latest line range, and the tail of the
- * latest failing tool output. The request, files, and failure are derived from
- * the shadowed messages; the goal and todos are the session state passed in at
- * compaction time. The manifest is logged as part of the checkpoint message.
+ * its negative-requirement sentences as exclusions, the active goal, and the
+ * open todos; then the file paths the condensed span's tool calls touched, with
+ * their latest line range, and the tail of the latest failing tool output. The
+ * request, files, and failure are derived from the shadowed messages; the goal
+ * and todos are the session state passed in at compaction time. The manifest is
+ * logged as part of the checkpoint message.
  *
  * @module @deepseek-ai/dsh-compaction-basic/manifest
  */
@@ -21,6 +22,8 @@ export interface ManifestLimits {
   readonly outputChars: number
   /** Leading characters of the session's first user request kept. */
   readonly requestChars: number
+  /** Whether the first user request's negative-requirement sentences render in `<exclusions>`. */
+  readonly exclusions: boolean
 }
 
 /** Session task state carried into a checkpoint; absent parts are omitted. */
@@ -49,6 +52,10 @@ const REQUEST_CLOSE = '</original-request>'
 const REQUEST_PATTERN = /<original-request>\n([\s\S]*?)\n<\/original-request>/
 const REQUEST_HEADER = 'The first user request of this session, verbatim (truncated when long). Later user messages take precedence.'
 const FAILURE_PATTERN = /<latest-failure tool="([^"]*)">\n([\s\S]*)\n<\/latest-failure>/
+const EXCLUSIONS_CLOSE = '</exclusions>'
+const EXCLUSIONS_HEADER = 'Exclusions and negative requirements from the first user request. They still apply after this checkpoint.'
+/** A sentence stating a negative requirement: an exclusion the checkpoint must pin. */
+const EXCLUSION_PATTERN = /\b(do(?:es)? ?n[o\u2019']t|did ?n[o\u2019']t|must ?n[o\u2019']t|never|avoid|exclud(?:e[sd]?|ing)?|leav(?:e|es)? out|omit(?:s|ted|ting)?|out of scope)\b/i
 const ENTRY_PATTERN = /^- ("(?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*") via (\S+)(?: lines (\d+-\d*))?$/
 /** Terminal marker rendered by the shell tools; a nonzero code is a failed command. */
 const EXIT_PATTERN = /\[exit code: ([1-9]\d*)\]\s*$/
@@ -107,6 +114,17 @@ export function buildManifest(messages: readonly Message[], limits: ManifestLimi
     const excerpt = request.length > limits.requestChars ? `${request.slice(0, limits.requestChars)}…` : request
     parts.push(['<original-request>', REQUEST_HEADER, excerpt.replaceAll(REQUEST_CLOSE, '<\\/original-request>'), REQUEST_CLOSE].join('\n'))
   }
+  if (limits.exclusions && request !== undefined) {
+    const exclusions = extractExclusions(request)
+    if (exclusions.length > 0) {
+      parts.push([
+        '<exclusions>',
+        EXCLUSIONS_HEADER,
+        ...exclusions.map(line => `- ${line.replaceAll(EXCLUSIONS_CLOSE, '<\\/exclusions>')}`),
+        EXCLUSIONS_CLOSE,
+      ].join('\n'))
+    }
+  }
   if (task.goal !== undefined) {
     parts.push(`<goal phase="${task.goal.phase.replaceAll('"', '')}">\n${task.goal.objective.replaceAll('</goal>', '<\\/goal>')}\n</goal>`)
   }
@@ -133,6 +151,16 @@ function section(text: string, open: string, close: string): string[] {
   if (start === -1) return []
   const end = lines.indexOf(close, start + 1)
   return lines.slice(start + 1, end === -1 ? undefined : end)
+}
+
+/** The request's negative-requirement sentences, in order and deduplicated. */
+function extractExclusions(request: string): string[] {
+  const found = new Set<string>()
+  for (const sentence of request.split(/(?<=[.!?])\s+|\n+/)) {
+    const trimmed = sentence.trim()
+    if (trimmed.length > 0 && EXCLUSION_PATTERN.test(trimmed)) found.add(trimmed)
+  }
+  return [...found]
 }
 
 /**

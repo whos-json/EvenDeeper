@@ -1,0 +1,7 @@
+# UAT overlay: error-signature grouping for grep content output (technique 20, groupErrors in the tool-fs-search config), on top of evendeeper.patch.yml.
+# A patch config replaces the row's whole config, so the base tool-fs-search fields are repeated here.
+- id: tool-fs-search
+  name: '@deepseek-ai/dsh-tool-fs-search'
+  config:
+    sampleOverCapGlobResults: false
+    groupErrors: true

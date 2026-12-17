@@ -48,6 +48,22 @@ describe('URL normalization and ranking', () => {
     ])
   })
 
+  it('ranks by reciprocal rank fusion when rrf is on, leaving the agreement ranking unchanged by default', () => {
+    // Two lists at rank 90 outrank one list at rank 0 on agreement (4 > 2) but lose on fusion (2/150 < 1/60).
+    const hits = [
+      hit('https://a.test/1', 'q1', 'p1', 90),
+      hit('https://a.test/1', 'q2', 'p2', 90),
+      hit('https://b.test/1', 'q1', 'p1', 0),
+    ]
+    expect(rankCandidates(hits, 2).map(candidate => candidate.url)).toEqual(['https://a.test/1', 'https://b.test/1'])
+    const fused = rankCandidates(hits, 2, true)
+    expect(fused.map(candidate => candidate.url)).toEqual(['https://b.test/1', 'https://a.test/1'])
+    // The output shape keeps its agreement fields.
+    expect(fused[1]?.queries).toBe(2)
+    expect(fused[1]?.providers).toBe(2)
+    expect(fused[1]?.bestRank).toBe(90)
+  })
+
   it('keeps at most perDomain results per site, treating www. as the same site', () => {
     const ranked = rankCandidates([
       hit('https://www.a.test/1', 'q', 'p', 0), hit('https://a.test/2', 'q', 'p', 1), hit('https://a.test/3', 'q', 'p', 2), hit('https://b.test/', 'q', 'p', 3),

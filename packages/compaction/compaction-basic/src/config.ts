@@ -45,6 +45,7 @@ const BASIC_COMPACT_CONFIG_KEYS: ReadonlySet<string> = new Set([
   'manifestRequestChars',
   'manifestTodos',
   'manifestGoal',
+  'manifestExclusions',
   'summaryTemplate',
 ])
 
@@ -86,7 +87,7 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
   assertNonNegativeInteger('BasicCompactionConfig.manifestOutputChars', manifestOutputChars)
   const manifestRequestChars = config.manifestRequestChars ?? 0
   assertNonNegativeInteger('BasicCompactionConfig.manifestRequestChars', manifestRequestChars)
-  for (const key of ['manifestTodos', 'manifestGoal'] as const) {
+  for (const key of ['manifestTodos', 'manifestGoal', 'manifestExclusions'] as const) {
     if (config[key] !== undefined && typeof config[key] !== 'boolean') {
       throw /* plain-error: plugin load-time config validation fails loud without a machine code. */ new Error(`BasicCompactionConfig: ${key} must be a boolean`)
     }
@@ -135,6 +136,7 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
     manifestRequestChars,
     manifestTodos: config.manifestTodos ?? false,
     manifestGoal: config.manifestGoal ?? false,
+    manifestExclusions: config.manifestExclusions ?? false,
     summaryTemplate,
   })
 }

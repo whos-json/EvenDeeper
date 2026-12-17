@@ -1,0 +1,8 @@
+# UAT overlay: reciprocal rank fusion ranking for web_research (technique 16, researchRrf in the tool-web config), on top of evendeeper.patch.yml.
+# A patch config replaces the row's whole config, so the base tool-web fields are repeated here.
+- id: tool-web
+  name: '@deepseek-ai/dsh-tool-web'
+  config:
+    fetch: true
+    searchTimeoutMs: 60000
+    researchRrf: true
