@@ -10,11 +10,13 @@ import { frontierCases } from './frontier-cases.mjs'
 import { blenderCases } from './blender-cases.mjs'
 import { uiuxCases } from './uiux-cases.mjs'
 import { breadthCases } from './breadth-cases.mjs'
+import { acCases } from './ac-cases.mjs'
+import { webCases } from './web-cases.mjs'
 // UAT runner: drives `dsh headless` against a local OpenAI-compatible model in fresh
 // git workspaces and scores each case with a deterministic verifier.
 // Usage: node research/uat/run.mjs [--condition base|evendeeper|claude-code|opencode|hermes|codex|aider|...] [--reps N] [--jobs N] [--only id,id] [--out file]
 import { spawn, execFileSync } from 'node:child_process'
-const cases = [...coreCases, ...benchCases, ...hardCases, ...complexCases, ...frontierCases, ...blenderCases, ...uiuxCases, ...breadthCases]
+const cases = [...coreCases, ...benchCases, ...hardCases, ...complexCases, ...frontierCases, ...blenderCases, ...uiuxCases, ...breadthCases, ...acCases, ...webCases]
 /** Workspaces and homes live outside the user's profile: Claude Code walks parent folders for .claude/CLAUDE.md and would pick up the user's own rules. */
 const uatRoot = process.env.UAT_ROOT ?? (process.platform === 'win32' ? 'C:/ed-uat' : join(tmpdir(), 'ed-uat'))
 /** The parent environment minus the host agent's own session variables (account, effort, child-session flags), so no condition inherits them. */
@@ -48,6 +50,8 @@ const overlays = {
   review: ['evendeeper', 'review'],
   sampling: ['evendeeper', 'sampling'],
   repomap: ['evendeeper', 'repomap'],
+  /** evendeeper with live search: a local SearXNG behind web_search / web_research (start it first, research/SEARXNG.md). */
+  'evendeeper-web': ['evendeeper', 'searxng'],
 }[condition] ?? []
 const patches = [process.env.UAT_BASALT_PATCH ?? join(here, 'research', 'uat', 'basalt.patch.yml'), ...overlays.map(name => join(here, 'research', 'uat', `${name}.patch.yml`))]
 
@@ -413,6 +417,7 @@ async function waitForRam(minGb = Number(process.env.UAT_MIN_FREE_GB ?? 7)) {
     if (waited % 300_000 === 0) console.log(`WAIT ${(freemem() / 2 ** 30).toFixed(1)} GB free, need ${minGb} GB`)
     await new Promise(r => setTimeout(r, 30_000))
   }
+  if (freemem() / 2 ** 30 < minGb) throw Error("Benchmark paused after 30 minutes below the RAM threshold")
 }
 
 async function runCase(c, rep, worker) {
@@ -438,7 +443,7 @@ async function runCase(c, rep, worker) {
     verdict = { pass: false, notes: [`verifier threw: ${error.message}`] }
   }
   const record = {
-    id: c.id, behaviour: c.behaviour, condition, rep, exit: result.code, ms: result.ms, pass: verdict.pass, notes: verdict.notes ?? [], attempts, infra,
+    id: c.id, behaviour: c.behaviour, condition, rep, exit: result.code, ms: result.ms, pass: verdict.pass, notes: verdict.notes ?? [], attempts, infra: infra || verdict.infra === true,
     toolCalls: summary.tools.length, tools: summary.tools, eventTypes: summary.types, usage: summary.usage,
     final: summary.final.slice(0, 600), stderrTail: result.stderr.slice(-400), cwd,
   }

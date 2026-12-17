@@ -21,6 +21,8 @@ const mockState = vi.hoisted(() => ({
   addFailure: undefined as Error | undefined,
   /** Restrict an add failure to standing (workspace) or revocable (temp). */
   addFailureStanding: undefined as boolean | undefined,
+  /** Clear addFailure after it fires once (a grant that succeeds on retry). */
+  addFailureOnce: false,
   createTempFailure: undefined as Error | undefined,
   createWorkspaceFailure: undefined as Error | undefined,
   disposeFailure: undefined as Error | undefined,
@@ -44,7 +46,9 @@ vi.mock('@deepseek-ai/dsh-sandbox-windows-acl', () => {
       this.added.push({ path, standing })
       if (mockState.addFailure !== undefined
         && (mockState.addFailureStanding === undefined || mockState.addFailureStanding === standing)) {
-        throw mockState.addFailure
+        const failure = mockState.addFailure
+        if (mockState.addFailureOnce) mockState.addFailure = undefined
+        throw failure
       }
     }
     dispose(): void {
@@ -91,6 +95,7 @@ describe('windows-acl write grants (LocalSandboxProvider)', () => {
     mockState.grants = []
     mockState.addFailure = undefined
     mockState.addFailureStanding = undefined
+    mockState.addFailureOnce = false
     mockState.createTempFailure = undefined
     mockState.createWorkspaceFailure = undefined
     mockState.disposeFailure = undefined
@@ -271,6 +276,40 @@ describe('windows-acl write grants (LocalSandboxProvider)', () => {
         cause: { errors: [mockState.addFailure, mockState.disposeFailure] },
       })
       expect(mockState.grants).toHaveLength(2)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('repairs an access-denied workspace grant once through the owner entry, then grants', async () => {
+    try {
+      const { sandbox } = await setup()
+      const ws = workspaceRoot()
+      scratch.push(ws)
+      const repaired: string[] = []
+      sandbox.internals.repairOwnerAcl = (root) => { repaired.push(root) }
+      mockState.addFailureStanding = true
+      mockState.addFailureOnce = true
+      mockState.addFailure = Object.assign(new Error('SetNamedSecurityInfoW failed (Win32 5)'), { win32Code: 5 })
+      await sandbox.confine(['true'], { mode: 'workspace-write', workspaceRoot: ws, sessionId: brandString<SessionId>('repair-ok') })
+      expect(repaired).toHaveLength(1)
+      expect(mockState.grants[0]!.added.filter(a => a.standing)).toHaveLength(2)
+
+      const ws2 = workspaceRoot()
+      scratch.push(ws2)
+      sandbox.internals.repairOwnerAcl = () => { throw new Error('icacls exit 5') }
+      mockState.addFailureOnce = false
+      mockState.addFailure = Object.assign(new Error('SetNamedSecurityInfoW failed (Win32 5)'), { win32Code: 5 })
+      await expect(sandbox.confine(['true'], { mode: 'workspace-write', workspaceRoot: ws2, sessionId: brandString<SessionId>('repair-fail') }))
+        .rejects.toMatchObject({ code: 'SANDBOX_PREPARATION_FAILED', message: expect.stringContaining('owner self-repair also failed: Error: icacls exit 5') as string })
+
+      mockState.addFailure = new Error('not a Win32 denial')
+      const ws3 = workspaceRoot()
+      scratch.push(ws3)
+      repaired.length = 0
+      sandbox.internals.repairOwnerAcl = (root) => { repaired.push(root) }
+      await expect(sandbox.confine(['true'], { mode: 'workspace-write', workspaceRoot: ws3, sessionId: brandString<SessionId>('no-repair') })).rejects.toThrow()
+      expect(repaired).toHaveLength(0)
     } finally {
       cleanup()
     }

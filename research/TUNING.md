@@ -345,3 +345,12 @@ both failures are the same habit: it stops once its own tests pass, without goin
 - **fix:** claude-servers reads top-level `mcpServers` (user) and `projects[<root>].mcpServers` (local, no approval, beats project files); an unset `${VAR}` stays literal with a warning.
 - **tests:** claude-servers.spec 15 passed.
 - **result:** kept. `sse` still skipped: mcp-client has no SSE transport, and adding one touches about 40 files.
+
+## P-D1: sandbox dead in folders under a drive root
+
+- **failure:** found by dogfooding. i gave the local qwen4 a chore through `research/uat/delegate.mjs` (evendeeper headless, workspace-write) in `C:\ed-uat\delegate-report`. every shell call failed before running: `SetNamedSecurityInfoW failed (Win32 5)` on `grantWrite`. the model then spent the session asking for "full access". same root cause as the `windows-acl workspace grant failed` lines in every paired-1217 transcript (46 evendeeper, 38 upstream), since all uat workspaces live in `C:\ed-uat`.
+- **cause:** a folder made straight under `C:\` (`C:\code`, `C:\ed-uat`) inherits `Authenticated Users: Modify`. the owner gets WRITE_DAC implicitly but not WRITE_OWNER, and the sandbox's Low mandatory label needs WRITE_OWNER. folders under the user profile have `FullControl` so they never hit it. claude code doesn't sandbox by default so it never sees this. upstream DSH's answer is a repair skill the model must ask approval for, which is impossible with approvals off.
+- **fix:** sandbox-local `repairOwnedWorkspaceAcl` (default on): if the standing workspace grant fails with Win32 5, `icacls <root> /grant <USERDOMAIN\user>:(OI)(CI)F` once (only the owner's implicit WRITE_DAC is needed), then retry the grant. touches only the workspace root and what inherits from it; nobody else gains access. if icacls fails too, both errors are reported. `internals.repairOwnerAcl` is the test hook.
+- **before/after:** fresh `C:\ed-uat\acl-test*` folder, same prompt ("run node -e … then dir"): before, exit 1 with the blocker report and no command run. after, exit 0, `ok.txt` written by the confined command, `icacls` shows the user entry plus the normal `S-1-4-…` sandbox grant.
+- **tests:** acl-grants.spec 12 passed (1 new: repair once then grant; repair failure aggregated; non-Win32 errors not repaired).
+- **result:** kept. note: the bench runs at `--access full`, so this changes no matrix number; it changes what a default-mode user on a `C:\something` project gets (nothing vs a working shell).

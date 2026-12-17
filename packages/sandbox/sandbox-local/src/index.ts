@@ -23,7 +23,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -82,6 +82,32 @@ export interface Config {
   runnerFailureSignatures?: string[]
   /** Positive timeout for each functional probe; zero would mean unbounded to Node. */
   probeTimeoutMs?: number
+  /**
+   * Windows: when the standing workspace grant is denied (Win32 5), add the
+   * signed-in user's own inheritable full-control entry on the workspace root
+   * with `icacls` and retry once. Folders made directly under a drive root
+   * (`C:\\code`) give their owner Modify but not WRITE_OWNER, which the Low
+   * label needs, so every confined command would otherwise fail. Touches only
+   * the workspace root and its inherited entries; nobody else gains access.
+   */
+  repairOwnedWorkspaceAcl?: boolean
+}
+
+/** Win32 ERROR_ACCESS_DENIED from a grant (`Win32Error.win32Code`). */
+function isAccessDenied(error: unknown): boolean {
+  return error instanceof Error && 'win32Code' in error && error.win32Code === 5
+}
+
+/**
+ * Give the signed-in user an inheritable full-control entry on `root`. Needs
+ * only the owner's implicit WRITE_DAC; throws with icacls' output on failure.
+ * @param root - the workspace root.
+ */
+function grantOwnerFullControl(root: string): void {
+  const user = userInfo().username
+  const account = process.env.USERDOMAIN === undefined ? user : `${process.env.USERDOMAIN}\\${user}`
+  const r = spawnSync('icacls', [root, '/grant', `${account}:(OI)(CI)F`, '/Q'], { encoding: 'utf8', windowsHide: true })
+  if (r.status !== 0) throw new Error(`icacls exit ${r.status}: ${(r.stdout ?? '') + (r.stderr ?? '')}`.trim())
 }
 
 /** Probe whether `bwrap` can create the profile; the provider caches the bounded result. */
@@ -147,6 +173,8 @@ export interface SandboxInternals {
   landlockLauncher?: string
   /** Replaces the `sandbox-exec` executable the probe and wraps invoke (a fake script). */
   seatbeltExec?: string
+  /** Replaces the owner full-control repair `repairOwnedWorkspaceAcl` runs (icacls). */
+  repairOwnerAcl?: (root: string) => void
   /** Replaces the resolved windows-acl runner argv prefix (a fake runner). */
   windowsAclRunnerArgs?: string[]
   /** Replaces the resolved windows-acl runner built entry path (a fake lib/runner.js location). */
@@ -274,6 +302,7 @@ export class LocalSandboxProvider extends SandboxProvider {
     runnerCommand: z.array(z.string()).default([]),
     runnerFailureSignatures: z.array(z.string()).default([]),
     probeTimeoutMs: z.natural().default(5_000),
+    repairOwnedWorkspaceAcl: z.boolean().default(true),
   })
 
   /** Test hook (mirrors the bash executors' `internals`). */
@@ -282,6 +311,7 @@ export class LocalSandboxProvider extends SandboxProvider {
   private readonly runnerCommand: string[] | undefined
   private readonly configuredRunnerFailureSignatures: string[]
   private readonly probeTimeoutMs: number
+  private readonly repairOwnedWorkspaceAcl: boolean
   /** Cached chain verdict; undefined until the first confined wrap needs it. */
   private selectedRunner: SelectedRunner | 'unavailable' | undefined
   /**
@@ -313,6 +343,7 @@ export class LocalSandboxProvider extends SandboxProvider {
     this.runnerCommand = runner.length > 0 ? runner : undefined
     this.configuredRunnerFailureSignatures = runnerFailureSignatures
     this.probeTimeoutMs = config.probeTimeoutMs as number
+    this.repairOwnedWorkspaceAcl = config.repairOwnedWorkspaceAcl as boolean
     assertPositiveFinite('probeTimeoutMs', this.probeTimeoutMs)
     // An operator-supplied runner does not use the ACL backend. The registry
     // remains optional and may be mounted after this provider.
@@ -471,7 +502,17 @@ export class LocalSandboxProvider extends SandboxProvider {
         throw aclPreparationFailure('workspace grant', error)
       }
       try {
-        grant.add(workspaceRoot, true)
+        try {
+          grant.add(workspaceRoot, true)
+        } catch (error) {
+          if (!this.repairOwnedWorkspaceAcl || !isAccessDenied(error)) throw error
+          try {
+            ;(this.internals.repairOwnerAcl ?? grantOwnerFullControl)(workspaceRoot)
+          } catch (repairError) {
+            throw new AggregateError([error, repairError], `${String(error)}; owner self-repair also failed: ${String(repairError)}`)
+          }
+          grant.add(workspaceRoot, true)
+        }
       } catch (error) {
         // Free the SID; a standing ACE (if the apply succeeded before a
         // post-apply throw) is the intended end state, not an error
