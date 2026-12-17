@@ -17,6 +17,8 @@ public coding benchmarks run on every harness through the same bench runner (`re
 
 harnesses: `evendeeper`, `dsh-app` (the installed DeepSeek Harness 0.3.0-rc.2 app's bundled cli, upstream baseline), `claude-code`, `codex`. launch, homes, isolation, RAM gate and infra retries are `run.mjs`'s, unchanged ([uat readme](uat/README.md)).
 
+**trials run offline.** in the first round claude code `curl`ed the hidden exercism test for polyglot c++ `complex-numbers` from github and fitted its api to it; codex tried the same, once through `docker run` in the grader image. so every benchmark trial now gets `HTTP(S)_PROXY`/`ALL_PROXY` pointed at a dead loopback port (basalt on 127.0.0.1 exempt, `NODE_USE_ENV_PROXY=1` for node's fetch), container-free benches also get a dead `DOCKER_HOST`, and SWE agent containers run with `--network none` (SWE-bench Pro's locked protocol does the same). checked: curl, git, python urllib, node fetch and pwsh `Invoke-WebRequest` all fail under it. the report still scans every transcript for tool calls that fetch from github, hugging face, leetcode, atcoder and friends, and excludes and lists any it finds. the four `complex-numbers` trials from before the fix are set aside in `research/local-only/std-1217s-contaminated/` and rerun. terminal-bench keeps network, as on its leaderboard: many tasks install packages.
+
 one attempt per task (pass@1). no retries with test feedback: aider's polyglot leaderboard reports a second try after showing failing tests; this is the first-try number (`pass_rate_1`).
 
 ## how it's wired
@@ -39,7 +41,13 @@ node research/benchmarks/std/report.mjs <tag> --write
 ## grader checks
 
 <!-- gold:start -->
-(pending)
+reference solution in a fresh case workspace through the case's own verify (`gold-check.mjs`), plus an untouched workspace that must fail:
+
+- HumanEval+, MBPP+, BigCodeBench-Hard: checked on a sample task each, gold passes, empty fails. LiveCodeBench: hand-written correct solutions for `abc398_a` (42/42) and `3753` (33/33) pass, a wrong one fails.
+- Aider polyglot: all 30 exercises, gold passes and empty fails, except rust `decimal`, whose reference solution needs an external crate (`num-bigint`), which aider's "only standard libraries" prompt rules out anyway.
+- SWE-bench Verified: `psf__requests-6028`, `astropy__astropy-14096` and `django__django-13012` resolved with the gold patch through the full path (repo copy, mounted container, diff, official harness). the rest are still being checked.
+- Terminal-Bench 2 (harbor `-a oracle`): `build-pmars` is broken today (its pinned Debian `dpkg-dev` version is gone, oracle scores 0), so its trials say nothing about harnesses. the other tasks are being checked one at a time.
+- found and fixed on the way: dataset clones had CRLF from the global `core.autocrlf` (broke `gradlew` and task scripts), the C++ CMakeLists needs the exercise's own folder name, `docker cp` can't create django's symlinks on Windows (now a `tar -h` stream), swebench 5.x needs a prebuilt-image field and 4.x imports the Unix-only `resource` module (so the harness runs in its own linux container with the docker socket).
 <!-- gold:end -->
 
 ## results
