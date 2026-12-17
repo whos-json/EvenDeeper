@@ -427,16 +427,43 @@ async function waitForRam(minGb = Number(process.env.UAT_MIN_FREE_GB ?? 7)) {
   if (freemem() / 2 ** 30 < minGb) throw Error("Benchmark paused after 30 minutes below the RAM threshold")
 }
 
+/** One model-backed trial at a time across every runner process on the PC (separate queues take turns instead of
+ *  overloading basalt). A lock left by a dead process is broken. UAT_MODEL_LOCK=0 turns it off, e.g. for --jobs > 1. */
+const lockDir = join(uatRoot, 'model.lock')
+async function modelLock() {
+  if (process.env.UAT_MODEL_LOCK === '0') return () => {}
+  mkdirSync(uatRoot, { recursive: true })
+  // a fresh process waits like a poller does, so the queue that just released doesn't always win the next turn
+  await new Promise(r => setTimeout(r, Math.random() * 7000))
+  for (;;) {
+    try { mkdirSync(lockDir); writeFileSync(join(lockDir, 'pid'), String(process.pid)); break } catch (_held) {
+      let owner
+      try { owner = Number(readFileSync(join(lockDir, 'pid'), 'utf8')) } catch (_noPid) { /* being written or removed */ }
+      let alive = true
+      if (owner) { try { process.kill(owner, 0) } catch (_gone) { alive = false } }
+      if (owner && !alive) rmSync(lockDir, { recursive: true, force: true })
+      // a random pause, so two waiting queues take turns rather than one winning every race
+      else await new Promise(r => setTimeout(r, 3000 + Math.random() * 4000))
+    }
+  }
+  const release = () => rmSync(lockDir, { recursive: true, force: true })
+  process.once('exit', release)
+  return release
+}
+
 async function runCase(c, rep, worker) {
   const files = Object.fromEntries(Object.entries(c.files ?? {}).map(([k, v]) => [toClaude(k), typeof v === 'string' ? toClaude(v) : v]))
   let cwd, result, attempts = 0
   // Retry a run the model server refused, in a fresh workspace, after giving memory time to free up.
   for (;;) {
     attempts++
-    await waitForRam()
-    cwd = workspace(files, c.setup)
-    // A case may carry its own timeoutMs (long complex tasks); --timeout is the default.
-    result = await runHeadless(cwd, toClaude(c.prompt), worker, c.timeoutMs ?? timeoutMs)
+    const release = await modelLock()
+    try {
+      await waitForRam()
+      cwd = workspace(files, c.setup)
+      // A case may carry its own timeoutMs (long complex tasks); --timeout is the default.
+      result = await runHeadless(cwd, toClaude(c.prompt), worker, c.timeoutMs ?? timeoutMs)
+    } finally { release() }
     if (!INFRA.test(result.stdout + result.stderr) || attempts > INFRA_RETRIES) break
     console.log(`INFRA ${c.id}#${rep} model server refused the run (attempt ${attempts}); retrying in 90s`)
     await new Promise(r => setTimeout(r, 90_000))
