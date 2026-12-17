@@ -12,11 +12,12 @@ import { uiuxCases } from './uiux-cases.mjs'
 import { breadthCases } from './breadth-cases.mjs'
 import { acCases } from './ac-cases.mjs'
 import { webCases } from './web-cases.mjs'
+import { stdCases } from './std-cases.mjs'
 // UAT runner: drives `dsh headless` against a local OpenAI-compatible model in fresh
 // git workspaces and scores each case with a deterministic verifier.
 // Usage: node research/uat/run.mjs [--condition base|evendeeper|claude-code|opencode|hermes|codex|aider|...] [--reps N] [--jobs N] [--only id,id] [--out file]
 import { spawn, execFileSync } from 'node:child_process'
-const cases = [...coreCases, ...benchCases, ...hardCases, ...complexCases, ...frontierCases, ...blenderCases, ...uiuxCases, ...breadthCases, ...acCases, ...webCases]
+const cases = [...coreCases, ...benchCases, ...hardCases, ...complexCases, ...frontierCases, ...blenderCases, ...uiuxCases, ...breadthCases, ...acCases, ...webCases, ...stdCases]
 /** Workspaces and homes live outside the user's profile: Claude Code walks parent folders for .claude/CLAUDE.md and would pick up the user's own rules. */
 const uatRoot = process.env.UAT_ROOT ?? (process.platform === 'win32' ? 'C:/ed-uat' : join(tmpdir(), 'ed-uat'))
 /** The parent environment minus the host agent's own session variables (account, effort, child-session flags), so no condition inherits them. */
