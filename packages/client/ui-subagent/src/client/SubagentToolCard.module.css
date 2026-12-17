@@ -9,7 +9,7 @@
   max-width: 520px;
   margin: 6px 0;
   padding: 10px 14px;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg);
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
   color: var(--dsw-alias-label-primary);
@@ -19,12 +19,14 @@
   transition: background-color 120ms ease;
 }
 
-.card:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
+@media (hover: hover) {
+  .card:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
+  }
 }
 
 .card:focus-visible {
-  outline: 2px solid var(--ed-accent, var(--dsw-alias-border-selected));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: 1px;
 }
 

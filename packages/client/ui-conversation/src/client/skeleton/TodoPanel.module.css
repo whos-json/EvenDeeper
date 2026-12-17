@@ -2,7 +2,7 @@
   box-sizing: border-box;
   margin: 12px 0 4px;
   width: 100%;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg);
   background: transparent;
   /* The scrolling `.list` uses the l2 scrollbar colors (see ui-theme styles/scrollbar.css). */
