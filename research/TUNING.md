@@ -370,3 +370,18 @@ both failures are the same habit: it stops once its own tests pass, without goin
 - **fix:** none in the harness. the harness did its job: it read the stub and docs, built and tested its own version. protocol caveat added to STANDARD-BENCHES.md.
 - **before/after:** 0/4 harnesses offline. no change.
 - **result:** no harness change. polyglot numbers here are stricter than aider's leaderboard (pass@1 vs pass@2 with test output), for every harness alike.
+
+## A-1..A-6: paper techniques, first A/B round (tag 1218a, 3 reps each, evendeeper/claude-mode baseline vs switch)
+
+all six switches are default-off. same case, same model, 3 reps per side, `--jobs 3`. pass rates sit at the ceiling on most of these cases, so the signal is mostly speed. n is tiny: nothing here is significant on pass rate, and the time gaps are 3 vs 3.
+
+| id | switch | cases | pass base → switch | time / tools, mean | read |
+|---|---|---|---|---|---|
+| A-1 | `groupErrors` (grep) | hard-big-log | 3/3 → 3/3 | 38 s → 22 s, tools 3.3 → 4 | faster, every switch run below every base run. no regression |
+| A-2 | `checkArtifacts` (stop gate) | hard-misleading-build, complex-json5-stringify | 3/3 → 3/3, 3/3 → 3/3 (50/50 hidden both) | 46 → 38 s; 354 → 228 s, tools 46 → 35 | faster on both, json5 all three switch runs under all three base runs. no regression |
+| A-3 | `manifestExclusions` (compaction) | hard-five-requests, hard-ambiguous-cleanup | 3/3 → 3/3 both | 39 → 42 s; 28 → 30 s | no effect. these runs never compact, so nothing to pin; needs a long-context case |
+| A-4 | `scopeGuard` (claude-mode) | hard-five-requests, complex-taskq-spec | 3/3 → 3/3; 1/3 → 1/3 | 62 → 53 s; taskq failures 9/10, 9/10 → 0/10, 3/10 | five-requests faster, taskq-spec worse in the failed runs. suspicious, needs more reps |
+| A-5 | `routeByUncertainty` (claude-mode) | complex-pipeline-debug, frontier-async-bugs | 3/3 → 3/3; 3/3 → 2/3 | 66 → 68 s; 589 → 730 s | no gain; one async-bugs run failed 41/46 (cycle detection) |
+| A-6 | `researchRrf` (web) | web-release-research-20 | checks 57.7 → 57.0 of 61 | tools 32.7 → 11.3, time 281 → 416 s, grounded hosts 9 → 10.7 | same score from a third of the tool calls but slower. searxng's google cse was rate-limited during the run, so treat as noisy |
+
+- **result:** nothing promoted to default yet. A-1 and A-2 are the candidates (faster, no regression). A-4 and A-5 look no better and maybe worse, so round 2 (tag 1218b) reruns taskq-spec, frontier-async-bugs and json5 at 6 reps to separate noise from a real regression. raw runs: `research/local-only/ab-1218a-*.json` (gitignored).

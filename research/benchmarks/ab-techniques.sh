@@ -19,7 +19,7 @@ for row in "${plan[@]}"; do
     for cond in "$base" "$sw"; do
       f="$out/ab-$tag-$cond-$c.json"; [ -s "$f" ] && continue
       echo "$cond $c" >> "$log"
-      node research/uat/run.mjs --condition "$cond" --only "$c" --reps 3 --jobs 1 --out "$f" >> "$log" 2>&1
+      node research/uat/run.mjs --condition "$cond" --only "$c" --reps 3 --jobs "${JOBS:-1}" --out "$f" >> "$log" 2>&1
     done
   done
 done
